@@ -1,0 +1,40 @@
+using System;
+
+namespace Tenebris.Core.Api;
+
+/// <summary>Where tenebris lives and which plugin token to use. Immutable, so a poll in flight keeps its settings.</summary>
+public sealed record TenebrisConnection(string BaseUrl, string Token)
+{
+    public bool IsComplete => this.TryGetBaseUri(out _) && !string.IsNullOrWhiteSpace(this.Token);
+
+    /// <summary>True for plain http to anything but a loopback host: the token would travel unencrypted.</summary>
+    public bool IsInsecure => this.TryGetBaseUri(out var uri) && uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback;
+
+    public bool TryGetBaseUri(out Uri uri)
+    {
+        var text = (this.BaseUrl ?? "").Trim();
+        if (Uri.TryCreate(text, UriKind.Absolute, out var parsed)
+            && (parsed.Scheme == Uri.UriSchemeHttps || parsed.Scheme == Uri.UriSchemeHttp)
+            && string.IsNullOrEmpty(parsed.Query)
+            && string.IsNullOrEmpty(parsed.Fragment))
+        {
+            uri = parsed;
+            return true;
+        }
+
+        uri = null!;
+        return false;
+    }
+
+    /// <summary>Joins the base URL (which may carry a path prefix) with an API path such as <c>/api/plugin/me</c>.</summary>
+    public Uri Resolve(string path)
+    {
+        if (!this.TryGetBaseUri(out var baseUri))
+        {
+            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "Set the tenebris URL first (e.g. https://tenebris.example.com).");
+        }
+
+        var root = baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+        return new Uri(root + "/" + path.TrimStart('/'), UriKind.Absolute);
+    }
+}

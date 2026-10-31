@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Dalamud.Interface.ImGuiNotification;
+using Dalamud.Plugin.Services;
+using Tenebris.Core.Model;
+using Tenebris.Core.Reconciliation;
+using Tenebris.Game;
+
+namespace Tenebris.Services;
+
+/// <param name="ListingActive">Whether the leader's Party Finder listing is up right now.</param>
+/// <param name="ComparedToApplied">Whether <see cref="Changes"/> is a diff against the last applied state (false: everything is listed as not applied yet).</param>
+internal sealed record ListingView(
+    Run Run,
+    PartySnapshot Party,
+    ReconcileResult Result,
+    IReadOnlyList<PendingChange> Changes,
+    bool ListingActive,
+    bool ComparedToApplied)
+{
+    public bool NeedsApply => this.Changes.Any(c => c.RequiresApply);
+}
+
+/// <summary>
+/// Recomputes, about once a second on the framework thread, what the listing should look like (reconciler) and what
+/// differs from the last applied state (diff). Reading the party is local; nothing is sent to the game server.
+/// </summary>
+internal sealed class ListingTracker(
+    Configuration config,
+    Action saveConfig,
+    TenebrisSession session,
+    PartySnapshotProvider partyProvider,
+    NotificationService notifications,
+    IPluginLog log)
+{
+    private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(1);
+
+    private DateTime nextUpdate = DateTime.MinValue;
+    private HashSet<string> notifiedChangeKeys = [];
+    private int notifiedRunId;
+
+    public ListingView? Current { get; private set; }
+
+    public void Update(bool force = false)
+    {
+        var now = DateTime.UtcNow;
+        if (!force && now < this.nextUpdate)
+        {
+            return;
+        }
+
+        this.nextUpdate = now + UpdateInterval;
+
+        var run = session.CurrentRun;
+        var party = partyProvider.Capture();
+        if (run == null || !party.IsLoggedIn)
+        {
+            this.Current = null;
+            return;
+        }
+
+        var listingActive = GameUi.IsRecruiting();
+        var result = Reconciler.Compute(run, party.Members);
+        var applied = listingActive ? config.LastApplied : null;
+        var changes = ListingDiff.Compute(result.Slots, applied, run.Id);
+        var compared = applied != null && applied.RunId == run.Id;
+
+        if (compared && ListingDiff.CanAcknowledgeWithoutApply(changes))
+        {
+            // Someone joined into an open slot, or a reservation moved while the slot stays omitted: the listing is
+            // already right, so take this as the new model of it instead of nagging.
+            log.Information("Listing still matches; recording: " + string.Join("; ", changes.Select(c => c.Description)));
+            config.LastApplied = AppliedListingState.FromDesired(run.Id, run.Revision, result.Slots, config.LastApplied!.AppliedAt);
+            saveConfig();
+            changes = [];
+        }
+
+        this.Current = new ListingView(run, party, result, changes, listingActive, compared);
+        this.NotifyAboutNewChanges(run, changes, listingActive && compared);
+    }
+
+    /// <summary>Records the current desired state as what the listing now looks like (after Apply, or by hand).</summary>
+    public void MarkApplied(Run run, IReadOnlyList<DesiredSlot> slots)
+    {
+        config.LastApplied = AppliedListingState.FromDesired(run.Id, run.Revision, slots, DateTimeOffset.UtcNow);
+        saveConfig();
+        this.notifiedChangeKeys.Clear();
+        this.Update(force: true);
+    }
+
+    public void ForgetApplied()
+    {
+        config.LastApplied = null;
+        saveConfig();
+        this.notifiedChangeKeys.Clear();
+        this.Update(force: true);
+    }
+
+    private void NotifyAboutNewChanges(Run run, IReadOnlyList<PendingChange> changes, bool listingTracked)
+    {
+        if (this.notifiedRunId != run.Id)
+        {
+            this.notifiedRunId = run.Id;
+            this.notifiedChangeKeys = [];
+        }
+
+        // Only nag about a live listing the plugin has applied before; without one there's nothing to keep in line.
+        if (!listingTracked)
+        {
+            return;
+        }
+
+        var required = changes.Where(c => c.RequiresApply).ToList();
+        var fresh = required.Where(c => !this.notifiedChangeKeys.Contains(c.Key)).ToList();
+        this.notifiedChangeKeys = required.Select(c => c.Key).ToHashSet();
+        if (fresh.Count == 0)
+        {
+            return;
+        }
+
+        notifications.Enqueue(
+            "Party Finder change needed",
+            string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /tenebris and press Apply to Party Finder.",
+            NotificationType.Warning);
+    }
+}

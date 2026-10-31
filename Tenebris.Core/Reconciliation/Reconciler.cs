@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
+
+namespace Tenebris.Core.Reconciliation;
+
+/// <summary>
+/// Turns a run and the leader's current party into the desired state of every slot:
+/// <list type="bullet">
+/// <item>no accepted registration: <b>open</b> for the slot's accepted jobs;</item>
+/// <item>accepted member already in the party: <b>seated</b> (the game seats them, the slot stays theirs);</item>
+/// <item>accepted member not in the party yet: <b>reserved</b>, i.e. omitted from the listing.</item>
+/// </list>
+/// Party members who aren't on the roster (randoms who joined through the listing) take the first open slot that
+/// accepts their current job; if none does they're reported as unplaced.
+/// </summary>
+public static class Reconciler
+{
+    public static ReconcileResult Compute(Run run, IReadOnlyList<PartyMember> party)
+    {
+        var warnings = new List<string>();
+        var matched = new HashSet<PartyMember>(ReferenceEqualityComparer.Instance);
+        var slots = new List<DesiredSlot>();
+
+        if (run.IsCancelled)
+        {
+            warnings.Add("This run is cancelled in tenebris.");
+        }
+
+        foreach (var slot in run.Slots.OrderBy(s => s.Position))
+        {
+            var accepted = slot.Accepted is { IsAccepted: true } ? slot.Accepted : null;
+            if (accepted == null)
+            {
+                var mask = PartyFinderSlotMask.ForJobs(slot.AcceptedJobs, out var unknown);
+                if (unknown.Count > 0)
+                {
+                    warnings.Add($"Slot {Label(slot.Position)} lists job codes the plugin doesn't know: {string.Join(", ", unknown)}.");
+                }
+
+                if (mask == PartyFinderSlotMask.Omitted)
+                {
+                    warnings.Add($"Slot {Label(slot.Position)} accepts no job the plugin knows, so it can't be opened in the Party Finder.");
+                }
+
+                slots.Add(new DesiredSlot
+                {
+                    Position = slot.Position,
+                    Kind = SlotKind.Open,
+                    AcceptedJobs = slot.AcceptedJobs,
+                    Mask = mask,
+                });
+                continue;
+            }
+
+            var character = accepted.Character;
+            var member = party.FirstOrDefault(m => !matched.Contains(m) && m.IsCharacter(character.Name, character.World));
+            if (member != null)
+            {
+                matched.Add(member);
+                if (member.JobCode != null && !string.Equals(member.JobCode, accepted.Job, StringComparison.OrdinalIgnoreCase))
+                {
+                    warnings.Add($"{character.NameWithWorld} is on {member.JobCode} in game but registered for slot {Label(slot.Position)} as {accepted.Job}.");
+                }
+            }
+
+            slots.Add(new DesiredSlot
+            {
+                Position = slot.Position,
+                Kind = member != null ? SlotKind.Seated : SlotKind.Reserved,
+                AcceptedJobs = slot.AcceptedJobs,
+                Mask = member != null ? MaskForJob(accepted.Job) : PartyFinderSlotMask.Omitted,
+                MemberName = character.Name,
+                MemberWorld = character.World,
+                MemberJob = accepted.Job,
+                RegistrationId = accepted.Id,
+                IsRosterMember = true,
+            });
+        }
+
+        // Party members not on the roster took an open slot through the listing (or were invited). Give each the
+        // first open slot accepting their job, in party order, which is also the order the game seats them in.
+        var unplaced = new List<PartyMember>();
+        foreach (var member in party.Where(m => !matched.Contains(m)))
+        {
+            var index = member.JobCode == null
+                ? -1
+                : slots.FindIndex(s => s.Kind == SlotKind.Open && PartyFinderSlotMask.Accepts(s.Mask, member.JobCode));
+            if (index < 0)
+            {
+                unplaced.Add(member);
+                warnings.Add($"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party but not on the roster, and no open slot accepts that job.");
+                continue;
+            }
+
+            slots[index] = slots[index] with
+            {
+                Kind = SlotKind.Seated,
+                Mask = MaskForJob(member.JobCode!),
+                MemberName = member.Name,
+                MemberWorld = member.World,
+                MemberJob = member.JobCode,
+                IsRosterMember = false,
+            };
+        }
+
+        var self = party.FirstOrDefault(m => m.IsLocalPlayer);
+        var leader = run.Leader.Character;
+        if (self != null && !string.IsNullOrEmpty(leader.Name) && !self.IsCharacter(leader.Name, leader.World))
+        {
+            warnings.Add($"You're logged in as {self.NameWithWorld}, but this run's leader character is {leader.NameWithWorld}.");
+        }
+
+        return new ReconcileResult(slots, unplaced, warnings);
+    }
+
+    /// <summary>One-based, as the game and tenebris' UI number slots.</summary>
+    public static string Label(int position) => (position + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static ulong MaskForJob(string code)
+        => JobCatalog.TryGetByCode(code, out var job) ? 1UL << job.SlotBit : PartyFinderSlotMask.Omitted;
+}

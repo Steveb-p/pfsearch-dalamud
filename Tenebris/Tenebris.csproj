@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!--
+    Dalamud.NET.Sdk finds the Dalamud dev files itself: ~/.xlcore/dalamud/Hooks/dev on Linux (XIVLauncher.Core),
+    %AppData%\XIVLauncher\addon\Hooks\dev on Windows. Set DALAMUD_HOME to point it elsewhere.
+    The plugin manifest is Tenebris.json next to this file (DalamudPackager prefers it over csproj properties).
+  -->
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <RootNamespace>Tenebris</RootNamespace>
+    <!-- net10.0-windows targets build on Linux too, they just need the Windows targeting packs. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tenebris.Core\Tenebris.Core.csproj" />
+  </ItemGroup>
+</Project>

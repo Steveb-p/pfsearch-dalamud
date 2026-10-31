@@ -1,0 +1,61 @@
+using System;
+using Dalamud.Configuration;
+using Tenebris.Core.Api;
+using Tenebris.Core.Reconciliation;
+
+namespace Tenebris;
+
+public enum ApplyMode
+{
+    /// <summary>Open your own listing, press Edit, change the slots, press Recruit Members. No gap without a listing.</summary>
+    EditListing,
+
+    /// <summary>End the listing (confirming the game's prompt), then post it again from the Party Finder window.</summary>
+    EndThenRepost,
+}
+
+[Serializable]
+public sealed class Configuration : IPluginConfiguration
+{
+    public const int DefaultPollIntervalSeconds = 30;
+    public const int MinimumPollIntervalSeconds = 15;
+    public const int MaximumPollIntervalSeconds = 600;
+
+    public int Version { get; set; } = 1;
+
+    /// <summary>tenebris base URL, e.g. https://tenebris.example.com</summary>
+    public string BaseUrl { get; set; } = "";
+
+    /// <summary>Personal plugin token from the tenebris Settings page. Stored in plain text in the plugin config file.</summary>
+    public string Token { get; set; } = "";
+
+    public int? SelectedRunId { get; set; }
+
+    public int PollIntervalSeconds { get; set; } = DefaultPollIntervalSeconds;
+
+    /// <summary>The plugin's model of the live listing as of the last Apply; see <see cref="AppliedListingState"/>.</summary>
+    public AppliedListingState? LastApplied { get; set; }
+
+    public bool NotifyToast { get; set; } = true;
+
+    public bool NotifyChat { get; set; } = true;
+
+    public ApplyMode ApplyMode { get; set; } = ApplyMode.EditListing;
+
+    /// <summary>
+    /// Press Recruit Members after writing the slots. When off (or when no duty is selected on a fresh listing) the
+    /// plugin stops with the criteria window open, and the leader reviews and submits it in-game.
+    /// </summary>
+    public bool AutoSubmit { get; set; } = true;
+
+    /// <summary>
+    /// Call AgentLookingForGroup.PopulateRecruitmentCriteriaPopup after writing the slots so the window redraws.
+    /// ClientStructs notes it "doesn't seem to respect the role flags"; turn off if it turns out to reset them.
+    /// </summary>
+    public bool RefreshCriteriaWindowAfterWrite { get; set; } = true;
+
+    public int GetPollIntervalSeconds()
+        => Math.Clamp(this.PollIntervalSeconds, MinimumPollIntervalSeconds, MaximumPollIntervalSeconds);
+
+    public TenebrisConnection GetConnection() => new(this.BaseUrl.Trim(), this.Token.Trim());
+}

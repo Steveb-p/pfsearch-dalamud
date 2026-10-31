@@ -1,0 +1,70 @@
+using Tenebris.Core.Model;
+using Tenebris.Core.Reconciliation;
+
+namespace Tenebris.Core.Tests;
+
+/// <summary>Builders for runs and parties, shaped like docs/plugin-api.md.</summary>
+internal static class TestData
+{
+    public static readonly string[] Tanks = ["PLD", "WAR", "DRK", "GNB"];
+    public static readonly string[] Healers = ["WHM", "SCH", "AST", "SGE"];
+    public static readonly string[] PureHealers = ["WHM", "AST"];
+    public static readonly string[] Melee = ["MNK", "DRG", "NIN", "SAM", "RPR", "VPR"];
+    public static readonly string[] Ranged = ["BRD", "MCH", "DNC"];
+    public static readonly string[] Casters = ["BLM", "SMN", "RDM", "PCT"];
+
+    public static Character Leader { get; } = new() { Id = 3, Name = "Tessa Ulmo", World = "Twintania", LodestoneId = "12345678" };
+
+    public static PartyMember LeaderInParty(string job = "PLD") => new(Leader.Name, Leader.World, job, IsLocalPlayer: true);
+
+    public static Character Char(int id, string name, string world = "Omega") => new() { Id = id, Name = name, World = world };
+
+    public static Registration Accepted(int id, int position, Character character, string job)
+        => new()
+        {
+            Id = id,
+            Position = position,
+            Status = RegistrationStatus.Accepted,
+            Job = job,
+            User = new User { Id = 100 + id, DisplayName = character.Name },
+            Character = character,
+            CreatedAt = DateTimeOffset.Parse("2026-10-31T18:00:00+00:00"),
+            DecidedAt = DateTimeOffset.Parse("2026-10-31T18:05:00+00:00"),
+        };
+
+    public static Slot OpenSlot(int position, params string[] jobs) => new() { Position = position, AcceptedJobs = jobs };
+
+    public static Slot TakenSlot(int position, string[] jobs, Registration accepted) => new() { Position = position, AcceptedJobs = jobs, Accepted = accepted };
+
+    /// <summary>A standard 8-slot run: leader (PLD) in slot 1, everything else open.</summary>
+    public static Run Run(params Slot[] overrides)
+    {
+        var slots = new List<Slot>
+        {
+            TakenSlot(0, Tanks, Accepted(1, 0, Leader, "PLD")),
+            OpenSlot(1, Tanks),
+            OpenSlot(2, PureHealers),
+            OpenSlot(3, "SCH", "SGE"),
+            OpenSlot(4, Melee),
+            OpenSlot(5, Melee),
+            OpenSlot(6, Ranged),
+            OpenSlot(7, Casters),
+        };
+        foreach (var slot in overrides)
+        {
+            slots[slots.FindIndex(s => s.Position == slot.Position)] = slot;
+        }
+
+        return new Run
+        {
+            Id = 12,
+            Title = "FRU prog, phase 3",
+            Status = RunStatus.Open,
+            Revision = 17,
+            StartsAt = DateTimeOffset.Parse("2026-11-02T19:00:00+00:00"),
+            Leader = new RunLeader { User = new User { Id = 1, DisplayName = "Paweł" }, Character = Leader },
+            Slots = slots,
+            Registrations = slots.Where(s => s.Accepted != null).Select(s => s.Accepted!).ToList(),
+        };
+    }
+}
