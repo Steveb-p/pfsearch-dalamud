@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tenebris.Core.Model;
 
-// Shapes from docs/plugin-api.md in the tenebris repository. Property names are camelCase on the wire;
+// Shapes from docs/plugin-api.md in the tenebris repository (the "recruitment" revision). Property names are camelCase on the wire;
 // TenebrisJson.Options maps them. Collections default to empty so a missing array never surfaces as null.
 
 public sealed record User
@@ -16,6 +16,8 @@ public sealed record Character
 {
     public int Id { get; init; }
     public string Name { get; init; } = "";
+
+    /// <summary>Home world, as the Lodestone shows it.</summary>
     public string World { get; init; } = "";
     public string? LodestoneId { get; init; }
 
@@ -25,6 +27,8 @@ public sealed record Character
 public sealed record Duty
 {
     public int Id { get; init; }
+
+    /// <summary>Row id in the game's InstanceContent sheet (not ContentFinderCondition).</summary>
     public int? ExternalId { get; init; }
     public string Name { get; init; } = "";
 }
@@ -59,43 +63,54 @@ public sealed record Slot
     public Registration? Accepted { get; init; }
 }
 
-public sealed record RunLeader
+public sealed record RecruitmentLeader
 {
     public User User { get; init; } = new();
     public Character Character { get; init; } = new();
 }
 
-public static class RunStatus
+public static class RecruitmentStatus
 {
     public const string Open = "open";
-    public const string Cancelled = "cancelled";
+    public const string Closed = "closed";
 }
 
-public sealed record Run
+/// <summary>
+/// A leader's live Party Finder listing being filled through tenebris (<c>GET /api/plugin/recruitment</c>).
+/// A leader has at most one open at a time.
+/// </summary>
+public sealed record Recruitment
 {
     public int Id { get; init; }
     public string Title { get; init; } = "";
     public Duty? Duty { get; init; }
-    public DateTimeOffset StartsAt { get; init; }
+    public string? Notes { get; init; }
+
+    /// <summary>The party won't start before this, if set.</summary>
+    public DateTimeOffset? EarliestStart { get; init; }
+
     public string Status { get; init; } = "";
+
+    /// <summary>Every slot has an accepted registration. A full recruitment stays open.</summary>
+    public bool Full { get; init; }
+
+    public DateTimeOffset OpenedAt { get; init; }
+
+    /// <summary>When it closes by itself (12 h after opening, or after the earliest start if that's later).</summary>
+    public DateTimeOffset ClosesAt { get; init; }
+
+    public DateTimeOffset? ClosedAt { get; init; }
     public int Revision { get; init; }
-    public RunLeader Leader { get; init; } = new();
+    public RecruitmentLeader Leader { get; init; } = new();
     public IReadOnlyList<Slot> Slots { get; init; } = [];
     public IReadOnlyList<Registration> Registrations { get; init; } = [];
 
-    public bool IsCancelled => string.Equals(this.Status, RunStatus.Cancelled, StringComparison.OrdinalIgnoreCase);
-}
+    /// <summary>Closed as of the response: by the leader, or by itself.</summary>
+    public bool IsClosed
+        => string.Equals(this.Status, RecruitmentStatus.Closed, StringComparison.OrdinalIgnoreCase) || this.ClosedAt != null;
 
-/// <summary>An entry of <c>GET /api/plugin/runs</c>: a run without slots or registrations.</summary>
-public sealed record RunSummary
-{
-    public int Id { get; init; }
-    public string Title { get; init; } = "";
-    public Duty? Duty { get; init; }
-    public DateTimeOffset StartsAt { get; init; }
-    public string Status { get; init; } = "";
-    public int Revision { get; init; }
-    public int PendingCount { get; init; }
+    /// <summary>Also true once <see cref="ClosesAt"/> has passed since the response (tenebris counts it as closed from then on).</summary>
+    public bool IsClosedAt(DateTimeOffset now) => this.IsClosed || (this.ClosesAt != default && now >= this.ClosesAt);
 }
 
 /// <summary><c>GET /api/plugin/me</c>.</summary>

@@ -7,7 +7,7 @@ namespace Tenebris.Core.Reconciliation;
 
 public enum ChangeKind
 {
-    /// <summary>Nothing applied for this run yet (or no listing up): the whole listing needs posting.</summary>
+    /// <summary>Nothing applied for this recruitment yet (or no listing up): the whole listing needs posting.</summary>
     NotYetApplied,
 
     /// <summary>An accepted member isn't in the party: omit their slot so a random can't take it.</summary>
@@ -22,10 +22,10 @@ public enum ChangeKind
     /// <summary>A member who held the slot left the party.</summary>
     MemberLeft,
 
-    /// <summary>The run gained a slot.</summary>
+    /// <summary>The recruitment gained a slot.</summary>
     SlotAdded,
 
-    /// <summary>The run lost a slot.</summary>
+    /// <summary>The recruitment lost a slot.</summary>
     SlotRemoved,
 
     /// <summary>Someone joined into an open slot; the game already seated them. Nothing to do in the listing.</summary>
@@ -44,11 +44,14 @@ public sealed record PendingChange(int Position, ChangeKind Kind, bool RequiresA
 /// </summary>
 public static class ListingDiff
 {
-    /// <param name="applied">The last applied state, or null when there's no live listing to compare against.</param>
-    public static IReadOnlyList<PendingChange> Compute(IReadOnlyList<DesiredSlot> desired, AppliedListingState? applied, int runId)
+    /// <param name="applied">
+    /// The last applied state, or null when there's no live listing to compare against. A state recorded for another
+    /// recruitment counts as none: it describes the previous one's listing.
+    /// </param>
+    public static IReadOnlyList<PendingChange> Compute(IReadOnlyList<DesiredSlot> desired, AppliedListingState? applied, int recruitmentId)
     {
         var changes = new List<PendingChange>();
-        if (applied == null || applied.RunId != runId)
+        if (applied == null || applied.RecruitmentId != recruitmentId)
         {
             foreach (var slot in desired.OrderBy(s => s.Position))
             {

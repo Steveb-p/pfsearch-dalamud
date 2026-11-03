@@ -9,7 +9,7 @@ using Tenebris.Windows;
 namespace Tenebris;
 
 /// <summary>
-/// Tenebris: keeps the leader's Party Finder listing in line with a tenebris run.
+/// Tenebris: keeps the leader's Party Finder listing in line with their open tenebris recruitment.
 /// </summary>
 /// <remarks>
 /// Policy line this design keeps to: the background poll only ever talks to tenebris over HTTP; every game-affecting
@@ -68,9 +68,9 @@ public sealed class Plugin : IDalamudPlugin
             () =>
             {
                 this.tracker.Update(force: true);
-                return this.tracker.Current is { } view ? new ApplyContext(view.Run, view.Party, view.Result) : null;
+                return this.tracker.Current is { } view ? new ApplyContext(view.Recruitment, view.Party, view.Result) : null;
             },
-            context => this.tracker.MarkApplied(context.Run, context.Result.Slots));
+            context => this.tracker.MarkApplied(context.Recruitment, context.Result.Slots));
         this.callbackLogger = new PfCallbackLogger(addonLifecycle, gameInterop, log);
 
         this.mainWindow = new MainWindow(this.config, this.SaveConfig, this.session, this.tracker, this.applier, this.callbackLogger, gameGui, condition);
@@ -78,7 +78,7 @@ public sealed class Plugin : IDalamudPlugin
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
-            HelpMessage = "Open the Tenebris window (run roster and Party Finder reservations).",
+            HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations).",
         });
 
         pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;

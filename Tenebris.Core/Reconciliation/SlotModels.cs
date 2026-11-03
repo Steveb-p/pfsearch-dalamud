@@ -35,7 +35,7 @@ public sealed record DesiredSlot
 
     public required SlotKind Kind { get; init; }
 
-    /// <summary>The run slot's accepted job codes, for display.</summary>
+    /// <summary>The recruitment slot's accepted job codes, for display.</summary>
     public required IReadOnlyList<string> AcceptedJobs { get; init; }
 
     /// <summary>

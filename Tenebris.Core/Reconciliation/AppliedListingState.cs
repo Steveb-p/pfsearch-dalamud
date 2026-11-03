@@ -14,24 +14,33 @@ namespace Tenebris.Core.Reconciliation;
 /// </remarks>
 public sealed class AppliedListingState
 {
-    public int RunId { get; set; }
+    public int RecruitmentId { get; set; }
 
-    public int RunRevision { get; set; }
+    public int RecruitmentRevision { get; set; }
 
     public DateTimeOffset AppliedAt { get; set; }
 
     public List<AppliedSlot> Slots { get; set; } = [];
 
-    public static AppliedListingState FromDesired(int runId, int runRevision, IEnumerable<DesiredSlot> desired, DateTimeOffset appliedAt)
+    public static AppliedListingState FromDesired(int recruitmentId, int recruitmentRevision, IEnumerable<DesiredSlot> desired, DateTimeOffset appliedAt)
         => new()
         {
-            RunId = runId,
-            RunRevision = runRevision,
+            RecruitmentId = recruitmentId,
+            RecruitmentRevision = recruitmentRevision,
             AppliedAt = appliedAt,
             Slots = desired.Select(AppliedSlot.FromDesired).ToList(),
         };
 
     public AppliedSlot? SlotAt(int position) => this.Slots.FirstOrDefault(s => s.Position == position);
+
+    /// <summary>
+    /// Whether this state no longer describes anything: tenebris says no recruitment is open (closed, expired), or a
+    /// different one is open now. Unknown (no answer yet, or an error) is not stale.
+    /// </summary>
+    /// <param name="noneOpen">tenebris answered 204.</param>
+    /// <param name="openRecruitmentId">The open recruitment's id, or null when unknown or none.</param>
+    public bool IsStale(bool noneOpen, int? openRecruitmentId)
+        => noneOpen || (openRecruitmentId is { } id && id != this.RecruitmentId);
 }
 
 public sealed class AppliedSlot

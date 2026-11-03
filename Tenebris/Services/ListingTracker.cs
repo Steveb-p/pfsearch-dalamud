@@ -12,7 +12,7 @@ namespace Tenebris.Services;
 /// <param name="ListingActive">Whether the leader's Party Finder listing is up right now.</param>
 /// <param name="ComparedToApplied">Whether <see cref="Changes"/> is a diff against the last applied state (false: everything is listed as not applied yet).</param>
 internal sealed record ListingView(
-    Run Run,
+    Recruitment Recruitment,
     PartySnapshot Party,
     ReconcileResult Result,
     IReadOnlyList<PendingChange> Changes,
@@ -38,7 +38,7 @@ internal sealed class ListingTracker(
 
     private DateTime nextUpdate = DateTime.MinValue;
     private HashSet<string> notifiedChangeKeys = [];
-    private int notifiedRunId;
+    private int notifiedRecruitmentId;
 
     public ListingView? Current { get; private set; }
 
@@ -52,38 +52,53 @@ internal sealed class ListingTracker(
 
         this.nextUpdate = now + UpdateInterval;
 
-        var run = session.CurrentRun;
-        var party = partyProvider.Capture();
-        if (run == null || !party.IsLoggedIn)
+        var (state, recruitment) = session.GetRecruitment();
+
+        // The applied state describes one recruitment's listing. When tenebris says another one is open now, or none
+        // is (closed, expired), it no longer describes anything: drop it rather than diff a new one against it.
+        if (config.LastApplied is { } stale
+            && stale.IsStale(state == RecruitmentState.NoneOpen, state == RecruitmentState.Open ? recruitment?.Id : null))
         {
+            log.Information(state == RecruitmentState.NoneOpen
+                ? $"Recruitment #{stale.RecruitmentId} is no longer open; forgetting its applied listing state."
+                : $"Recruitment #{recruitment!.Id} replaced #{stale.RecruitmentId}; forgetting the old applied listing state.");
+            config.LastApplied = null;
+            saveConfig();
+        }
+
+        var party = partyProvider.Capture();
+        if (state != RecruitmentState.Open || recruitment == null || !party.IsLoggedIn)
+        {
+            // Nothing open: nothing to keep the listing in line with, so no "change needed" notifications either.
             this.Current = null;
+            this.notifiedChangeKeys = [];
             return;
         }
 
         var listingActive = GameUi.IsRecruiting();
-        var result = Reconciler.Compute(run, party.Members);
+        var result = Reconciler.Compute(recruitment, party.Members);
         var applied = listingActive ? config.LastApplied : null;
-        var changes = ListingDiff.Compute(result.Slots, applied, run.Id);
-        var compared = applied != null && applied.RunId == run.Id;
+        var changes = ListingDiff.Compute(result.Slots, applied, recruitment.Id);
+        var compared = applied != null && applied.RecruitmentId == recruitment.Id;
 
         if (compared && ListingDiff.CanAcknowledgeWithoutApply(changes))
         {
             // Someone joined into an open slot, or a reservation moved while the slot stays omitted: the listing is
             // already right, so take this as the new model of it instead of nagging.
             log.Information("Listing still matches; recording: " + string.Join("; ", changes.Select(c => c.Description)));
-            config.LastApplied = AppliedListingState.FromDesired(run.Id, run.Revision, result.Slots, config.LastApplied!.AppliedAt);
+            config.LastApplied = AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, result.Slots, config.LastApplied!.AppliedAt);
             saveConfig();
             changes = [];
         }
 
-        this.Current = new ListingView(run, party, result, changes, listingActive, compared);
-        this.NotifyAboutNewChanges(run, changes, listingActive && compared);
+        this.Current = new ListingView(recruitment, party, result, changes, listingActive, compared);
+        this.NotifyAboutNewChanges(recruitment, changes, listingActive && compared);
     }
 
     /// <summary>Records the current desired state as what the listing now looks like (after Apply, or by hand).</summary>
-    public void MarkApplied(Run run, IReadOnlyList<DesiredSlot> slots)
+    public void MarkApplied(Recruitment recruitment, IReadOnlyList<DesiredSlot> slots)
     {
-        config.LastApplied = AppliedListingState.FromDesired(run.Id, run.Revision, slots, DateTimeOffset.UtcNow);
+        config.LastApplied = AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, slots, DateTimeOffset.UtcNow);
         saveConfig();
         this.notifiedChangeKeys.Clear();
         this.Update(force: true);
@@ -97,11 +112,11 @@ internal sealed class ListingTracker(
         this.Update(force: true);
     }
 
-    private void NotifyAboutNewChanges(Run run, IReadOnlyList<PendingChange> changes, bool listingTracked)
+    private void NotifyAboutNewChanges(Recruitment recruitment, IReadOnlyList<PendingChange> changes, bool listingTracked)
     {
-        if (this.notifiedRunId != run.Id)
+        if (this.notifiedRecruitmentId != recruitment.Id)
         {
-            this.notifiedRunId = run.Id;
+            this.notifiedRecruitmentId = recruitment.Id;
             this.notifiedChangeKeys = [];
         }
 

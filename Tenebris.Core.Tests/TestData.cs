@@ -3,7 +3,7 @@ using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Core.Tests;
 
-/// <summary>Builders for runs and parties, shaped like docs/plugin-api.md.</summary>
+/// <summary>Builders for recruitments and parties, shaped like docs/plugin-api.md.</summary>
 internal static class TestData
 {
     public static readonly string[] Tanks = ["PLD", "WAR", "DRK", "GNB"];
@@ -36,8 +36,8 @@ internal static class TestData
 
     public static Slot TakenSlot(int position, string[] jobs, Registration accepted) => new() { Position = position, AcceptedJobs = jobs, Accepted = accepted };
 
-    /// <summary>A standard 8-slot run: leader (PLD) in slot 1, everything else open.</summary>
-    public static Run Run(params Slot[] overrides)
+    /// <summary>A standard open 8-slot recruitment: leader (PLD) in slot 1, everything else open.</summary>
+    public static Recruitment OpenRecruitment(params Slot[] overrides)
     {
         var slots = new List<Slot>
         {
@@ -55,14 +55,15 @@ internal static class TestData
             slots[slots.FindIndex(s => s.Position == slot.Position)] = slot;
         }
 
-        return new Run
+        return new Recruitment
         {
             Id = 12,
-            Title = "FRU prog, phase 3",
-            Status = RunStatus.Open,
+            Title = "FRU prog, P3 onwards",
+            Status = RecruitmentStatus.Open,
             Revision = 17,
-            StartsAt = DateTimeOffset.Parse("2026-11-02T19:00:00+00:00"),
-            Leader = new RunLeader { User = new User { Id = 1, DisplayName = "Paweł" }, Character = Leader },
+            OpenedAt = DateTimeOffset.Parse("2026-11-03T17:40:00+00:00"),
+            ClosesAt = DateTimeOffset.Parse("2026-11-04T07:00:00+00:00"),
+            Leader = new RecruitmentLeader { User = new User { Id = 1, DisplayName = "Paweł" }, Character = Leader },
             Slots = slots,
             Registrations = slots.Where(s => s.Accepted != null).Select(s => s.Accepted!).ToList(),
         };

@@ -21,7 +21,8 @@ public sealed class Configuration : IPluginConfiguration
     public const int MinimumPollIntervalSeconds = 15;
     public const int MaximumPollIntervalSeconds = 600;
 
-    public int Version { get; set; } = 1;
+    // 2: recruitments replaced runs; SelectedRunId is gone, LastApplied is keyed by recruitment id.
+    public int Version { get; set; } = 2;
 
     /// <summary>tenebris base URL, e.g. https://tenebris.example.com</summary>
     public string BaseUrl { get; set; } = "";
@@ -29,11 +30,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Personal plugin token from the tenebris Settings page. Stored in plain text in the plugin config file.</summary>
     public string Token { get; set; } = "";
 
-    public int? SelectedRunId { get; set; }
-
     public int PollIntervalSeconds { get; set; } = DefaultPollIntervalSeconds;
 
-    /// <summary>The plugin's model of the live listing as of the last Apply; see <see cref="AppliedListingState"/>.</summary>
+    /// <summary>
+    /// The plugin's model of the live listing as of the last Apply; see <see cref="AppliedListingState"/>. Reset when
+    /// the open recruitment changes or goes away, since it describes that recruitment's listing.
+    /// </summary>
     public AppliedListingState? LastApplied { get; set; }
 
     public bool NotifyToast { get; set; } = true;

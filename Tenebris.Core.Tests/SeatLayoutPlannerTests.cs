@@ -17,10 +17,10 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void SoloLeaderOpenSeatsFollowTenebrisOrderAndOmittedSeatsGoLast()
     {
-        var run = Run(
+        var recruitment = OpenRecruitment(
             TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")),
             TakenSlot(7, Casters, Accepted(42, 7, Caster, "RDM")));
-        var desired = Reconciler.Compute(run, [LeaderInParty()]).Slots;
+        var desired = Reconciler.Compute(recruitment, [LeaderInParty()]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
 
@@ -45,10 +45,10 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void TheLeaderNeedNotBeInTenebrisSlotOne()
     {
-        var run = Run(
+        var recruitment = OpenRecruitment(
             TakenSlot(0, Tanks, Accepted(2, 0, Char(20, "Main Tank"), "WAR")),
             TakenSlot(7, Casters, Accepted(1, 7, Leader, "BLM")));
-        var desired = Reconciler.Compute(run, [LeaderInParty("BLM")]).Slots;
+        var desired = Reconciler.Compute(recruitment, [LeaderInParty("BLM")]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
 
@@ -61,9 +61,9 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void PartyMembersSeatsAreLeftAloneAndOpenSeatsComeAfter()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
         var party = new[] { LeaderInParty(), new PartyMember("Some One", "Omega", "WHM"), new PartyMember("Random", "Lich", "DNC") };
-        var desired = Reconciler.Compute(run, party).Slots;
+        var desired = Reconciler.Compute(recruitment, party).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(3), 3);
 
@@ -77,7 +77,7 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void AGapLeftBySomeoneWhoLeftIsFilledFirst()
     {
-        var desired = Reconciler.Compute(Run(), [LeaderInParty(), new PartyMember("A", "Lich", "SAM")]).Slots;
+        var desired = Reconciler.Compute(OpenRecruitment(), [LeaderInParty(), new PartyMember("A", "Lich", "SAM")]).Slots;
         bool[] occupied = [true, false, true, false, false, false, false, false];
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, occupied, 2);
@@ -91,7 +91,7 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void SeatingThatDoesNotMatchThePartyFallsBackToTheFirstSeats()
     {
-        var desired = Reconciler.Compute(Run(), [LeaderInParty(), new PartyMember("A", "Lich", "SAM")]).Slots;
+        var desired = Reconciler.Compute(OpenRecruitment(), [LeaderInParty(), new PartyMember("A", "Lich", "SAM")]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(0), 2);
 
@@ -106,7 +106,7 @@ public class SeatLayoutPlannerTests
     {
         // Two strangers nobody can place: 7 open slots, 5 free seats.
         var party = new[] { LeaderInParty(), new PartyMember("C1", "Lich", null), new PartyMember("C2", "Lich", null) };
-        var desired = Reconciler.Compute(Run(), party).Slots;
+        var desired = Reconciler.Compute(OpenRecruitment(), party).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(3), 3);
 
@@ -116,9 +116,9 @@ public class SeatLayoutPlannerTests
     }
 
     [Fact]
-    public void ARunBiggerThanTheListingIsAnError()
+    public void ARecruitmentBiggerThanTheListingIsAnError()
     {
-        var desired = Reconciler.Compute(Run(), [LeaderInParty()]).Slots;
+        var desired = Reconciler.Compute(OpenRecruitment(), [LeaderInParty()]).Slots;
         var plan = SeatLayoutPlanner.Plan(desired, 4, FirstSeats(1, 4), 1);
         Assert.Contains(plan.Errors, e => e.Contains("only has 4 seats"));
     }
@@ -126,7 +126,7 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void SeatsTheCompositionDoesNotUseAreOmitted()
     {
-        var lightParty = Run() with { Slots = Run().Slots.Take(4).ToList() };
+        var lightParty = OpenRecruitment() with { Slots = OpenRecruitment().Slots.Take(4).ToList() };
         var desired = Reconciler.Compute(lightParty, [LeaderInParty()]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
@@ -138,9 +138,9 @@ public class SeatLayoutPlannerTests
     }
 
     [Fact]
-    public void ALightPartyListingFitsAFourSlotRun()
+    public void ALightPartyListingFitsAFourSlotRecruitment()
     {
-        var lightParty = Run() with { Slots = Run().Slots.Take(4).ToList() };
+        var lightParty = OpenRecruitment() with { Slots = OpenRecruitment().Slots.Take(4).ToList() };
         var desired = Reconciler.Compute(lightParty, [LeaderInParty()]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 4, FirstSeats(1, 4), 1);
@@ -152,11 +152,11 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void EverythingReservedWarnsThatNobodyWouldBeRecruited()
     {
-        var run = Run() with
+        var recruitment = OpenRecruitment() with
         {
-            Slots = [Run().Slots[0], TakenSlot(1, Tanks, Accepted(2, 1, Char(20, "Off Tank"), "DRK"))],
+            Slots = [OpenRecruitment().Slots[0], TakenSlot(1, Tanks, Accepted(2, 1, Char(20, "Off Tank"), "DRK"))],
         };
-        var desired = Reconciler.Compute(run, [LeaderInParty()]).Slots;
+        var desired = Reconciler.Compute(recruitment, [LeaderInParty()]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
 
@@ -167,7 +167,7 @@ public class SeatLayoutPlannerTests
     [Fact]
     public void AnOpenSlotWithNoKnownJobIsAnError()
     {
-        var desired = Reconciler.Compute(Run(OpenSlot(7, "XYZ")), [LeaderInParty()]).Slots;
+        var desired = Reconciler.Compute(OpenRecruitment(OpenSlot(7, "XYZ")), [LeaderInParty()]).Slots;
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
         Assert.Contains(plan.Errors, e => e.Contains("Slot 8"));
     }
@@ -177,15 +177,15 @@ public class SeatLayoutPlannerTests
     [InlineData(9)]
     public void UnsupportedSeatCountsAreErrors(int seats)
     {
-        var desired = Reconciler.Compute(Run(), [LeaderInParty()]).Slots;
+        var desired = Reconciler.Compute(OpenRecruitment(), [LeaderInParty()]).Slots;
         Assert.False(SeatLayoutPlanner.Plan(desired, seats, FirstSeats(1, Math.Max(seats, 1)), 1).IsValid);
     }
 
     [Fact]
     public void EveryWrittenMaskIsOneTheGameWindowCanProduce()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var desired = Reconciler.Compute(run, [LeaderInParty()]).Slots;
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var desired = Reconciler.Compute(recruitment, [LeaderInParty()]).Slots;
 
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
 

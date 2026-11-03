@@ -47,38 +47,62 @@ internal sealed class StubHandler : HttpMessageHandler
 
 public class ApiClientTests
 {
-    // The examples from docs/plugin-api.md, with the "..." placeholders filled in.
-    public const string RunJson = """
+    private const string LeaderRegistration = """
+        { "id": 40, "position": 0, "status": "accepted", "job": "PLD",
+          "user": { "id": 1, "displayName": "Paweł" },
+          "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" },
+          "createdAt": "2026-11-03T17:40:00+00:00", "decidedAt": "2026-11-03T17:40:00+00:00" }
+        """;
+
+    private const string HealerRegistration = """
+        { "id": 41, "position": 1, "status": "accepted", "job": "WHM",
+          "user": { "id": 7, "displayName": "Someone" },
+          "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" },
+          "createdAt": "2026-11-03T18:02:11+00:00", "decidedAt": "2026-11-03T18:05:00+00:00" }
+        """;
+
+    private const string PendingRegistration = """
+        { "id": 42, "position": 2, "status": "pending", "job": "BLM",
+          "user": { "id": 8, "displayName": "Another" },
+          "character": { "id": 10, "name": "Other Person", "world": "Lich", "lodestoneId": "11223344" },
+          "createdAt": "2026-11-03T18:10:00+00:00", "decidedAt": null }
+        """;
+
+    // The Recruitment example from docs/plugin-api.md, with the "..." placeholders filled in.
+    public static readonly string RecruitmentJson = $$"""
         {
           "id": 12,
-          "title": "FRU prog, phase 3",
+          "title": "FRU prog, P3 onwards",
           "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
-          "startsAt": "2026-11-02T19:00:00+00:00",
+          "notes": "Bring P3 strats from the raidplan.",
+          "earliestStart": "2026-11-03T19:00:00+00:00",
           "status": "open",
+          "full": false,
+          "openedAt": "2026-11-03T17:40:00+00:00",
+          "closesAt": "2026-11-04T07:00:00+00:00",
+          "closedAt": null,
           "revision": 17,
           "leader": {
             "user": { "id": 1, "displayName": "Paweł" },
             "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" }
           },
           "slots": [
-            { "position": 0, "acceptedJobs": ["PLD", "WAR", "DRK", "GNB"], "accepted": {
-                "id": 40, "position": 0, "status": "accepted", "job": "PLD",
-                "user": { "id": 1, "displayName": "Paweł" },
-                "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" },
-                "createdAt": "2026-10-31T17:00:00+00:00", "decidedAt": "2026-10-31T17:00:00+00:00" } },
-            { "position": 1, "acceptedJobs": ["WHM", "AST"], "accepted": null }
+            { "position": 0, "acceptedJobs": ["PLD", "WAR", "DRK", "GNB"], "accepted": {{LeaderRegistration}} },
+            { "position": 1, "acceptedJobs": ["WHM", "AST"], "accepted": {{HealerRegistration}} },
+            { "position": 2, "acceptedJobs": ["BLM", "SMN", "RDM", "PCT"], "accepted": null }
           ],
-          "registrations": [
-            { "id": 40, "position": 0, "status": "accepted", "job": "PLD",
-              "user": { "id": 1, "displayName": "Paweł" },
-              "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" },
-              "createdAt": "2026-10-31T17:00:00+00:00", "decidedAt": "2026-10-31T17:00:00+00:00" },
-            { "id": 41, "position": 1, "status": "pending", "job": "WHM",
-              "user": { "id": 7, "displayName": "Someone" },
-              "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" },
-              "createdAt": "2026-10-31T18:02:11+00:00", "decidedAt": null }
-          ]
+          "registrations": [ {{LeaderRegistration}}, {{HealerRegistration}}, {{PendingRegistration}} ]
         }
+        """;
+
+    /// <summary>A minimal different recruitment (a new one opened after #12 closed).</summary>
+    public const string OtherRecruitmentJson = """
+        { "id": 13, "title": "Savage reclears", "duty": null, "notes": null, "earliestStart": null,
+          "status": "open", "full": true, "openedAt": "2026-11-03T21:00:00+00:00", "closesAt": "2026-11-04T09:00:00+00:00",
+          "closedAt": null, "revision": 2,
+          "leader": { "user": { "id": 1, "displayName": "Paweł" },
+                      "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
+          "slots": [], "registrations": [] }
         """;
 
     private static readonly TenebrisConnection Connection = new("https://tenebris.example.com/", "secret-token");
@@ -86,50 +110,85 @@ public class ApiClientTests
     private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
 
     [Fact]
-    public async Task GetRunParsesTheContractExampleAndKeepsTheETag()
+    public void BuildETagUsesIdAndRevision() => Assert.Equal("\"12-17\"", TenebrisApiClient.BuildETag(12, 17));
+
+    [Fact]
+    public async Task A200ParsesTheContractExampleAndKeepsTheETag()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, RunJson, "\"17\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-17\"");
 
-        var result = await Client(handler).GetRunAsync(Connection, 12, null, CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None);
 
-        Assert.False(result.NotModified);
-        var run = result.Fresh!.Run;
-        Assert.Equal("\"17\"", result.Fresh.ETag);
-        Assert.Equal("FRU prog, phase 3", run.Title);
-        Assert.Equal(1006, run.Duty!.ExternalId);
-        Assert.Equal(17, run.Revision);
-        Assert.Equal(new DateTimeOffset(2026, 11, 2, 19, 0, 0, TimeSpan.Zero), run.StartsAt);
-        Assert.Equal("Twintania", run.Leader.Character.World);
-        Assert.Equal(["WHM", "AST"], run.Slots[1].AcceptedJobs);
-        Assert.Null(run.Slots[1].Accepted);
-        Assert.True(run.Slots[0].Accepted!.IsAccepted);
-        var pending = Assert.Single(run.Registrations, r => r.IsPending);
-        Assert.Equal("Some One@Omega", pending.Character.NameWithWorld);
+        Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
+        Assert.Equal("\"12-17\"", result.Fresh!.ETag);
+        var recruitment = result.Fresh.Recruitment;
+        Assert.Equal(12, recruitment.Id);
+        Assert.Equal("FRU prog, P3 onwards", recruitment.Title);
+        Assert.Equal(1006, recruitment.Duty!.ExternalId);
+        Assert.Equal("Bring P3 strats from the raidplan.", recruitment.Notes);
+        Assert.Equal(new DateTimeOffset(2026, 11, 3, 19, 0, 0, TimeSpan.Zero), recruitment.EarliestStart);
+        Assert.Equal(new DateTimeOffset(2026, 11, 3, 17, 40, 0, TimeSpan.Zero), recruitment.OpenedAt);
+        Assert.Equal(new DateTimeOffset(2026, 11, 4, 7, 0, 0, TimeSpan.Zero), recruitment.ClosesAt);
+        Assert.Null(recruitment.ClosedAt);
+        Assert.False(recruitment.Full);
+        Assert.False(recruitment.IsClosed);
+        Assert.Equal(17, recruitment.Revision);
+        Assert.Equal("Twintania", recruitment.Leader.Character.World);
+        Assert.Equal(["WHM", "AST"], recruitment.Slots[1].AcceptedJobs);
+        Assert.Equal("Some One@Omega", recruitment.Slots[1].Accepted!.Character.NameWithWorld);
+        Assert.Null(recruitment.Slots[2].Accepted);
+        var pending = Assert.Single(recruitment.Registrations, r => r.IsPending);
+        Assert.Equal("Other Person@Lich", pending.Character.NameWithWorld);
         Assert.Null(pending.DecidedAt);
     }
 
     [Fact]
-    public async Task RequestsCarryTheBearerTokenAndIfNoneMatch()
+    public async Task NullableFieldsMayBeNull()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.NotModified);
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, OtherRecruitmentJson, "\"13-2\"");
 
-        var result = await Client(handler).GetRunAsync(Connection, 12, "\"17\"", CancellationToken.None);
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
 
-        Assert.True(result.NotModified);
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/runs/12", request.RequestUri!.ToString());
-        Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
-        Assert.Equal("secret-token", request.Headers.Authorization.Parameter);
-        Assert.Equal("\"17\"", string.Join(",", request.Headers.GetValues("If-None-Match")));
+        Assert.Null(recruitment.Duty);
+        Assert.Null(recruitment.Notes);
+        Assert.Null(recruitment.EarliestStart);
+        Assert.True(recruitment.Full);
     }
 
     [Fact]
-    public async Task MissingETagFallsBackToTheRevision()
+    public async Task A304MeansUnchangedAndTheRequestCarriesTokenAndIfNoneMatch()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, RunJson);
-        var result = await Client(handler).GetRunAsync(Connection, 12, null, CancellationToken.None);
-        Assert.Equal("\"17\"", result.Fresh!.ETag);
+        var handler = new StubHandler().Respond(HttpStatusCode.NotModified);
+
+        var result = await Client(handler).GetRecruitmentAsync(Connection, "\"12-17\"", CancellationToken.None);
+
+        Assert.Equal(RecruitmentFetchKind.NotModified, result.Kind);
+        Assert.Null(result.Fresh);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment", request.RequestUri!.ToString());
+        Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
+        Assert.Equal("secret-token", request.Headers.Authorization.Parameter);
+        Assert.Equal("\"12-17\"", string.Join(",", request.Headers.GetValues("If-None-Match")));
+    }
+
+    [Fact]
+    public async Task A204MeansNoOpenRecruitment()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
+
+        var result = await Client(handler).GetRecruitmentAsync(Connection, "\"12-17\"", CancellationToken.None);
+
+        Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
+        Assert.Null(result.Fresh);
+    }
+
+    [Fact]
+    public async Task MissingETagIsRebuiltFromIdAndRevision()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None);
+        Assert.Equal("\"12-17\"", result.Fresh!.ETag);
     }
 
     [Fact]
@@ -143,49 +202,41 @@ public class ApiClientTests
     }
 
     [Fact]
-    public async Task MeAndRunsParseTheContractExamples()
+    public async Task MeParsesTheContractExample()
     {
-        var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, """
-                { "user": { "id": 1, "displayName": "Paweł" },
-                  "characters": [ { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } ] }
-                """)
-            .Respond(HttpStatusCode.OK, """
-                [ { "id": 12, "title": "FRU prog, phase 3",
-                    "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
-                    "startsAt": "2026-11-02T19:00:00+00:00", "status": "open", "revision": 17, "pendingCount": 2 } ]
-                """);
-        var client = Client(handler);
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """
+            { "user": { "id": 1, "displayName": "Paweł" },
+              "characters": [ { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } ] }
+            """);
 
-        var me = await client.GetMeAsync(Connection, CancellationToken.None);
-        var runs = await client.GetRunsAsync(Connection, CancellationToken.None);
+        var me = await Client(handler).GetMeAsync(Connection, CancellationToken.None);
 
         Assert.Equal("Paweł", me.User.DisplayName);
         Assert.Equal("Tessa Ulmo@Twintania", Assert.Single(me.Characters).NameWithWorld);
-        Assert.Equal(2, Assert.Single(runs).PendingCount);
     }
 
     [Fact]
-    public async Task AcceptAndDeclinePostToTheRegistrationAndReturnTheRun()
+    public async Task AcceptAndDeclinePostToTheRegistrationAndReturnTheRecruitment()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, RunJson, "\"18\"")
-            .Respond(HttpStatusCode.OK, RunJson, "\"19\"");
+            .Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-18\"")
+            .Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-19\"");
         var client = Client(handler);
 
-        var accepted = await client.AcceptRegistrationAsync(Connection, 41, CancellationToken.None);
-        var declined = await client.DeclineRegistrationAsync(Connection, 41, CancellationToken.None);
+        var accepted = await client.AcceptRegistrationAsync(Connection, 42, CancellationToken.None);
+        var declined = await client.DeclineRegistrationAsync(Connection, 42, CancellationToken.None);
 
         Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
-        Assert.EndsWith("/api/plugin/registrations/41/accept", handler.Requests[0].RequestUri!.ToString());
-        Assert.EndsWith("/api/plugin/registrations/41/decline", handler.Requests[1].RequestUri!.ToString());
-        Assert.Equal("\"18\"", accepted.ETag);
-        Assert.Equal("\"19\"", declined.ETag);
+        Assert.EndsWith("/api/plugin/registrations/42/accept", handler.Requests[0].RequestUri!.ToString());
+        Assert.EndsWith("/api/plugin/registrations/42/decline", handler.Requests[1].RequestUri!.ToString());
+        Assert.Equal("\"12-18\"", accepted.ETag);
+        Assert.Equal(12, accepted.Recruitment.Id);
+        Assert.Equal("\"12-19\"", declined.ETag);
     }
 
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, TenebrisErrorKind.Unauthorized, "Token invalid or revoked")]
-    [InlineData(HttpStatusCode.Forbidden, TenebrisErrorKind.Forbidden, "isn't led by")]
+    [InlineData(HttpStatusCode.Forbidden, TenebrisErrorKind.Forbidden, "Nope.")]
     [InlineData(HttpStatusCode.NotFound, TenebrisErrorKind.NotFound, "Nope.")]
     [InlineData(HttpStatusCode.Conflict, TenebrisErrorKind.Conflict, "Nope.")]
     [InlineData(HttpStatusCode.InternalServerError, TenebrisErrorKind.Server, "500")]
@@ -193,7 +244,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(status, """{ "error": "Nope." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRunAsync(Connection, 12, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None));
 
         Assert.Equal(kind, e.Kind);
         Assert.Equal(status, e.StatusCode);
@@ -202,11 +253,25 @@ public class ApiClientTests
     }
 
     [Fact]
-    public async Task AConflictCarriesTheServersMessage()
+    public async Task AForbiddenWithoutABodyExplainsBothCauses()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "This slot already has an accepted registration." }""");
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).AcceptRegistrationAsync(Connection, 41, CancellationToken.None));
-        Assert.Equal("This slot already has an accepted registration.", e.Message);
+        var handler = new StubHandler().Respond(HttpStatusCode.Forbidden);
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None));
+        Assert.Contains("isn't led by", e.Message);
+        Assert.Contains("member", e.Message);
+        Assert.True(e.IsPermanent);
+    }
+
+    [Fact]
+    public async Task AConflictBecauseTheRecruitmentClosedCarriesTheServersMessage()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "This recruitment is closed." }""");
+
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).AcceptRegistrationAsync(Connection, 42, CancellationToken.None));
+
+        Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
+        Assert.Equal("This recruitment is closed.", e.Message);
+        Assert.False(e.IsPermanent);
     }
 
     [Fact]
@@ -231,7 +296,7 @@ public class ApiClientTests
     public async Task GarbageSuccessBodiesAreReported()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, "<html>a login page</html>");
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRunAsync(Connection, 12, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None));
         Assert.Equal(TenebrisErrorKind.InvalidResponse, e.Kind);
     }
 
@@ -258,4 +323,13 @@ public class ApiClientTests
     [InlineData("http://127.0.0.1:8000", false)]
     public void PlainHttpToARemoteHostIsFlagged(string url, bool insecure)
         => Assert.Equal(insecure, new TenebrisConnection(url, "t").IsInsecure);
+
+    [Fact]
+    public void ARecruitmentPastClosesAtCountsAsClosed()
+    {
+        var recruitment = TestData.OpenRecruitment();
+        Assert.False(recruitment.IsClosedAt(recruitment.ClosesAt.AddMinutes(-1)));
+        Assert.True(recruitment.IsClosedAt(recruitment.ClosesAt));
+        Assert.True((recruitment with { Status = "closed" }).IsClosedAt(recruitment.OpenedAt));
+    }
 }

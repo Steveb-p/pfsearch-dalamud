@@ -11,13 +11,13 @@ public enum TenebrisErrorKind
     /// <summary>401: no token, or it's unknown or revoked.</summary>
     Unauthorized,
 
-    /// <summary>403: the run isn't led by the token's owner.</summary>
+    /// <summary>403: the recruitment isn't led by the token's owner, or the owner isn't a member of the Discord server.</summary>
     Forbidden,
 
-    /// <summary>404: no such run or registration.</summary>
+    /// <summary>404: no such registration.</summary>
     NotFound,
 
-    /// <summary>409: the change conflicts with the current state.</summary>
+    /// <summary>409: the change conflicts with the current state (including: the recruitment closed), or with a concurrent change.</summary>
     Conflict,
 
     /// <summary>Any other non-2xx status.</summary>
@@ -49,7 +49,7 @@ public sealed class TenebrisApiException : Exception
     /// <summary>The <c>error</c> field of the response body, when there was one.</summary>
     public string? ServerError { get; }
 
-    /// <summary>Errors that won't go away by retrying until the leader changes something (token, run).</summary>
+    /// <summary>Errors that won't go away by retrying until the leader changes something (token, membership).</summary>
     public bool IsPermanent => this.Kind is TenebrisErrorKind.NotConfigured or TenebrisErrorKind.Unauthorized
         or TenebrisErrorKind.Forbidden or TenebrisErrorKind.NotFound;
 }

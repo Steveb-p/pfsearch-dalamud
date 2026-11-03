@@ -1,8 +1,8 @@
 {
   "Author": "Paweł Niedzielski",
   "Name": "Tenebris",
-  "Punchline": "Keeps your Party Finder listing in line with your tenebris run roster.",
-  "Description": "For raid leaders who organise runs on a tenebris site. Polls your selected run, lets you accept or decline registrations, and shows what your Party Finder listing should look like: slots reserved for accepted members who aren't in the party yet are omitted, so random players can't take them. Nothing in the game changes until you press \"Apply to Party Finder\".\n\nRequires a tenebris site and a plugin token from your tenebris Settings page.",
+  "Punchline": "Keeps your Party Finder listing in line with who reserved a spot on tenebris.",
+  "Description": "For party leaders filling a Party Finder listing through a tenebris site. Polls your open tenebris recruitment, lets you accept or decline registrations, and shows what your Party Finder listing should look like: slots reserved for accepted members who aren't in the party yet are omitted, so random players can't take them. Nothing in the game changes until you press \"Apply to Party Finder\".\n\nRequires a tenebris site and a plugin token from your tenebris Settings page.",
   "Tags": [
     "party finder",
     "raid",

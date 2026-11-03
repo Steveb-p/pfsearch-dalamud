@@ -1,13 +1,17 @@
 # Tenebris (Dalamud plugin)
 
-A Dalamud plugin for raid leaders who organise runs on a **tenebris** site.
+A Dalamud plugin for party leaders who fill their **Party Finder** listing through a **tenebris** site.
 
-On tenebris, a leader posts a *run* with a party composition, members register for specific slots, and the leader
-accepts or declines them. This plugin runs on the leader's game client and:
+On tenebris, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes and earliest start,
+and a party composition. Members reserve a spot by registering for a specific slot, and the leader accepts or declines
+them. A leader has at most one open recruitment at a time (like the game's one listing per character); it stays open
+until the leader closes it, or closes by itself 12 hours after opening (or after its earliest start, if later).
 
-- polls the selected run from tenebris (HTTP only) and shows its composition, slot by slot;
+This plugin runs on the leader's game client and:
+
+- polls the leader's open recruitment from tenebris (HTTP only) and shows it, slot by slot;
 - lists pending registrations with **Accept** / **Decline** buttons (tenebris API calls, nothing in-game);
-- compares the run with your current in-game party and works out what your **Party Finder** listing should look like:
+- compares the recruitment with your current in-game party and works out what your listing should look like:
   - a slot with no accepted member: **open** for its accepted jobs;
   - a slot whose accepted member is already in your party: **seated** (the game seats them; nothing to recruit);
   - a slot whose accepted member is *not* in your party yet: **omitted**, i.e. reserved for them, so a random player
@@ -43,15 +47,21 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 2. In game, type `/tenebris` (or open the plugin's settings from `/xlplugins`).
 3. Under **Settings**, enter the tenebris URL (e.g. `https://tenebris.example.com`) and paste the token. Press
    **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to.
-4. Under **Run**, press **Load my runs** and pick the run. The plugin polls it every 30 s (configurable, never more
-   often than every 15 s), using `If-None-Match` so unchanged runs cost an empty `304`.
+4. Open your recruitment on tenebris. There's nothing to pick in the plugin: it polls `/api/plugin/recruitment`, which
+   is always your one open recruitment, every 30 s (configurable, never more often than every 15 s). It sends
+   `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
 The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/Tenebris.json` on
 XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 
 ## Using it
 
-- **Pending registrations**: Accept / Decline call tenebris and update the view immediately.
+- **Recruitment**: the open recruitment's title, duty, notes, earliest start (if any), when it closes by itself, and a
+  **[Full]** badge when every slot has an accepted member (it stays open: a withdrawal or release reopens a slot).
+  With none open, it says so and links to tenebris.
+- **Pending registrations**: Accept / Decline call tenebris and update the view immediately. If tenebris answers
+  `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
+  message and fetches the current state.
 - **Pending Party Finder changes**: what would change in the listing, slot by slot. Greyed entries are bookkeeping
   only (someone joined into an open slot; the game already seated them) and need no apply.
 - **Apply to Party Finder**: brings the listing in line. Two modes:
@@ -64,13 +74,17 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   - Untick **Press Recruit Members for me** to have it stop with the Recruitment Criteria window open, so you check and
     submit yourself.
 - **Mark as applied**: you set the listing up by hand; record the current state as what the listing looks like.
+- The recorded listing state belongs to one recruitment. When you close it (or it expires) and tenebris answers `204`,
+  or a different recruitment is open next time, the plugin forgets the recorded state instead of comparing the new
+  recruitment against the old listing, and "change needed" notifications stop while none is open.
 - Every step is logged under **Steps** and in `/xllog`. If a precondition fails (you're not the party leader, a window
   didn't open, a button was disabled, the game asked a yes/no question) it **stops and tells you** instead of carrying
   on. It never answers the game's party-composition warning for you.
 
 ### How tenebris slots map to in-game seats
 
-Tenebris `position`s can't be used as seat numbers directly, because the game decides who sits where: the party leader
+A tenebris `position` identifies and orders a slot; it isn't the in-game seat number, because the game decides who
+sits where: the party leader
 is always seat 1, current party members are seated next (each seat locked to that member's job), and omitted seats
 are always moved to the end. So the plugin leaves occupied seats alone, puts the open slots into the free seats in
 tenebris order, and omits every remaining seat (reserved slots, and seats the composition doesn't use).
@@ -95,7 +109,7 @@ Projects:
 | Project | What |
 |---|---|
 | `Tenebris` | The plugin: window, party reading, Party Finder applier, debug logger. |
-| `Tenebris.Core` | No Dalamud dependency: API client and poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner. |
+| `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner. |
 | `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
 
 ## Loading it as a dev plugin (XIVLauncher.Core on Linux)
@@ -138,7 +152,8 @@ Check, roughly in this order:
    step log doesn't say it changed the masks. If it misbehaves, untick **Refresh criteria window after writing**.
 9. **A full Apply** in each mode, first with **Press Recruit Members for me** off, checking the Recruitment Criteria
    window before submitting by hand. Then the reserved-member-joins case: accept someone not in the party → Apply →
-   invite them → the plugin should offer to reopen their slot.
+   invite them → the plugin should offer to reopen their slot. Then close the recruitment on tenebris and check the
+   window says none is open and the recorded state is gone.
 10. **Data Center tab**: posting a new listing is refused unless the Party Finder is on the Data Center tab
     (`SearchAreaTab == 0`). Confirm that's both necessary and the right value.
 11. **What the game does with an invited reserved member** while the listing is up (do they take the omitted seat,
@@ -148,4 +163,5 @@ Check, roughly in this order:
 
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
 - "Token invalid or revoked": create a new token in tenebris.
-- "This run isn't led by the token's owner": the token belongs to another tenebris user than the run's leader.
+- "Not allowed …": a `403`. Either the recruitment isn't the token owner's, or the owner is no longer a member of the
+  Tenebris Discord server.

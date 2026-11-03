@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -11,13 +10,27 @@ using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Api;
 
-/// <summary>A run together with the ETag tenebris sent for it.</summary>
-public sealed record RunWithETag(Run Run, string ETag);
+/// <summary>A recruitment together with the ETag tenebris sent for it (<c>"&lt;id&gt;-&lt;revision&gt;"</c>).</summary>
+public sealed record RecruitmentWithETag(Recruitment Recruitment, string ETag);
 
-/// <summary>Result of a conditional <c>GET /api/plugin/runs/{id}</c>: either unchanged, or the new run.</summary>
-public sealed record RunFetchResult(bool NotModified, RunWithETag? Fresh)
+public enum RecruitmentFetchKind
 {
-    public static RunFetchResult Unchanged { get; } = new(true, null);
+    /// <summary>200: the open recruitment (new, or changed since the ETag sent).</summary>
+    Fresh,
+
+    /// <summary>304: still the same open recruitment, unchanged.</summary>
+    NotModified,
+
+    /// <summary>204: the leader has no open recruitment.</summary>
+    NoneOpen,
+}
+
+/// <summary>Result of a conditional <c>GET /api/plugin/recruitment</c>.</summary>
+public sealed record RecruitmentFetchResult(RecruitmentFetchKind Kind, RecruitmentWithETag? Fresh)
+{
+    public static RecruitmentFetchResult Unchanged { get; } = new(RecruitmentFetchKind.NotModified, null);
+
+    public static RecruitmentFetchResult None { get; } = new(RecruitmentFetchKind.NoneOpen, null);
 }
 
 public static class TenebrisJson
@@ -26,7 +39,7 @@ public static class TenebrisJson
 }
 
 /// <summary>
-/// The plugin API from docs/plugin-api.md: Bearer auth, ETag polling of one run, accept/decline.
+/// The plugin API from docs/plugin-api.md: Bearer auth, ETag polling of the leader's open recruitment, accept/decline.
 /// Only ever talks to tenebris; nothing here touches the game.
 /// </summary>
 public sealed class TenebrisApiClient : IDisposable
@@ -58,37 +71,31 @@ public sealed class TenebrisApiClient : IDisposable
         return await ReadBodyAsync<Me>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<RunSummary>> GetRunsAsync(TenebrisConnection connection, CancellationToken cancellationToken)
-    {
-        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/runs", null, cancellationToken).ConfigureAwait(false);
-        return await ReadBodyAsync<List<RunSummary>>(response, cancellationToken).ConfigureAwait(false);
-    }
-
+    /// <summary>The token owner's open recruitment, or <see cref="RecruitmentFetchKind.NoneOpen"/> when there's none.</summary>
     /// <param name="etag">The ETag of the copy the caller already has (sent as <c>If-None-Match</c>), or null.</param>
-    public async Task<RunFetchResult> GetRunAsync(TenebrisConnection connection, int runId, string? etag, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> GetRecruitmentAsync(TenebrisConnection connection, string? etag, CancellationToken cancellationToken)
     {
-        var path = "/api/plugin/runs/" + runId.ToString(CultureInfo.InvariantCulture);
-        using var response = await this.SendAsync(connection, HttpMethod.Get, path, etag, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotModified)
+        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/recruitment", etag, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode switch
         {
-            return RunFetchResult.Unchanged;
-        }
-
-        return new RunFetchResult(false, await ReadRunAsync(response, cancellationToken).ConfigureAwait(false));
+            HttpStatusCode.NotModified => RecruitmentFetchResult.Unchanged,
+            HttpStatusCode.NoContent => RecruitmentFetchResult.None,
+            _ => new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false)),
+        };
     }
 
-    public async Task<RunWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
+    public async Task<RecruitmentWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/accept";
         using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, cancellationToken).ConfigureAwait(false);
-        return await ReadRunAsync(response, cancellationToken).ConfigureAwait(false);
+        return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<RunWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
+    public async Task<RecruitmentWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/decline";
         using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, cancellationToken).ConfigureAwait(false);
-        return await ReadRunAsync(response, cancellationToken).ConfigureAwait(false);
+        return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>
@@ -164,25 +171,28 @@ public sealed class TenebrisApiClient : IDisposable
             HttpStatusCode.Unauthorized => new TenebrisApiException(TenebrisErrorKind.Unauthorized,
                 "Token invalid or revoked. Create a new one on your tenebris Settings page and paste it here.", status, serverError),
             HttpStatusCode.Forbidden => new TenebrisApiException(TenebrisErrorKind.Forbidden,
-                "This run isn't led by the token's owner.", status, serverError),
+                serverError ?? "Not allowed: the recruitment isn't led by the token's owner, or the owner isn't a member of the Tenebris Discord server.",
+                status, serverError),
             HttpStatusCode.NotFound => new TenebrisApiException(TenebrisErrorKind.NotFound,
-                serverError ?? "Not found (was the run or registration deleted?).", status, serverError),
+                serverError ?? "No such registration.", status, serverError),
             HttpStatusCode.Conflict => new TenebrisApiException(TenebrisErrorKind.Conflict,
-                serverError ?? "That conflicts with the run's current state.", status, serverError),
+                serverError ?? "That conflicts with the recruitment's current state (it may have closed).", status, serverError),
             _ => new TenebrisApiException(TenebrisErrorKind.Server,
                 $"tenebris answered {code} {response.ReasonPhrase}" + (serverError != null ? $": {serverError}" : "."), status, serverError),
         };
     }
 
-    private static async Task<RunWithETag> ReadRunAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<RecruitmentWithETag> ReadRecruitmentAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var run = await ReadBodyAsync<Run>(response, cancellationToken).ConfigureAwait(false);
+        var recruitment = await ReadBodyAsync<Recruitment>(response, cancellationToken).ConfigureAwait(false);
 
-        // The contract builds the ETag from the revision as "<revision>"; fall back to that if a proxy stripped it.
-        var etag = response.Headers.ETag?.ToString()
-                   ?? "\"" + run.Revision.ToString(CultureInfo.InvariantCulture) + "\"";
-        return new RunWithETag(run, etag);
+        // The contract builds the ETag as "<id>-<revision>"; rebuild it that way if a proxy stripped the header.
+        var etag = response.Headers.ETag?.ToString() ?? BuildETag(recruitment.Id, recruitment.Revision);
+        return new RecruitmentWithETag(recruitment, etag);
     }
+
+    public static string BuildETag(int recruitmentId, int revision)
+        => "\"" + recruitmentId.ToString(CultureInfo.InvariantCulture) + "-" + revision.ToString(CultureInfo.InvariantCulture) + "\"";
 
     private static async Task<T> ReadBodyAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
         where T : class

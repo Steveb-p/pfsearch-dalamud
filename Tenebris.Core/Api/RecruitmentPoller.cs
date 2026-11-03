@@ -5,19 +5,31 @@ using System.Threading.Tasks;
 namespace Tenebris.Core.Api;
 
 /// <summary>What to poll, read fresh before every request so settings changes apply immediately.</summary>
-public sealed record PollTarget(TenebrisConnection Connection, int RunId, TimeSpan Interval);
-
-/// <summary>One poll's outcome. Exactly one of <see cref="Fresh"/>, <see cref="NotModified"/>, <see cref="Error"/> is set.</summary>
-public sealed record PollUpdate(int RunId, RunWithETag? Fresh, bool NotModified, TenebrisApiException? Error);
+public sealed record PollTarget(TenebrisConnection Connection, TimeSpan Interval);
 
 /// <summary>
-/// Background loop polling <c>GET /api/plugin/runs/{id}</c> with <c>If-None-Match</c>.
+/// One poll's outcome: <see cref="Fresh"/> (200), <see cref="NotModified"/> (304), <see cref="NoneOpen"/> (204), or
+/// <see cref="Error"/>.
+/// </summary>
+/// <param name="RecruitmentChanged">
+/// The open recruitment is a different one than after the previous successful poll: a new one was opened, the
+/// leader's only one went away (204), or one appeared where there was none. False on the first poll and on errors.
+/// </param>
+public sealed record PollUpdate(
+    RecruitmentWithETag? Fresh,
+    bool NotModified,
+    bool NoneOpen,
+    TenebrisApiException? Error,
+    bool RecruitmentChanged);
+
+/// <summary>
+/// Background loop polling <c>GET /api/plugin/recruitment</c> with <c>If-None-Match</c>.
 /// </summary>
 /// <remarks>
 /// This only ever reaches tenebris over HTTP. It never touches the game: everything game-side happens on the
 /// leader's click (see PartyFinderApplier in the plugin).
 /// </remarks>
-public sealed class RunPoller : IDisposable
+public sealed class RecruitmentPoller : IDisposable
 {
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan MaximumBackoff = TimeSpan.FromMinutes(10);
@@ -30,14 +42,15 @@ public sealed class RunPoller : IDisposable
     private readonly object gate = new();
 
     private Task? loop;
-    private int etagRunId;
     private string? etag;
+    private bool hasResult;
+    private int? recruitmentId;
     private int consecutiveFailures;
     private DateTimeOffset? lastSuccessAt;
     private DateTimeOffset? nextPollAt;
     private TenebrisApiException? lastError;
 
-    public RunPoller(TenebrisApiClient client, Func<PollTarget?> targetProvider)
+    public RecruitmentPoller(TenebrisApiClient client, Func<PollTarget?> targetProvider)
     {
         this.client = client;
         this.targetProvider = targetProvider;
@@ -45,6 +58,18 @@ public sealed class RunPoller : IDisposable
 
     /// <summary>Raised on a thread-pool thread after every poll.</summary>
     public event Action<PollUpdate>? Updated;
+
+    /// <summary>Id of the open recruitment as of the last successful poll; null when none is open or nothing is known yet.</summary>
+    public int? RecruitmentId
+    {
+        get { lock (this.gate) { return this.recruitmentId; } }
+    }
+
+    /// <summary>Whether at least one poll succeeded since the last <see cref="Reset"/>.</summary>
+    public bool HasResult
+    {
+        get { lock (this.gate) { return this.hasResult; } }
+    }
 
     public DateTimeOffset? LastSuccessAt
     {
@@ -68,7 +93,7 @@ public sealed class RunPoller : IDisposable
 
     /// <summary>
     /// The wait before the next poll: the interval (never below 15 s) while healthy; doubling per consecutive
-    /// failure up to 10 minutes; straight to 10 minutes for errors retrying can't fix (bad token, wrong run),
+    /// failure up to 10 minutes; straight to 10 minutes for errors retrying can't fix (bad token, not a member),
     /// which a settings change cuts short via <see cref="Poke"/>.
     /// </summary>
     public static TimeSpan ComputeDelay(TimeSpan interval, int consecutiveFailures, bool permanentError)
@@ -97,7 +122,7 @@ public sealed class RunPoller : IDisposable
         }
     }
 
-    /// <summary>Poll as soon as possible (settings changed, run picked, manual refresh).</summary>
+    /// <summary>Poll as soon as possible (settings changed, manual refresh, a conflict to resolve).</summary>
     public void Poke()
     {
         lock (this.gate)
@@ -112,25 +137,36 @@ public sealed class RunPoller : IDisposable
     }
 
     /// <summary>
-    /// Records a run the caller got some other way (an accept/decline response) so the next poll sends its ETag
-    /// instead of downloading the same revision again.
+    /// Records a recruitment the caller got some other way (an accept/decline response) so the next poll sends its
+    /// ETag instead of downloading the same revision again.
     /// </summary>
-    public void Seed(int runId, string etag)
+    public void Seed(RecruitmentWithETag fresh)
     {
         lock (this.gate)
         {
-            this.etagRunId = runId;
-            this.etag = etag;
+            this.etag = fresh.ETag;
+            this.recruitmentId = fresh.Recruitment.Id;
+            this.hasResult = true;
         }
     }
 
-    /// <summary>Forget the cached ETag, so the next poll fetches the full run.</summary>
+    /// <summary>Forget the cached ETag, so the next poll fetches the full recruitment.</summary>
     public void ForgetETag()
     {
         lock (this.gate)
         {
             this.etag = null;
-            this.etagRunId = 0;
+        }
+    }
+
+    /// <summary>Forget everything (the token or URL changed: it may be another leader now).</summary>
+    public void Reset()
+    {
+        lock (this.gate)
+        {
+            this.etag = null;
+            this.hasResult = false;
+            this.recruitmentId = null;
         }
     }
 
@@ -150,7 +186,7 @@ public sealed class RunPoller : IDisposable
         this.wake.Dispose();
     }
 
-    /// <summary>One poll. Public so tests (and a manual "refresh now") can drive it without the loop.</summary>
+    /// <summary>One poll. Public so tests can drive it without the loop.</summary>
     public async Task<PollUpdate?> PollOnceAsync(CancellationToken cancellationToken)
     {
         var target = this.targetProvider();
@@ -162,26 +198,44 @@ public sealed class RunPoller : IDisposable
         string? sentETag;
         lock (this.gate)
         {
-            sentETag = this.etagRunId == target.RunId ? this.etag : null;
+            sentETag = this.etag;
         }
 
         PollUpdate update;
         try
         {
-            var result = await this.client.GetRunAsync(target.Connection, target.RunId, sentETag, cancellationToken).ConfigureAwait(false);
+            var result = await this.client.GetRecruitmentAsync(target.Connection, sentETag, cancellationToken).ConfigureAwait(false);
             lock (this.gate)
             {
+                var previousId = this.recruitmentId;
+                var hadResult = this.hasResult;
+                switch (result.Kind)
+                {
+                    case RecruitmentFetchKind.Fresh:
+                        this.etag = result.Fresh!.ETag;
+                        this.recruitmentId = result.Fresh.Recruitment.Id;
+                        break;
+                    case RecruitmentFetchKind.NoneOpen:
+                        this.etag = null;
+                        this.recruitmentId = null;
+                        break;
+                    case RecruitmentFetchKind.NotModified:
+                        // Same recruitment, same revision: nothing to record.
+                        break;
+                }
+
+                this.hasResult = true;
                 this.consecutiveFailures = 0;
                 this.lastError = null;
                 this.lastSuccessAt = DateTimeOffset.UtcNow;
-                if (result.Fresh != null)
-                {
-                    this.etagRunId = target.RunId;
-                    this.etag = result.Fresh.ETag;
-                }
-            }
 
-            update = new PollUpdate(target.RunId, result.Fresh, result.NotModified, null);
+                update = new PollUpdate(
+                    result.Fresh,
+                    result.Kind == RecruitmentFetchKind.NotModified,
+                    result.Kind == RecruitmentFetchKind.NoneOpen,
+                    null,
+                    hadResult && previousId != this.recruitmentId);
+            }
         }
         catch (TenebrisApiException e)
         {
@@ -191,7 +245,7 @@ public sealed class RunPoller : IDisposable
                 this.lastError = e;
             }
 
-            update = new PollUpdate(target.RunId, null, false, e);
+            update = new PollUpdate(null, false, false, e, false);
         }
 
         this.Updated?.Invoke(update);

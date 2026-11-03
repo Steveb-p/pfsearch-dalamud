@@ -52,7 +52,7 @@ public static class SeatLayoutPlanner
 
         if (desired.Count > seatCount)
         {
-            errors.Add($"The run has {desired.Count} slots but this listing only has {seatCount} seats. Is the right duty selected?");
+            errors.Add($"The recruitment has {desired.Count} slots but this listing only has {seatCount} seats. Is the right duty selected?");
         }
 
         if (partySize < 1 || partySize > seatCount)

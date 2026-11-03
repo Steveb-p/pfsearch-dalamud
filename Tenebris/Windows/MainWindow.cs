@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
@@ -62,22 +63,12 @@ internal sealed class MainWindow : Window, IDisposable
         var snapshot = this.session.GetSnapshot();
 
         this.DrawSettings(snapshot);
-        this.DrawRunPicker(snapshot);
-
-        if (snapshot.Run is { } run && run.Id == this.config.SelectedRunId)
+        var recruitment = this.DrawRecruitmentHeader(snapshot);
+        if (recruitment != null)
         {
-            this.DrawRun(run, snapshot);
-            this.DrawRegistrations(run, snapshot);
-            this.DrawPartyFinder(run);
-        }
-        else if (this.config.SelectedRunId != null)
-        {
-            ImGui.Spacing();
-            ImGui.TextDisabled(snapshot.RunError != null ? "" : "Loading the run…");
-            if (snapshot.RunError != null)
-            {
-                Error(snapshot.RunError);
-            }
+            this.DrawComposition(recruitment);
+            this.DrawRegistrations(recruitment, snapshot);
+            this.DrawPartyFinder(recruitment);
         }
 
         this.DrawDebug();
@@ -191,109 +182,98 @@ internal sealed class MainWindow : Window, IDisposable
         this.session.OnSettingsChanged();
     }
 
-    // ---- Run picker ------------------------------------------------------------------------------------------------
+    // ---- Recruitment ---------------------------------------------------------------------------------------------
 
-    private void DrawRunPicker(SessionSnapshot snapshot)
+    /// <returns>The open recruitment, or null when there's none to show.</returns>
+    private Recruitment? DrawRecruitmentHeader(SessionSnapshot snapshot)
     {
-        if (!ImGui.CollapsingHeader("Run", ImGuiTreeNodeFlags.DefaultOpen))
+        if (!ImGui.CollapsingHeader("Recruitment", ImGuiTreeNodeFlags.DefaultOpen))
         {
-            return;
+            return snapshot.State == RecruitmentState.Open ? snapshot.Recruitment : null;
         }
 
         using var indent = ImRaii.PushIndent();
-        var configured = this.config.GetConnection().IsComplete;
-
-        var preview = snapshot.Run is { } current && current.Id == this.config.SelectedRunId
-            ? current.Title
-            : snapshot.Runs?.FirstOrDefault(r => r.Id == this.config.SelectedRunId)?.Title
-              ?? (this.config.SelectedRunId is { } id ? $"Run #{id}" : "Pick a run…");
-
-        ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
-        using (ImRaii.Disabled(!configured))
+        var connection = this.config.GetConnection();
+        if (!connection.IsComplete)
         {
-            using var combo = ImRaii.Combo("##run", preview);
-            if (combo.Success)
-            {
-                if (snapshot.Runs == null || snapshot.Runs.Count == 0)
-                {
-                    ImGui.TextDisabled(snapshot.Runs == null ? "Press \"Load my runs\" first." : "No upcoming runs you lead.");
-                }
-                else
-                {
-                    foreach (var summary in snapshot.Runs)
-                    {
-                        var label = $"{summary.Title} — {summary.StartsAt.ToLocalTime():ddd d MMM HH:mm}"
-                                    + (summary.PendingCount > 0 ? $" ({summary.PendingCount} pending)" : "")
-                                    + $"###run{summary.Id}";
-                        if (ImGui.Selectable(label, summary.Id == this.config.SelectedRunId))
-                        {
-                            this.session.SelectRun(summary.Id);
-                            this.saveConfig();
-                        }
-                    }
-                }
-            }
+            ImGui.TextDisabled("Set the tenebris URL and your plugin token under Settings first.");
+            return null;
+        }
+
+        if (ImGui.SmallButton("Refresh now"))
+        {
+            this.session.RefreshNow();
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!configured || snapshot.RunsBusy))
-        {
-            if (ImGui.Button(snapshot.RunsBusy ? "Loading…" : "Load my runs"))
-            {
-                this.session.RefreshRuns();
-            }
-        }
-
-        if (this.config.SelectedRunId != null)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Refresh now"))
-            {
-                this.session.RefreshNow();
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button("Deselect"))
-            {
-                this.session.SelectRun(null);
-                this.saveConfig();
-            }
-        }
-
-        if (!configured)
-        {
-            ImGui.TextDisabled("Set the URL and token under Settings first.");
-        }
-
-        if (snapshot.RunsError != null)
-        {
-            Error(snapshot.RunsError);
-        }
-
-        ImGui.Spacing();
-    }
-
-    // ---- Run -------------------------------------------------------------------------------------------------------
-
-    private void DrawRun(Run run, SessionSnapshot snapshot)
-    {
-        using var indent = ImRaii.PushIndent();
-        ImGui.TextUnformatted($"{run.Title}{(run.Duty != null ? " — " + run.Duty.Name : "")}");
-        ImGui.TextDisabled($"Starts {run.StartsAt.ToLocalTime():dddd d MMMM HH:mm} · leader {run.Leader.Character.NameWithWorld} · revision {run.Revision}");
-        if (run.IsCancelled)
-        {
-            Error("This run is cancelled.");
-        }
-
         var polled = snapshot.LastPollAt is { } at ? $"checked {FormatAgo(at)}" : "not checked yet";
         var next = snapshot.NextPollAt is { } n && n > DateTimeOffset.UtcNow ? $", next in {(int)(n - DateTimeOffset.UtcNow).TotalSeconds} s" : "";
         ImGui.TextDisabled(polled + next);
-        if (snapshot.RunError != null)
+        if (snapshot.Error != null)
         {
-            Error(snapshot.RunError);
+            Error(snapshot.Error);
         }
 
-        var view = this.tracker.Current;
+        switch (snapshot.State)
+        {
+            case RecruitmentState.Unknown:
+                ImGui.TextDisabled(snapshot.Error == null ? "Checking tenebris…" : "Couldn't check tenebris yet.");
+                return null;
+
+            case RecruitmentState.NoneOpen:
+                var openUrl = connection.BaseUrl.TrimEnd('/') + "/recruitments/new";
+                ImGui.TextUnformatted("You have no open recruitment.");
+                ImGui.TextDisabled($"Open one on tenebris once your Party Finder listing is up: {openUrl}");
+                if (ImGui.Button("Open a recruitment on tenebris"))
+                {
+                    Util.OpenLink(openUrl);
+                }
+
+                return null;
+        }
+
+        var recruitment = snapshot.Recruitment!;
+        var now = DateTimeOffset.UtcNow;
+        ImGui.TextUnformatted(recruitment.Title);
+        if (recruitment.Full)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(ImGuiColors.HealerGreen, "[Full]");
+        }
+
+        if (recruitment.IsClosedAt(now))
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(ImGuiColors.DalamudRed, "[Closed]");
+        }
+
+        if (recruitment.Duty != null)
+        {
+            ImGui.TextDisabled(recruitment.Duty.Name);
+        }
+
+        if (recruitment.EarliestStart is { } earliest)
+        {
+            ImGui.TextUnformatted($"Won't start before {earliest.ToLocalTime():dddd d MMMM HH:mm}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(recruitment.Notes))
+        {
+            using (ImRaii.PushColor(ImGuiCol.Text, ImGuiColors.DalamudGrey))
+            {
+                ImGui.TextWrapped(recruitment.Notes);
+            }
+        }
+
+        ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
+                           + $" · leader {recruitment.Leader.Character.NameWithWorld} · revision {recruitment.Revision}");
+        return recruitment;
+    }
+
+    private void DrawComposition(Recruitment recruitment)
+    {
+        using var indent = ImRaii.PushIndent();
+        var view = this.tracker.Current is { } current && current.Recruitment.Id == recruitment.Id ? current : null;
         using var table = ImRaii.Table("##composition", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
@@ -305,7 +285,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TableSetupColumn("State");
         ImGui.TableHeadersRow();
 
-        foreach (var slot in run.Slots.OrderBy(s => s.Position))
+        foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
@@ -331,9 +311,10 @@ internal sealed class MainWindow : Window, IDisposable
         }
     }
 
-    private void DrawRegistrations(Run run, SessionSnapshot snapshot)
+    private void DrawRegistrations(Recruitment recruitment, SessionSnapshot snapshot)
     {
-        var pending = run.Registrations.Where(r => r.IsPending).OrderBy(r => r.CreatedAt).ToList();
+        var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
+        var pending = recruitment.Registrations.Where(r => r.IsPending).OrderBy(r => r.CreatedAt).ToList();
         ImGui.Spacing();
         if (!ImGui.CollapsingHeader($"Pending registrations ({pending.Count})###pending", ImGuiTreeNodeFlags.DefaultOpen))
         {
@@ -366,7 +347,7 @@ internal sealed class MainWindow : Window, IDisposable
         foreach (var registration in pending)
         {
             using var id = ImRaii.PushId(registration.Id);
-            var slotTaken = run.Slots.FirstOrDefault(s => s.Position == registration.Position)?.Accepted != null;
+            var slotTaken = recruitment.Slots.FirstOrDefault(s => s.Position == registration.Position)?.Accepted != null;
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(registration.Character.NameWithWorld);
@@ -382,7 +363,7 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.TableNextColumn();
 
             var busy = snapshot.BusyRegistrations.Contains(registration.Id);
-            using (ImRaii.Disabled(busy || run.IsCancelled || slotTaken))
+            using (ImRaii.Disabled(busy || closed || slotTaken))
             {
                 if (ImGui.SmallButton("Accept"))
                 {
@@ -396,7 +377,7 @@ internal sealed class MainWindow : Window, IDisposable
             }
 
             ImGui.SameLine();
-            using (ImRaii.Disabled(busy || run.IsCancelled))
+            using (ImRaii.Disabled(busy || closed))
             {
                 if (ImGui.SmallButton("Decline"))
                 {
@@ -408,7 +389,7 @@ internal sealed class MainWindow : Window, IDisposable
 
     // ---- Party Finder ----------------------------------------------------------------------------------------------
 
-    private void DrawPartyFinder(Run run)
+    private void DrawPartyFinder(Recruitment recruitment)
     {
         ImGui.Spacing();
         if (!ImGui.CollapsingHeader("Pending Party Finder changes###pf", ImGuiTreeNodeFlags.DefaultOpen))
@@ -418,9 +399,9 @@ internal sealed class MainWindow : Window, IDisposable
 
         using var indent = ImRaii.PushIndent();
         var view = this.tracker.Current;
-        if (view == null || view.Run.Id != run.Id)
+        if (view == null || view.Recruitment.Id != recruitment.Id)
         {
-            ImGui.TextDisabled("Log in to a character to compare the run with your party.");
+            ImGui.TextDisabled("Log in to a character to compare the recruitment with your party.");
             return;
         }
 
@@ -439,7 +420,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.Spacing();
         if (view.Changes.Count == 0)
         {
-            ImGui.TextColored(ImGuiColors.HealerGreen, "The listing matches the run. Nothing to change.");
+            ImGui.TextColored(ImGuiColors.HealerGreen, "The listing matches the recruitment. Nothing to change.");
         }
         else
         {
@@ -492,7 +473,7 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.SetTooltip("Off: the plugin writes the slots and leaves the Recruitment Criteria window open for you to check and submit.");
         }
 
-        var canApply = !this.applier.IsBusy && view.Party.IsLocalPlayerLeader && !run.IsCancelled
+        var canApply = !this.applier.IsBusy && view.Party.IsLocalPlayerLeader && !recruitment.IsClosedAt(DateTimeOffset.UtcNow)
                        && (view.NeedsApply || !view.ListingActive);
         using (ImRaii.Disabled(!canApply))
         {
@@ -510,7 +491,7 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.SameLine();
         if (ImGui.Button("Mark as applied"))
         {
-            this.tracker.MarkApplied(run, view.Result.Slots);
+            this.tracker.MarkApplied(recruitment, view.Result.Slots);
         }
 
         if (ImGui.IsItemHovered())

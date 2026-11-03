@@ -7,7 +7,7 @@ using Tenebris.Core.Model;
 namespace Tenebris.Core.Reconciliation;
 
 /// <summary>
-/// Turns a run and the leader's current party into the desired state of every slot:
+/// Turns a recruitment and the leader's current party into the desired state of every slot:
 /// <list type="bullet">
 /// <item>no accepted registration: <b>open</b> for the slot's accepted jobs;</item>
 /// <item>accepted member already in the party: <b>seated</b> (the game seats them, the slot stays theirs);</item>
@@ -18,18 +18,18 @@ namespace Tenebris.Core.Reconciliation;
 /// </summary>
 public static class Reconciler
 {
-    public static ReconcileResult Compute(Run run, IReadOnlyList<PartyMember> party)
+    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party)
     {
         var warnings = new List<string>();
         var matched = new HashSet<PartyMember>(ReferenceEqualityComparer.Instance);
         var slots = new List<DesiredSlot>();
 
-        if (run.IsCancelled)
+        if (recruitment.IsClosed)
         {
-            warnings.Add("This run is cancelled in tenebris.");
+            warnings.Add("This recruitment is closed in tenebris.");
         }
 
-        foreach (var slot in run.Slots.OrderBy(s => s.Position))
+        foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
         {
             var accepted = slot.Accepted is { IsAccepted: true } ? slot.Accepted : null;
             if (accepted == null)
@@ -107,10 +107,10 @@ public static class Reconciler
         }
 
         var self = party.FirstOrDefault(m => m.IsLocalPlayer);
-        var leader = run.Leader.Character;
+        var leader = recruitment.Leader.Character;
         if (self != null && !string.IsNullOrEmpty(leader.Name) && !self.IsCharacter(leader.Name, leader.World))
         {
-            warnings.Add($"You're logged in as {self.NameWithWorld}, but this run's leader character is {leader.NameWithWorld}.");
+            warnings.Add($"You're logged in as {self.NameWithWorld}, but this recruitment's leader character is {leader.NameWithWorld}.");
         }
 
         return new ReconcileResult(slots, unplaced, warnings);

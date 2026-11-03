@@ -12,24 +12,33 @@ using Tenebris.Core.Model;
 
 namespace Tenebris.Services;
 
+internal enum RecruitmentState
+{
+    /// <summary>Not configured, or no successful poll yet.</summary>
+    Unknown,
+
+    /// <summary>tenebris said 204: the leader has no open recruitment.</summary>
+    NoneOpen,
+
+    Open,
+}
+
 /// <summary>Everything the window shows about tenebris, captured at one moment.</summary>
 internal sealed record SessionSnapshot(
     Me? Me,
     string? MeError,
     bool MeBusy,
-    IReadOnlyList<RunSummary>? Runs,
-    string? RunsError,
-    bool RunsBusy,
-    Run? Run,
-    string? RunError,
+    RecruitmentState State,
+    Recruitment? Recruitment,
+    string? Error,
     DateTimeOffset? LastPollAt,
     DateTimeOffset? NextPollAt,
     IReadOnlySet<int> BusyRegistrations,
     string? ActionError);
 
 /// <summary>
-/// The plugin's connection to tenebris: the API client, the background poll of the selected run, and the leader's
-/// accept/decline actions. HTTP only; nothing here touches the game.
+/// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
+/// the leader's accept/decline actions. HTTP only; nothing here touches the game.
 /// </summary>
 internal sealed class TenebrisSession : IDisposable
 {
@@ -38,23 +47,21 @@ internal sealed class TenebrisSession : IDisposable
     private readonly NotificationService notifications;
     private readonly HappyEyeballsCallback happyEyeballs = new(null, 75);
     private readonly TenebrisApiClient api;
-    private readonly RunPoller poller;
+    private readonly RecruitmentPoller poller;
     private readonly CancellationTokenSource cts = new();
     private readonly object gate = new();
+    private readonly HashSet<int> busyRegistrations = [];
 
     private Me? me;
     private string? meError;
     private bool meBusy;
-    private IReadOnlyList<RunSummary>? runs;
-    private string? runsError;
-    private bool runsBusy;
-    private Run? run;
-    private string? runError;
-    private readonly HashSet<int> busyRegistrations = [];
+    private RecruitmentState state = RecruitmentState.Unknown;
+    private Recruitment? recruitment;
+    private string? error;
     private string? actionError;
 
-    // Pending registrations already seen for the selected run, so only new ones notify.
-    private int knownPendingRunId;
+    // Pending registrations already seen in the open recruitment, so only new ones notify.
+    private int knownPendingRecruitmentId;
     private HashSet<int>? knownPending;
 
     public TenebrisSession(Configuration config, IPluginLog log, NotificationService notifications, string version)
@@ -71,7 +78,7 @@ internal sealed class TenebrisSession : IDisposable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
         this.api = new TenebrisApiClient(handler, $"Tenebris-Dalamud/{version}");
-        this.poller = new RunPoller(this.api, this.GetPollTarget);
+        this.poller = new RecruitmentPoller(this.api, this.GetPollTarget);
         this.poller.Updated += this.OnPollUpdated;
         this.poller.Start();
     }
@@ -82,17 +89,19 @@ internal sealed class TenebrisSession : IDisposable
         {
             return new SessionSnapshot(
                 this.me, this.meError, this.meBusy,
-                this.runs, this.runsError, this.runsBusy,
-                this.run, this.runError ?? this.poller.LastError?.Message,
+                this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
                 this.busyRegistrations.ToHashSet(), this.actionError);
         }
     }
 
-    /// <summary>The selected run as last fetched, or null.</summary>
-    public Run? CurrentRun
+    /// <summary>What tenebris last said about the leader's open recruitment.</summary>
+    public (RecruitmentState State, Recruitment? Recruitment) GetRecruitment()
     {
-        get { lock (this.gate) { return this.run; } }
+        lock (this.gate)
+        {
+            return (this.state, this.recruitment);
+        }
     }
 
     public void Dispose()
@@ -105,33 +114,20 @@ internal sealed class TenebrisSession : IDisposable
         this.cts.Dispose();
     }
 
-    /// <summary>Call after the URL, token or poll interval changed.</summary>
+    /// <summary>Call after the URL, token or poll interval changed: it may be another tenebris or another leader now.</summary>
     public void OnSettingsChanged()
     {
         lock (this.gate)
         {
             this.meError = null;
-            this.runsError = null;
-            this.runError = null;
-        }
-
-        this.poller.ForgetETag();
-        this.poller.Poke();
-    }
-
-    public void SelectRun(int? runId)
-    {
-        this.config.SelectedRunId = runId;
-        lock (this.gate)
-        {
-            this.run = null;
-            this.runError = null;
+            this.error = null;
             this.actionError = null;
+            this.state = RecruitmentState.Unknown;
+            this.recruitment = null;
             this.knownPending = null;
-            this.knownPendingRunId = 0;
         }
 
-        this.poller.ForgetETag();
+        this.poller.Reset();
         this.poller.Poke();
     }
 
@@ -190,58 +186,6 @@ internal sealed class TenebrisSession : IDisposable
         });
     }
 
-    public void RefreshRuns()
-    {
-        lock (this.gate)
-        {
-            if (this.runsBusy)
-            {
-                return;
-            }
-
-            this.runsBusy = true;
-            this.runsError = null;
-        }
-
-        var connection = this.config.GetConnection();
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var result = await this.api.GetRunsAsync(connection, this.cts.Token).ConfigureAwait(false);
-                lock (this.gate)
-                {
-                    this.runs = result;
-                }
-            }
-            catch (TenebrisApiException e)
-            {
-                lock (this.gate)
-                {
-                    this.runsError = e.Message;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e)
-            {
-                // Unloading mid-request, or a bug; never let a fire-and-forget task go unobserved.
-                if (!this.cts.IsCancellationRequested)
-                {
-                    this.log.Error(e, "tenebris request failed unexpectedly");
-                }
-            }
-            finally
-            {
-                lock (this.gate)
-                {
-                    this.runsBusy = false;
-                }
-            }
-        });
-    }
-
     public void Accept(Registration registration) => this.Decide(registration, accept: true);
 
     public void Decline(Registration registration) => this.Decide(registration, accept: false);
@@ -266,15 +210,10 @@ internal sealed class TenebrisSession : IDisposable
                 var result = accept
                     ? await this.api.AcceptRegistrationAsync(connection, registration.Id, this.cts.Token).ConfigureAwait(false)
                     : await this.api.DeclineRegistrationAsync(connection, registration.Id, this.cts.Token).ConfigureAwait(false);
-                this.poller.Seed(result.Run.Id, result.ETag);
+                this.poller.Seed(result);
                 lock (this.gate)
                 {
-                    if (this.config.SelectedRunId == result.Run.Id)
-                    {
-                        this.run = result.Run;
-                        this.runError = null;
-                        this.RememberPending(result.Run, notify: false);
-                    }
+                    this.SetRecruitment(result.Recruitment, notify: false);
                 }
 
                 this.log.Information($"{(accept ? "Accepted" : "Declined")} registration {registration.Id} ({registration.Character.NameWithWorld}).");
@@ -286,8 +225,9 @@ internal sealed class TenebrisSession : IDisposable
                     this.actionError = $"{(accept ? "Accept" : "Decline")} failed for {registration.Character.NameWithWorld}: {e.Message}";
                 }
 
-                // A conflict means our copy is stale: fetch the current run.
-                if (e.Kind == TenebrisErrorKind.Conflict)
+                // 409: the registration or recruitment changed under us, or the recruitment closed (expiry included).
+                // 404: the registration is gone. Either way our copy is stale: fetch the current state.
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.NotFound)
                 {
                     this.poller.ForgetETag();
                     this.poller.Poke();
@@ -298,7 +238,6 @@ internal sealed class TenebrisSession : IDisposable
             }
             catch (Exception e)
             {
-                // Unloading mid-request, or a bug; never let a fire-and-forget task go unobserved.
                 if (!this.cts.IsCancellationRequested)
                 {
                     this.log.Error(e, "tenebris request failed unexpectedly");
@@ -316,47 +255,53 @@ internal sealed class TenebrisSession : IDisposable
 
     private PollTarget? GetPollTarget()
     {
-        if (this.config.SelectedRunId is not { } runId)
-        {
-            return null;
-        }
-
         var connection = this.config.GetConnection();
         return connection.IsComplete
-            ? new PollTarget(connection, runId, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()))
+            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()))
             : null;
     }
 
     private void OnPollUpdated(PollUpdate update)
     {
+        if (update.RecruitmentChanged)
+        {
+            this.log.Information(update.NoneOpen
+                ? "The open recruitment went away (closed, or expired)."
+                : $"Open recruitment is now #{update.Fresh?.Recruitment.Id}.");
+        }
+
         lock (this.gate)
         {
-            if (this.config.SelectedRunId != update.RunId)
-            {
-                return;
-            }
-
             if (update.Error != null)
             {
-                this.runError = update.Error.Message;
+                this.error = update.Error.Message;
                 return;
             }
 
-            this.runError = null;
-            if (update.Fresh != null)
+            this.error = null;
+            if (update.NoneOpen)
             {
-                this.run = update.Fresh.Run;
-                this.RememberPending(update.Fresh.Run, notify: true);
+                this.state = RecruitmentState.NoneOpen;
+                this.recruitment = null;
+                this.knownPending = null;
+                this.knownPendingRecruitmentId = 0;
+            }
+            else if (update.Fresh != null)
+            {
+                this.SetRecruitment(update.Fresh.Recruitment, notify: true);
             }
         }
     }
 
-    /// <summary>Tracks pending registration ids; notifies about ones not seen before (never on the first fetch).</summary>
-    private void RememberPending(Run fresh, bool notify)
+    /// <summary>Caller holds the lock.</summary>
+    private void SetRecruitment(Recruitment fresh, bool notify)
     {
+        this.state = RecruitmentState.Open;
+        this.recruitment = fresh;
+
+        // Notify about pending registrations not seen before in this recruitment; never on its first fetch.
         var pending = fresh.Registrations.Where(r => r.IsPending).ToList();
-        var ids = pending.Select(r => r.Id).ToHashSet();
-        if (this.knownPending != null && this.knownPendingRunId == fresh.Id && notify)
+        if (notify && this.knownPending != null && this.knownPendingRecruitmentId == fresh.Id)
         {
             foreach (var registration in pending.Where(r => !this.knownPending.Contains(r.Id)))
             {
@@ -367,7 +312,7 @@ internal sealed class TenebrisSession : IDisposable
             }
         }
 
-        this.knownPending = ids;
-        this.knownPendingRunId = fresh.Id;
+        this.knownPending = pending.Select(r => r.Id).ToHashSet();
+        this.knownPendingRecruitmentId = fresh.Id;
     }
 }

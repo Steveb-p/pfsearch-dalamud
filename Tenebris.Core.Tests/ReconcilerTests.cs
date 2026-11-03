@@ -13,7 +13,7 @@ public class ReconcilerTests
     [Fact]
     public void SlotsWithoutAnAcceptedMemberAreOpenForTheirJobs()
     {
-        var result = Reconciler.Compute(Run(), [LeaderInParty()]);
+        var result = Reconciler.Compute(OpenRecruitment(), [LeaderInParty()]);
 
         var slot = result.Slots.Single(s => s.Position == 2);
         Assert.Equal(SlotKind.Open, slot.Kind);
@@ -24,9 +24,9 @@ public class ReconcilerTests
     [Fact]
     public void AcceptedMemberNotInThePartyIsReservedAndOmitted()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
 
-        var slot = Reconciler.Compute(run, [LeaderInParty()]).Slots.Single(s => s.Position == 2);
+        var slot = Reconciler.Compute(recruitment, [LeaderInParty()]).Slots.Single(s => s.Position == 2);
 
         Assert.Equal(SlotKind.Reserved, slot.Kind);
         Assert.Equal(PartyFinderSlotMask.Omitted, slot.Mask);
@@ -38,9 +38,9 @@ public class ReconcilerTests
     [Fact]
     public void AcceptedMemberInThePartyIsSeatedWithTheirJob()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
 
-        var result = Reconciler.Compute(run, [LeaderInParty(), new PartyMember("Some One", "Omega", "WHM")]);
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("Some One", "Omega", "WHM")]);
         var slot = result.Slots.Single(s => s.Position == 2);
 
         Assert.Equal(SlotKind.Seated, slot.Kind);
@@ -52,7 +52,7 @@ public class ReconcilerTests
     [Fact]
     public void TheLeaderIsSeatedInTheirOwnSlot()
     {
-        var slot = Reconciler.Compute(Run(), [LeaderInParty()]).Slots.Single(s => s.Position == 0);
+        var slot = Reconciler.Compute(OpenRecruitment(), [LeaderInParty()]).Slots.Single(s => s.Position == 0);
         Assert.Equal(SlotKind.Seated, slot.Kind);
         Assert.Equal("Tessa Ulmo@Twintania", slot.MemberNameWithWorld);
     }
@@ -60,17 +60,17 @@ public class ReconcilerTests
     [Fact]
     public void NamesAndWorldsMatchCaseInsensitively()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var slot = Reconciler.Compute(run, [LeaderInParty(), new PartyMember("some one", "OMEGA", "WHM")]).Slots.Single(s => s.Position == 2);
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var slot = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("some one", "OMEGA", "WHM")]).Slots.Single(s => s.Position == 2);
         Assert.Equal(SlotKind.Seated, slot.Kind);
     }
 
     [Fact]
     public void SameNameOnAnotherWorldIsSomeoneElse()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
 
-        var result = Reconciler.Compute(run, [LeaderInParty(), new PartyMember("Some One", "Phoenix", "WHM")]);
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("Some One", "Phoenix", "WHM")]);
 
         Assert.Equal(SlotKind.Reserved, result.Slots.Single(s => s.Position == 2).Kind);
         // The stranger isn't on the roster; WHM fits no open slot (slot 3 is SCH/SGE), so they're unplaced.
@@ -80,7 +80,7 @@ public class ReconcilerTests
     [Fact]
     public void PartyMembersNotOnTheRosterTakeTheFirstOpenSlotAcceptingTheirJob()
     {
-        var result = Reconciler.Compute(Run(), [LeaderInParty(), new PartyMember("Random Dancer", "Lich", "DNC")]);
+        var result = Reconciler.Compute(OpenRecruitment(), [LeaderInParty(), new PartyMember("Random Dancer", "Lich", "DNC")]);
 
         var slot = result.Slots.Single(s => s.Position == 6);
         Assert.Equal(SlotKind.Seated, slot.Kind);
@@ -93,7 +93,7 @@ public class ReconcilerTests
     [Fact]
     public void TwoRandomsOfTheSameRoleFillSlotsInOrder()
     {
-        var result = Reconciler.Compute(Run(), [LeaderInParty(), new PartyMember("A", "Lich", "SAM"), new PartyMember("B", "Lich", "RPR")]);
+        var result = Reconciler.Compute(OpenRecruitment(), [LeaderInParty(), new PartyMember("A", "Lich", "SAM"), new PartyMember("B", "Lich", "RPR")]);
 
         Assert.Equal("A@Lich", result.Slots.Single(s => s.Position == 4).MemberNameWithWorld);
         Assert.Equal("B@Lich", result.Slots.Single(s => s.Position == 5).MemberNameWithWorld);
@@ -102,9 +102,9 @@ public class ReconcilerTests
     [Fact]
     public void RandomsNeverTakeAReservedSlot()
     {
-        var run = Run(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
+        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
 
-        var result = Reconciler.Compute(run, [LeaderInParty(), new PartyMember("Random Healer", "Lich", "AST")]);
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("Random Healer", "Lich", "AST")]);
 
         Assert.Equal(SlotKind.Reserved, result.Slots.Single(s => s.Position == 2).Kind);
         Assert.Equal("Random Healer@Lich", Assert.Single(result.UnplacedMembers).NameWithWorld);
@@ -114,7 +114,7 @@ public class ReconcilerTests
     [Fact]
     public void PartyMemberOnANonCombatJobIsUnplaced()
     {
-        var result = Reconciler.Compute(Run(), [LeaderInParty(), new PartyMember("Crafter", "Lich", null)]);
+        var result = Reconciler.Compute(OpenRecruitment(), [LeaderInParty(), new PartyMember("Crafter", "Lich", null)]);
         Assert.Single(result.UnplacedMembers);
         Assert.Contains(result.Warnings, w => w.Contains("non-combat job"));
     }
@@ -122,18 +122,18 @@ public class ReconcilerTests
     [Fact]
     public void WarnsWhenAMemberIsOnADifferentJobThanRegistered()
     {
-        var run = Run(TakenSlot(7, Casters, Accepted(50, 7, Dps, "RDM")));
+        var recruitment = OpenRecruitment(TakenSlot(7, Casters, Accepted(50, 7, Dps, "RDM")));
 
-        var result = Reconciler.Compute(run, [LeaderInParty(), new PartyMember(Dps.Name, Dps.World, "BLM")]);
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember(Dps.Name, Dps.World, "BLM")]);
 
         Assert.Equal(SlotKind.Seated, result.Slots.Single(s => s.Position == 7).Kind);
         Assert.Contains(result.Warnings, w => w.Contains("on BLM in game but registered") && w.Contains("as RDM"));
     }
 
     [Fact]
-    public void WarnsWhenLoggedInAsSomeoneOtherThanTheRunLeader()
+    public void WarnsWhenLoggedInAsSomeoneOtherThanTheRecruitmentLeader()
     {
-        var result = Reconciler.Compute(Run(), [new PartyMember("Alt Character", "Twintania", "WAR", IsLocalPlayer: true)]);
+        var result = Reconciler.Compute(OpenRecruitment(), [new PartyMember("Alt Character", "Twintania", "WAR", IsLocalPlayer: true)]);
 
         Assert.Equal(SlotKind.Reserved, result.Slots.Single(s => s.Position == 0).Kind);
         Assert.Contains(result.Warnings, w => w.Contains("logged in as Alt Character@Twintania"));
@@ -142,9 +142,9 @@ public class ReconcilerTests
     [Fact]
     public void UnknownJobCodesAreReportedAndLeftOutOfTheMask()
     {
-        var run = Run(OpenSlot(7, "BLM", "XYZ"));
+        var recruitment = OpenRecruitment(OpenSlot(7, "BLM", "XYZ"));
 
-        var result = Reconciler.Compute(run, [LeaderInParty()]);
+        var result = Reconciler.Compute(recruitment, [LeaderInParty()]);
 
         Assert.Equal(PartyFinderSlotMask.ForJob("BLM"), result.Slots.Single(s => s.Position == 7).Mask);
         Assert.Contains(result.Warnings, w => w.Contains("XYZ"));
@@ -154,22 +154,22 @@ public class ReconcilerTests
     public void AnAcceptedFieldThatIsNotAcceptedStatusIsIgnored()
     {
         var weird = Accepted(41, 2, Healer, "WHM") with { Status = RegistrationStatus.Declined };
-        var result = Reconciler.Compute(Run(TakenSlot(2, PureHealers, weird)), [LeaderInParty()]);
+        var result = Reconciler.Compute(OpenRecruitment(TakenSlot(2, PureHealers, weird)), [LeaderInParty()]);
         Assert.Equal(SlotKind.Open, result.Slots.Single(s => s.Position == 2).Kind);
     }
 
     [Fact]
-    public void SlotsComeBackInPositionOrderAndCoverTheWholeRun()
+    public void SlotsComeBackInPositionOrderAndCoverTheWholeRecruitment()
     {
-        var run = Run() with { Slots = Run().Slots.Reverse().ToList() };
-        var result = Reconciler.Compute(run, [LeaderInParty()]);
+        var recruitment = OpenRecruitment() with { Slots = OpenRecruitment().Slots.Reverse().ToList() };
+        var result = Reconciler.Compute(recruitment, [LeaderInParty()]);
         Assert.Equal(Enumerable.Range(0, 8), result.Slots.Select(s => s.Position));
     }
 
     [Fact]
-    public void CancelledRunsWarn()
+    public void ClosedRecruitmentsWarn()
     {
-        var result = Reconciler.Compute(Run() with { Status = RunStatus.Cancelled }, [LeaderInParty()]);
-        Assert.Contains(result.Warnings, w => w.Contains("cancelled"));
+        var result = Reconciler.Compute(OpenRecruitment() with { Status = RecruitmentStatus.Closed }, [LeaderInParty()]);
+        Assert.Contains(result.Warnings, w => w.Contains("closed"));
     }
 }

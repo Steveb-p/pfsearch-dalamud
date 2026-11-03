@@ -23,8 +23,8 @@ internal enum ApplyState
     Failed,
 }
 
-/// <summary>The run, party and desired slots, computed on the framework thread at the moment they're used.</summary>
-internal sealed record ApplyContext(Run Run, PartySnapshot Party, ReconcileResult Result);
+/// <summary>The recruitment, party and desired slots, computed on the framework thread at the moment they're used.</summary>
+internal sealed record ApplyContext(Recruitment Recruitment, PartySnapshot Party, ReconcileResult Result);
 
 /// <summary>
 /// Brings the Party Finder listing in line with the desired slots by driving the game's own windows, as the leader
@@ -63,7 +63,7 @@ internal sealed class PartyFinderApplier : IDisposable
     private ApplyState state = ApplyState.Idle;
     private string status = "";
 
-    /// <param name="contextProvider">Called on the framework thread; recomputes the desired slots from the current run and party.</param>
+    /// <param name="contextProvider">Called on the framework thread; recomputes the desired slots from the open recruitment and the party.</param>
     /// <param name="onApplied">Called on the framework thread after the listing went up with the given context.</param>
     public PartyFinderApplier(
         IFramework framework,
@@ -221,12 +221,12 @@ internal sealed class PartyFinderApplier : IDisposable
         var context = this.contextProvider();
         if (context == null)
         {
-            return new Preconditions("No run loaded, or not logged in.", false);
+            return new Preconditions("No open recruitment loaded, or not logged in.", false);
         }
 
-        if (context.Run.IsCancelled)
+        if (context.Recruitment.IsClosedAt(DateTimeOffset.UtcNow))
         {
-            return new Preconditions("The run is cancelled in tenebris.", false);
+            return new Preconditions("The recruitment is closed in tenebris.", false);
         }
 
         if (this.condition[ConditionFlag.InCombat] || this.condition[ConditionFlag.BoundByDuty]
@@ -361,7 +361,7 @@ internal sealed class PartyFinderApplier : IDisposable
         var context = this.contextProvider();
         if (context == null)
         {
-            return new WriteResult("The run or party is no longer available.", null, null, false);
+            return new WriteResult("The recruitment or party is no longer available.", null, null, false);
         }
 
         var info = &agent->StoredRecruitmentInfo;
