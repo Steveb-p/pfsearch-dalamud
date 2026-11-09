@@ -31,6 +31,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderApplier applier;
     private readonly PfCallbackLogger callbackLogger;
     private readonly MainWindow mainWindow;
+    private readonly OpenRecruitmentWindow openRecruitmentWindow;
 
     public Plugin(
         IDalamudPluginInterface pluginInterface,
@@ -73,8 +74,21 @@ public sealed class Plugin : IDalamudPlugin
             context => this.tracker.MarkApplied(context.Recruitment, context.Result.Slots));
         this.callbackLogger = new PfCallbackLogger(addonLifecycle, gameInterop, log);
 
-        this.mainWindow = new MainWindow(this.config, this.SaveConfig, this.session, this.tracker, this.applier, this.callbackLogger, gameGui, condition);
+        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session);
+        this.mainWindow = new MainWindow(
+            this.config,
+            this.SaveConfig,
+            this.session,
+            this.tracker,
+            this.applier,
+            this.callbackLogger,
+            gameGui,
+            condition,
+            partyProvider,
+            new ListingReader(dataManager),
+            this.openRecruitmentWindow);
         this.windowSystem.AddWindow(this.mainWindow);
+        this.windowSystem.AddWindow(this.openRecruitmentWindow);
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {

@@ -47,7 +47,8 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 2. In game, type `/tenebris` (or open the plugin's settings from `/xlplugins`).
 3. Under **Settings**, enter the tenebris URL (e.g. `https://tenebris.example.com`) and paste the token. Press
    **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to.
-4. Open your recruitment on tenebris. There's nothing to pick in the plugin: it polls `/api/plugin/recruitment`, which
+4. Open your recruitment on tenebris, or straight from the game with **Open from my listing** (below). There's
+   nothing to pick in the plugin: it polls `/api/plugin/recruitment`, which
    is always your one open recruitment, every 30 s (configurable, never more often than every 15 s). It sends
    `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
@@ -58,7 +59,7 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 
 - **Recruitment**: the open recruitment's title, duty, notes, earliest start (if any), when it closes by itself, and a
   **[Full]** badge when every slot has an accepted member (it stays open: a withdrawal or release reopens a slot).
-  With none open, it says so and links to tenebris.
+  With none open, it says so, links to tenebris's page for opening one, and offers **Open from my listing**.
 - **Pending registrations**: Accept / Decline call tenebris and update the view immediately. If tenebris answers
   `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
   message and fetches the current state.
@@ -81,11 +82,33 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   didn't open, a button was disabled, the game asked a yes/no question) it **stops and tells you** instead of carrying
   on. It never answers the game's party-composition warning for you.
 
+### Opening a recruitment from your listing
+
+With no recruitment open and your Party Finder listing up, **Open from my listing** drafts one out of it. It reads,
+locally only, the listing's criteria (`AgentLookingForGroup.StoredRecruitmentInfo`: duty, each seat's jobs, comment),
+your party and your character. Nothing is sent to the game server, and nothing to tenebris until you confirm.
+
+- **Slots**: your own seat first, with your current job (you must be on a level-capped combat job), then every open
+  seat in order. Seats of other members already in the party are left out (they're in; the plugin remembers them so it
+  never gives them a slot later), and so are omitted seats. Each seat's jobs are mapped to tenebris job codes; base
+  classes, Blue Mage and anything else not level-capped are dropped, and a seat left with no job blocks the draft.
+- **Duty**: converted to tenebris's `InstanceContent` row id from the game's own sheets: the listing's duty is a
+  `ContentFinderCondition` row (when its duty type is "duty", not a roulette or a deep dungeon/FATE/treasure map),
+  and that row links to `InstanceContent` when its `ContentLinkType` is 1. Anything else (Eureka, Bozja, Delubrum
+  Reginae, the Occult Crescent, roulettes, ...) is sent without a duty.
+- **Title** from the duty's name (or the comment's first line), **notes** from the comment, an optional **earliest
+  start** in your local time. You can edit all three in the preview.
+- **You**: your logged-in character, matched by name and home world against your claimed tenebris characters. If it
+  isn't claimed, the preview says so and links to tenebris instead of sending.
+
+The preview's **Open recruitment** button is the only thing that sends (`POST /api/plugin/recruitments`). On success
+the plugin follows the new recruitment straight away and records your listing as already matching it. If you already
+have one open (`409`) it says so and shows that one; if tenebris refuses the body (`422`) it lists why.
+
 ### How tenebris slots map to in-game seats
 
 A tenebris `position` identifies and orders a slot; it isn't the in-game seat number, because the game decides who
-sits where: the party leader
-is always seat 1, current party members are seated next (each seat locked to that member's job), and omitted seats
+sits where: the party leader is always seat 1, current party members are seated next (each seat locked to that member's job), and omitted seats
 are always moved to the end. So the plugin leaves occupied seats alone, puts the open slots into the free seats in
 tenebris order, and omits every remaining seat (reserved slots, and seats the composition doesn't use).
 
@@ -109,7 +132,7 @@ Projects:
 | Project | What |
 |---|---|
 | `Tenebris` | The plugin: window, party reading, Party Finder applier, debug logger. |
-| `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner. |
+| `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
 | `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
 
 ## Loading it as a dev plugin (XIVLauncher.Core on Linux)
@@ -158,6 +181,18 @@ Check, roughly in this order:
     (`SearchAreaTab == 0`). Confirm that's both necessary and the right value.
 11. **What the game does with an invited reserved member** while the listing is up (do they take the omitted seat,
     or an open seat that accepts their job?). The diff asks for a re-apply either way.
+12. **StoredRecruitmentInfo reflects the live listing while recruiting**, also when the Recruitment Criteria window
+    isn't open (e.g. after a zone change, or a relog with the listing still up). With your listing up, press **Dump
+    listing as a recruitment draft** and compare with the listing in game.
+13. **The duty**: in that dump, a raid or trial listing should show `duty type 2` and `ContentFinderCondition N →
+    InstanceContent M` (Futures Rewritten (Ultimate) is CFC 1006 → InstanceContent 30143). Check a roulette (expected
+    type 1) and a deep dungeon (expected type 0). The type byte is read at `StoredRecruitmentInfo + 0x12`
+    (`PartyFinderUi.DutyTypeOffset`), which ClientStructs doesn't map.
+14. **Occupied seats**: with a party member in, their seat should show their job's mask and a non-zero `member=`, and be
+    left out of the draft; the leader's seat should show your content id.
+15. **The comment**: a comment with an auto-translate phrase should come through readable in the notes.
+16. **The whole flow**: Open from my listing → check the preview (slots, dropped jobs, duty, your character) → Open
+    recruitment → the main window follows it and shows no pending Party Finder changes.
 
 ## Troubleshooting
 

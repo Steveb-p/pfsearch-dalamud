@@ -9,6 +9,7 @@ using Dalamud.Networking.Http;
 using Dalamud.Plugin.Services;
 using Tenebris.Core.Api;
 using Tenebris.Core.Model;
+using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Services;
 
@@ -23,6 +24,13 @@ internal enum RecruitmentState
     Open,
 }
 
+/// <summary>Where opening a recruitment from the listing stands.</summary>
+/// <param name="Violations">On a 422: what tenebris didn't take, in body order.</param>
+internal sealed record CreateStatus(bool Busy, bool Succeeded, string? Error, IReadOnlyList<Violation> Violations)
+{
+    public static CreateStatus Idle { get; } = new(false, false, null, []);
+}
+
 /// <summary>Everything the window shows about tenebris, captured at one moment.</summary>
 internal sealed record SessionSnapshot(
     Me? Me,
@@ -34,7 +42,8 @@ internal sealed record SessionSnapshot(
     DateTimeOffset? LastPollAt,
     DateTimeOffset? NextPollAt,
     IReadOnlySet<int> BusyRegistrations,
-    string? ActionError);
+    string? ActionError,
+    CreateStatus Create);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
@@ -59,6 +68,8 @@ internal sealed class TenebrisSession : IDisposable
     private Recruitment? recruitment;
     private string? error;
     private string? actionError;
+    private CreateStatus create = CreateStatus.Idle;
+    private RecruitmentOrigin? createdOrigin;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private int knownPendingRecruitmentId;
@@ -91,7 +102,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError);
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create);
         }
     }
 
@@ -132,6 +143,122 @@ internal sealed class TenebrisSession : IDisposable
     }
 
     public void RefreshNow() => this.poller.Poke();
+
+    /// <summary>Loads the token owner's characters if they aren't yet (the draft needs them to pick the leader's).</summary>
+    public void EnsureMe()
+    {
+        lock (this.gate)
+        {
+            if (this.me != null || this.meBusy)
+            {
+                return;
+            }
+        }
+
+        this.TestConnection();
+    }
+
+    /// <summary>The origin of a recruitment just opened from the listing, once; for the framework thread to persist.</summary>
+    public RecruitmentOrigin? TakeCreatedOrigin()
+    {
+        lock (this.gate)
+        {
+            var origin = this.createdOrigin;
+            this.createdOrigin = null;
+            return origin;
+        }
+    }
+
+    public void ResetCreateStatus()
+    {
+        lock (this.gate)
+        {
+            if (!this.create.Busy)
+            {
+                this.create = CreateStatus.Idle;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitments</c>, only ever from the preview window's "Open recruitment" button. On 201 the
+    /// new recruitment is followed straight away (the poller is seeded with it and its ETag).
+    /// </summary>
+    /// <param name="outsideRoster">Party members whose seats were left out of the draft (everyone but the leader).</param>
+    public void CreateRecruitment(CreateRecruitmentRequest request, List<OutsideMember> outsideRoster)
+    {
+        lock (this.gate)
+        {
+            if (this.create.Busy)
+            {
+                return;
+            }
+
+            this.create = new CreateStatus(true, false, null, []);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await this.api.CreateRecruitmentAsync(connection, request, this.cts.Token).ConfigureAwait(false);
+                this.poller.Seed(result);
+                lock (this.gate)
+                {
+                    this.SetRecruitment(result.Recruitment, notify: false);
+                    this.error = null;
+                    this.create = new CreateStatus(false, true, null, []);
+                    this.createdOrigin = new RecruitmentOrigin { RecruitmentId = result.Recruitment.Id, OutsideRoster = outsideRoster };
+                }
+
+                this.log.Information($"Opened recruitment #{result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
+            }
+            catch (TenebrisApiException e)
+            {
+                var message = e.Kind switch
+                {
+                    TenebrisErrorKind.Conflict => "You already have an open recruitment on tenebris. Showing it now.",
+                    TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "tenebris didn't take it:",
+                    _ => e.Message,
+                };
+                lock (this.gate)
+                {
+                    this.create = new CreateStatus(false, false, message, e.Violations);
+                }
+
+                if (e.Kind == TenebrisErrorKind.Conflict)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                if (!this.cts.IsCancellationRequested)
+                {
+                    this.log.Error(e, "Opening a recruitment failed unexpectedly");
+                    lock (this.gate)
+                    {
+                        this.create = new CreateStatus(false, false, $"Unexpected error: {e.Message}", []);
+                    }
+                }
+            }
+            finally
+            {
+                lock (this.gate)
+                {
+                    if (this.create.Busy)
+                    {
+                        this.create = this.create with { Busy = false };
+                    }
+                }
+            }
+        });
+    }
 
     public void TestConnection()
     {

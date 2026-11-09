@@ -12,6 +12,9 @@ internal sealed class StubHandler : HttpMessageHandler
 
     public List<HttpRequestMessage> Requests { get; } = [];
 
+    /// <summary>Each request's body and Content-Type, captured before the client disposes the request.</summary>
+    public List<(string? Body, string? ContentType)> Bodies { get; } = [];
+
     public StubHandler Respond(HttpStatusCode status, string? json = null, string? etag = null)
     {
         this.responses.Enqueue(_ =>
@@ -38,10 +41,13 @@ internal sealed class StubHandler : HttpMessageHandler
         return this;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         this.Requests.Add(request);
-        return Task.FromResult(this.responses.Dequeue()(request));
+        this.Bodies.Add(request.Content == null
+            ? (null, null)
+            : (await request.Content.ReadAsStringAsync(cancellationToken), request.Content.Headers.ContentType?.ToString()));
+        return this.responses.Dequeue()(request);
     }
 }
 

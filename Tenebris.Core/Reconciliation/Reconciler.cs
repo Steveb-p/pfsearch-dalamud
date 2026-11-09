@@ -14,11 +14,14 @@ namespace Tenebris.Core.Reconciliation;
 /// <item>accepted member not in the party yet: <b>reserved</b>, i.e. omitted from the listing.</item>
 /// </list>
 /// Party members who aren't on the roster (randoms who joined through the listing) take the first open slot that
-/// accepts their current job; if none does they're reported as unplaced.
+/// accepts their current job; if none does they're reported as unplaced. Members recorded in the
+/// <see cref="RecruitmentOrigin"/> (already in the party when the recruitment was opened from the listing) take no slot:
+/// their seats were left out of it.
 /// </summary>
 public static class Reconciler
 {
-    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party)
+    /// <param name="origin">How the recruitment was opened from the listing, if the plugin did that; ignored for another recruitment.</param>
+    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party, RecruitmentOrigin? origin = null)
     {
         var warnings = new List<string>();
         var matched = new HashSet<PartyMember>(ReferenceEqualityComparer.Instance);
@@ -83,6 +86,16 @@ public static class Reconciler
         // Party members not on the roster took an open slot through the listing (or were invited). Give each the
         // first open slot accepting their job, in party order, which is also the order the game seats them in.
         var unplaced = new List<PartyMember>();
+        var outside = new List<PartyMember>();
+        if (origin != null && origin.RecruitmentId == recruitment.Id)
+        {
+            foreach (var member in party.Where(m => !matched.Contains(m) && origin.Contains(m)))
+            {
+                matched.Add(member);
+                outside.Add(member);
+            }
+        }
+
         foreach (var member in party.Where(m => !matched.Contains(m)))
         {
             var index = member.JobCode == null
@@ -113,7 +126,7 @@ public static class Reconciler
             warnings.Add($"You're logged in as {self.NameWithWorld}, but this recruitment's leader character is {leader.NameWithWorld}.");
         }
 
-        return new ReconcileResult(slots, unplaced, warnings);
+        return new ReconcileResult(slots, unplaced, warnings, outside);
     }
 
     /// <summary>One-based, as the game and tenebris' UI number slots.</summary>

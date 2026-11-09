@@ -1,0 +1,267 @@
+using Tenebris.Core.Drafting;
+using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
+
+namespace Tenebris.Core.Tests;
+
+public class RecruitmentDraftTests
+{
+    private const ulong LeaderId = 0xAAAA;
+    private const ulong MemberId = 0xBBBB;
+
+    private static readonly DraftLeader Leader = new("Tessa Ulmo", "Twintania", "PLD", LeaderId);
+    private static readonly ResolvedDuty Fru = new(30143, "Futures Rewritten (Ultimate)", "ContentFinderCondition 1006 → InstanceContent 30143.");
+    private static readonly ResolvedDuty NoDuty = ResolvedDuty.None("The listing has no specific duty.");
+    private static readonly IReadOnlyList<Character> Claimed = [new Character { Id = 3, Name = "Tessa Ulmo", World = "Twintania" }];
+    private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-09T17:00:00+00:00");
+
+    private static ulong Mask(params string[] codes) => PartyFinderSlotMask.ForJobs(codes);
+
+    private static ListingSnapshot Listing(string comment, params ListingSeat[] seats) => new(seats, comment);
+
+    /// <summary>Leader in seat 1 (PLD), a member in seat 2, then tank / healers / melee / omitted / omitted / casters.</summary>
+    private static ListingSnapshot TypicalListing(string comment = "Bring P3 strats from the raidplan.") => Listing(
+        comment,
+        new ListingSeat(0, Mask("PLD"), LeaderId),
+        new ListingSeat(1, Mask("SAM"), MemberId),
+        new ListingSeat(2, Mask("WAR", "DRK", "GNB"), 0),
+        new ListingSeat(3, Mask(TestData.Healers), 0),
+        new ListingSeat(4, Mask(TestData.Melee), 0),
+        new ListingSeat(5, PartyFinderSlotMask.Omitted, 0),
+        new ListingSeat(6, PartyFinderSlotMask.Omitted, 0),
+        new ListingSeat(7, Mask(TestData.Casters), 0));
+
+    private static RecruitmentDraft Build(ListingSnapshot listing, ResolvedDuty? duty = null, DraftLeader? leader = null)
+        => RecruitmentDraftBuilder.Build(listing, leader ?? Leader, [LeaderId, MemberId], duty ?? Fru);
+
+    [Fact]
+    public void TheLeaderComesFirstWithTheirCurrentJob()
+    {
+        var draft = Build(TypicalListing(), leader: Leader with { JobCode = "WAR" });
+
+        var first = draft.Slots[0];
+        Assert.True(first.IsLeader);
+        Assert.Equal(0, first.SeatIndex);
+        Assert.Equal(["WAR"], first.Jobs);
+        Assert.Equal("WAR", draft.LeaderJob);
+        Assert.Equal(0, draft.LeaderPosition);
+        Assert.Empty(draft.Blockers);
+    }
+
+    [Fact]
+    public void OtherMembersSeatsAndOmittedSeatsAreLeftOut()
+    {
+        var draft = Build(TypicalListing());
+
+        Assert.Equal([0, 2, 3, 4, 7], draft.Slots.Select(s => s.SeatIndex));
+        Assert.Equal(["WAR", "DRK", "GNB"], draft.Slots[1].Jobs);
+        Assert.Equal(TestData.Healers, draft.Slots[2].Jobs);
+        Assert.Equal(TestData.Casters, draft.Slots[4].Jobs);
+    }
+
+    [Fact]
+    public void BaseClassesAndBlueMageAreDropped()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("GLA", "PLD", "WAR", "MRD", "BLU", "BLM"), 0));
+
+        var slot = Build(listing).Slots[1];
+
+        Assert.Equal(["PLD", "WAR", "BLM"], slot.Jobs);
+        Assert.Equal(["GLA", "MRD", "BLU"], slot.DroppedJobs);
+    }
+
+    [Fact]
+    public void ASeatWithNoTenebrisJobBlocksTheDraft()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("CNJ", "BLU"), 0));
+
+        var draft = Build(listing);
+
+        var blocker = Assert.Single(draft.Blockers);
+        Assert.Contains("Seat 2", blocker);
+        Assert.Contains("CNJ/BLU", blocker);
+        Assert.Empty(draft.Slots[1].Jobs);
+        Assert.Contains(blocker, draft.Problems(Now, Claimed));
+        Assert.Throws<InvalidOperationException>(() => draft.ToRequest(Now, Claimed));
+    }
+
+    [Fact]
+    public void TheAllJobsMaskBecomesEveryTenebrisJob()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, PartyFinderSlotMask.UiSelectableBits, 0));
+
+        var slot = Build(listing).Slots[1];
+
+        Assert.Equal(JobCatalog.TenebrisJobCodes, slot.Jobs);
+        Assert.Equal(["GLA", "PGL", "MRD", "LNC", "ARC", "CNJ", "THM", "ACN", "ROG", "BLU"], slot.DroppedJobs);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("CRP")]
+    [InlineData("BLU")]
+    [InlineData("GLA")]
+    public void ALeaderOnAJobTenebrisCantTakeBlocksTheDraft(string? job)
+    {
+        var draft = Build(TypicalListing(), leader: Leader with { JobCode = job is "CRP" ? null : job });
+
+        Assert.Null(draft.LeaderJob);
+        Assert.Contains(draft.Blockers, b => b.Contains("Switch to a level-capped combat job"));
+    }
+
+    [Fact]
+    public void TheLeadersSeatIsFoundByContentId()
+    {
+        var listing = Listing("",
+            new ListingSeat(0, Mask("SAM"), MemberId),
+            new ListingSeat(1, Mask("PLD"), LeaderId),
+            new ListingSeat(2, Mask(TestData.Healers), 0));
+
+        var draft = Build(listing);
+
+        Assert.Equal(1, draft.Slots[0].SeatIndex);
+        Assert.Equal([1, 2], draft.Slots.Select(s => s.SeatIndex));
+        Assert.Empty(draft.Warnings);
+    }
+
+    [Fact]
+    public void WithoutSeatingSeatOneIsTakenAsTheLeaders()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), 0), new ListingSeat(1, Mask(TestData.Healers), 0));
+
+        var draft = Build(listing);
+
+        Assert.Equal(0, draft.Slots[0].SeatIndex);
+        Assert.Equal(2, draft.Slots.Count);
+        Assert.Contains(draft.Warnings, w => w.Contains("taking seat 1"));
+    }
+
+    [Fact]
+    public void ASeatListingSomeoneWhoLeftCountsAsOpen()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("WHM"), 0xCCCC));
+
+        var draft = Build(listing);
+
+        Assert.Equal(["WHM"], draft.Slots[1].Jobs);
+        Assert.Contains(draft.Warnings, w => w.Contains("isn't in the party any more"));
+    }
+
+    [Fact]
+    public void NoOpenSeatsLeavesOnlyTheLeadersSlot()
+    {
+        var draft = Build(Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("SAM"), MemberId)));
+        Assert.Single(draft.Slots);
+        Assert.Contains(draft.Warnings, w => w.Contains("no open seats"));
+    }
+
+    [Fact]
+    public void TheTitleComesFromTheDutyAndTheNotesFromTheComment()
+    {
+        var draft = Build(TypicalListing("Bring P3 strats.\nDiscord in bio."));
+
+        Assert.Equal("Futures Rewritten (Ultimate)", draft.Title);
+        Assert.Equal("Bring P3 strats.\nDiscord in bio.", draft.Notes);
+    }
+
+    [Fact]
+    public void WithoutADutyNameTheTitleIsTheCommentsFirstLine()
+    {
+        var draft = Build(TypicalListing("\n  Savage reclears, fast clears only  \nsecond line"), NoDuty);
+        Assert.Equal("Savage reclears, fast clears only", draft.Title);
+    }
+
+    [Fact]
+    public void ADutyWithANameButNoInstanceContentIdStillNamesTheTitle()
+    {
+        var draft = Build(TypicalListing(), new ResolvedDuty(null, "Delubrum Reginae (Savage)", "not InstanceContent"));
+        Assert.Equal("Delubrum Reginae (Savage)", draft.Title);
+        Assert.Null(draft.ToRequest(Now, Claimed).DutyExternalId);
+    }
+
+    [Fact]
+    public void LongTitlesAreCutToTheLimit()
+        => Assert.Equal(100, Build(TypicalListing(new string('x', 150)), NoDuty).Title.Length);
+
+    [Fact]
+    public void NoDutyAndNoCommentLeavesTheTitleForTheLeader()
+    {
+        var draft = Build(TypicalListing(""), NoDuty);
+        Assert.Equal("", draft.Title);
+        Assert.Contains("Give it a title.", draft.Problems(Now, Claimed));
+    }
+
+    [Fact]
+    public void TheRequestHasTheContractsShape()
+    {
+        var draft = Build(TypicalListing());
+        draft.EarliestStart = DateTimeOffset.Parse("2026-11-09T19:00:00+00:00");
+
+        var request = draft.ToRequest(Now, Claimed);
+
+        Assert.Equal("Futures Rewritten (Ultimate)", request.Title);
+        Assert.Equal(30143, request.DutyExternalId);
+        Assert.Equal("Bring P3 strats from the raidplan.", request.Notes);
+        Assert.Equal(draft.EarliestStart, request.EarliestStart);
+        Assert.Equal(3, request.LeaderCharacterId);
+        Assert.Equal(0, request.LeaderPosition);
+        Assert.Equal("PLD", request.LeaderJob);
+        Assert.Equal(5, request.Slots.Count);
+        Assert.Equal(["PLD"], request.Slots[0]);
+        Assert.Contains(request.LeaderJob, request.Slots[request.LeaderPosition]);
+        Assert.All(request.Slots, s => Assert.NotEmpty(s));
+    }
+
+    [Fact]
+    public void BlankNotesAreSentAsNullAndTheTitleTrimmed()
+    {
+        var draft = Build(TypicalListing(""));
+        draft.Title = "  FRU  ";
+        draft.Notes = "   ";
+
+        var request = draft.ToRequest(Now, Claimed);
+
+        Assert.Equal("FRU", request.Title);
+        Assert.Null(request.Notes);
+        Assert.Null(request.EarliestStart);
+    }
+
+    [Fact]
+    public void TheLeaderCharacterIsMatchedByNameAndHomeWorld()
+    {
+        var draft = Build(TypicalListing());
+        IReadOnlyList<Character> characters =
+        [
+            new Character { Id = 7, Name = "Tessa Ulmo", World = "Omega" },
+            new Character { Id = 8, Name = "tessa ulmo", World = "TWINTANIA" },
+        ];
+
+        Assert.Equal(8, draft.FindLeaderCharacter(characters)!.Id);
+    }
+
+    [Fact]
+    public void AnUnclaimedCharacterCantBeSent()
+    {
+        var draft = Build(TypicalListing());
+        IReadOnlyList<Character> others = [new Character { Id = 7, Name = "Tessa Ulmo", World = "Omega" }];
+
+        Assert.Contains(draft.Problems(Now, others), p => p.Contains("isn't one of your characters on tenebris"));
+        Assert.Contains(draft.Problems(Now, null), p => p.Contains("aren't loaded yet"));
+        Assert.Empty(draft.Problems(Now, Claimed));
+    }
+
+    [Fact]
+    public void EditableFieldsAreValidated()
+    {
+        var draft = Build(TypicalListing());
+        draft.Title = new string('t', 101);
+        draft.Notes = new string('n', 2001);
+        draft.EarliestStart = Now.AddMinutes(-1);
+
+        var problems = draft.Problems(Now, Claimed);
+
+        Assert.Contains(problems, p => p.Contains("title is 101"));
+        Assert.Contains(problems, p => p.Contains("notes are 2001"));
+        Assert.Contains("The earliest start has to be in the future.", problems);
+    }
+}

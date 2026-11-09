@@ -68,7 +68,12 @@ public sealed record DesiredSlot
     };
 }
 
+/// <param name="OutsideRoster">
+/// Party members who were already in the party when the plugin opened the recruitment from the listing, and so hold
+/// seats the recruitment doesn't recruit for. They take no slot.
+/// </param>
 public sealed record ReconcileResult(
     IReadOnlyList<DesiredSlot> Slots,
     IReadOnlyList<PartyMember> UnplacedMembers,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<PartyMember> OutsideRoster);

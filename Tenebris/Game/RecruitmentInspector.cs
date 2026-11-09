@@ -30,7 +30,7 @@ internal static unsafe class RecruitmentInspector
                   $"OwnListingId={agent->OwnListingId} SearchAreaTab={agent->SearchAreaTab} GroupTypeTab={agent->GroupTypeTab}");
 
         var r = &agent->StoredRecruitmentInfo;
-        lines.Add($"Category={r->SelectedCategory} DutyId={r->SelectedDutyId} Objective={r->Objective} " +
+        lines.Add($"Category={r->SelectedCategory} DutyId={r->SelectedDutyId} DutyType(+0x{PartyFinderUi.DutyTypeOffset:X})={*((byte*)r + PartyFinderUi.DutyTypeOffset)} Objective={r->Objective} " +
                   $"Seats={r->NumberOfSlotsInMainParty} Groups={r->NumberOfGroups} OnePerJob={r->OnePlayerPerJob} " +
                   $"LimitToWorld={r->LimitRecruitingToWorld} Password={r->Password}");
         var seats = r->NumberOfSlotsInMainParty is >= 1 and <= 8 ? r->NumberOfSlotsInMainParty : 8;

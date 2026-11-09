@@ -8,6 +8,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
+using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
@@ -26,6 +27,10 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly PfCallbackLogger callbackLogger;
     private readonly IGameGui gameGui;
     private readonly ICondition condition;
+    private readonly PartySnapshotProvider partyProvider;
+    private readonly ListingReader listingReader;
+    private readonly OpenRecruitmentWindow openRecruitmentWindow;
+    private string? openFromListingError;
 
     public MainWindow(
         Configuration config,
@@ -35,7 +40,10 @@ internal sealed class MainWindow : Window, IDisposable
         PartyFinderApplier applier,
         PfCallbackLogger callbackLogger,
         IGameGui gameGui,
-        ICondition condition)
+        ICondition condition,
+        PartySnapshotProvider partyProvider,
+        ListingReader listingReader,
+        OpenRecruitmentWindow openRecruitmentWindow)
         : base("Tenebris###TenebrisMain")
     {
         this.config = config;
@@ -46,6 +54,9 @@ internal sealed class MainWindow : Window, IDisposable
         this.callbackLogger = callbackLogger;
         this.gameGui = gameGui;
         this.condition = condition;
+        this.partyProvider = partyProvider;
+        this.listingReader = listingReader;
+        this.openRecruitmentWindow = openRecruitmentWindow;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -229,6 +240,8 @@ internal sealed class MainWindow : Window, IDisposable
                     Util.OpenLink(openUrl);
                 }
 
+                ImGui.SameLine();
+                this.DrawOpenFromListing();
                 return null;
         }
 
@@ -268,6 +281,60 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
                            + $" · leader {recruitment.Leader.Character.NameWithWorld} · revision {recruitment.Revision}");
         return recruitment;
+    }
+
+    /// <summary>
+    /// "Open from my listing": reads the live listing and the party (locally, nothing is sent) and opens the preview.
+    /// Only the preview's own button sends anything.
+    /// </summary>
+    private void DrawOpenFromListing()
+    {
+        var listingUp = GameUi.IsRecruiting();
+        using (ImRaii.Disabled(!listingUp))
+        {
+            if (ImGui.Button("Open from my listing"))
+            {
+                this.openFromListingError = this.DraftFromListing();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(listingUp
+                ? "Draft a recruitment from the Party Finder listing you have up. You'll check it before anything is sent."
+                : "Put your Party Finder listing up first.");
+        }
+
+        if (this.openFromListingError != null)
+        {
+            Error(this.openFromListingError);
+        }
+    }
+
+    /// <returns>Why no draft could be made, or null when the preview opened.</returns>
+    private string? DraftFromListing()
+    {
+        var party = this.partyProvider.Capture();
+        var self = party.Members.FirstOrDefault(m => m.IsLocalPlayer);
+        if (!party.IsLoggedIn || self == null)
+        {
+            return "Log in to a character first.";
+        }
+
+        if (!party.IsLocalPlayerLeader)
+        {
+            return "Only the party leader can open a recruitment from the listing.";
+        }
+
+        if (this.listingReader.Read(out var error) is not { } read)
+        {
+            return error;
+        }
+
+        var leader = new DraftLeader(self.Name, self.World, self.JobCode, party.LocalContentId);
+        var draft = RecruitmentDraftBuilder.Build(read.Listing, leader, party.ContentIds.Where(id => id != 0).ToList(), read.Duty);
+        this.openRecruitmentWindow.Show(read, draft, OutsideMember.OthersThan(party.Members, m => m.IsLocalPlayer));
+        return null;
     }
 
     private void DrawComposition(Recruitment recruitment)
@@ -415,6 +482,12 @@ internal sealed class MainWindow : Window, IDisposable
         foreach (var warning in view.Result.Warnings)
         {
             Warning(warning);
+        }
+
+        if (view.Result.OutsideRoster.Count > 0)
+        {
+            ImGui.TextDisabled("Already in the party when you opened it (no slot): "
+                               + string.Join(", ", view.Result.OutsideRoster.Select(m => m.NameWithWorld)));
         }
 
         ImGui.Spacing();
@@ -598,6 +671,11 @@ internal sealed class MainWindow : Window, IDisposable
             }
         }
 
+        if (ImGui.Button("Dump listing as a recruitment draft"))
+        {
+            this.DumpDraft();
+        }
+
         ImGui.SameLine();
         if (ImGui.Button("Clear"))
         {
@@ -611,6 +689,42 @@ internal sealed class MainWindow : Window, IDisposable
             {
                 ImGui.TextUnformatted(entry);
             }
+        }
+    }
+
+    /// <summary>Logs what "Open from my listing" would draft, without opening anything or sending anything.</summary>
+    private void DumpDraft()
+    {
+        var party = this.partyProvider.Capture();
+        var self = party.Members.FirstOrDefault(m => m.IsLocalPlayer);
+        if (this.listingReader.Read(out var error) is not { } read || self == null)
+        {
+            this.callbackLogger.Add("Draft: " + (self == null ? "not logged in" : error));
+            return;
+        }
+
+        var draft = RecruitmentDraftBuilder.Build(
+            read.Listing,
+            new DraftLeader(self.Name, self.World, self.JobCode, party.LocalContentId),
+            party.ContentIds.Where(id => id != 0).ToList(),
+            read.Duty);
+        this.callbackLogger.Add($"Draft: duty type {read.DutyType}, id {read.DutyId} → {read.Duty.Explanation}");
+        this.callbackLogger.Add($"Draft: title \"{draft.Title}\", comment \"{read.Listing.Comment.Replace("\n", " / ")}\"");
+        foreach (var seat in read.Listing.Seats)
+        {
+            this.callbackLogger.Add($"  seat {seat.Index + 1}: {PartyFinderSlotMask.ToHex(seat.Mask)} {PartyFinderSlotMask.Describe(seat.Mask)} member={seat.MemberContentId:X}");
+        }
+
+        for (var i = 0; i < draft.Slots.Count; i++)
+        {
+            var slot = draft.Slots[i];
+            this.callbackLogger.Add($"  slot {i + 1} (seat {slot.SeatIndex + 1}{(slot.IsLeader ? ", you" : "")}): {PartyFinderSlotMask.DescribeCodes(slot.Jobs)}"
+                                    + (slot.DroppedJobs.Count > 0 ? $" (dropped {string.Join("/", slot.DroppedJobs)})" : ""));
+        }
+
+        foreach (var line in draft.Blockers.Concat(draft.Warnings))
+        {
+            this.callbackLogger.Add("  " + line);
         }
     }
 

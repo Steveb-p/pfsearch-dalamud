@@ -91,6 +91,19 @@ internal static class PartyFinderUi
     public const bool PopulateSecondArgument = false;
 
     // ---------------------------------------------------------------------------------------------------------------
+    // Reading the listing's duty (for "Open from my listing").
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Byte offset in <c>StoredRecruitmentInfo</c> of the duty type beside <c>SelectedDutyId</c> (0x10). ClientStructs
+    /// doesn't map it. Source: PfPresets (OffsetSpecificDutyFlag = 0x12: "2 for a ContentFinderCondition row ... 0 both
+    /// for 'any duty in the category' and for a category that numbers its own content"; a roulette is 1), which lines
+    /// up with Dalamud's listing DutyType (Other 0, Roulette 1, Normal 2).
+    /// TODO(in-game): "Dump recruitment state" with a raid, a roulette and a deep dungeon listing up.
+    /// </summary>
+    public const int DutyTypeOffset = 0x12;
+
+    // ---------------------------------------------------------------------------------------------------------------
     // Timing.
     // ---------------------------------------------------------------------------------------------------------------
 

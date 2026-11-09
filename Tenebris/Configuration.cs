@@ -38,6 +38,9 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public AppliedListingState? LastApplied { get; set; }
 
+    /// <summary>Set when the plugin opened the recruitment from the listing; see <see cref="RecruitmentOrigin"/>.</summary>
+    public RecruitmentOrigin? Origin { get; set; }
+
     public bool NotifyToast { get; set; } = true;
 
     public bool NotifyChat { get; set; } = true;

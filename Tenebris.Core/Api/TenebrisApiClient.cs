@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -67,7 +68,7 @@ public sealed class TenebrisApiClient : IDisposable
 
     public async Task<Me> GetMeAsync(TenebrisConnection connection, CancellationToken cancellationToken)
     {
-        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/me", null, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/me", null, null, cancellationToken).ConfigureAwait(false);
         return await ReadBodyAsync<Me>(response, cancellationToken).ConfigureAwait(false);
     }
 
@@ -75,7 +76,7 @@ public sealed class TenebrisApiClient : IDisposable
     /// <param name="etag">The ETag of the copy the caller already has (sent as <c>If-None-Match</c>), or null.</param>
     public async Task<RecruitmentFetchResult> GetRecruitmentAsync(TenebrisConnection connection, string? etag, CancellationToken cancellationToken)
     {
-        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/recruitment", etag, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/recruitment", etag, null, cancellationToken).ConfigureAwait(false);
         return response.StatusCode switch
         {
             HttpStatusCode.NotModified => RecruitmentFetchResult.Unchanged,
@@ -87,19 +88,31 @@ public sealed class TenebrisApiClient : IDisposable
     public async Task<RecruitmentWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/accept";
-        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<RecruitmentWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/decline";
-        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Opens a recruitment for the token's owner (<c>POST /api/plugin/recruitments</c>). 201 returns it with its ETag;
+    /// 409 (one is already open) and 422 (the body doesn't hold up, see <see cref="TenebrisApiException.Violations"/>)
+    /// throw.
+    /// </summary>
+    public async Task<RecruitmentWithETag> CreateRecruitmentAsync(TenebrisConnection connection, CreateRecruitmentRequest body, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitments", null, json, cancellationToken).ConfigureAwait(false);
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>
-    private async Task<HttpResponseMessage> SendAsync(TenebrisConnection connection, HttpMethod method, string path, string? ifNoneMatch, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(TenebrisConnection connection, HttpMethod method, string path, string? ifNoneMatch, byte[]? jsonBody, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(connection.Token))
         {
@@ -113,9 +126,15 @@ public sealed class TenebrisApiClient : IDisposable
             request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
         }
 
-        if (method == HttpMethod.Post)
+        if (jsonBody != null)
         {
-            // The contract needs no body; send an explicit empty one so proxies don't reject a bodiless POST.
+            request.Content = new ByteArrayContent(jsonBody);
+            // Required: without it tenebris answers 415.
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        }
+        else if (method == HttpMethod.Post)
+        {
+            // Accept/decline need no body; send an explicit empty one so proxies don't reject a bodiless POST.
             request.Content = new ByteArrayContent([]);
         }
 
@@ -150,13 +169,13 @@ public sealed class TenebrisApiClient : IDisposable
 
     private static async Task<TenebrisApiException> ToExceptionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        string? serverError = null;
+        ApiError? body = null;
         try
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(body))
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(text))
             {
-                serverError = JsonSerializer.Deserialize<ApiError>(body, TenebrisJson.Options)?.Error;
+                body = JsonSerializer.Deserialize<ApiError>(text, TenebrisJson.Options);
             }
         }
         catch (JsonException)
@@ -164,6 +183,8 @@ public sealed class TenebrisApiClient : IDisposable
             // Not the documented error body (a proxy's HTML page, say). The status code still tells us enough.
         }
 
+        var serverError = body?.Error;
+        var violations = body?.Violations ?? [];
         var status = response.StatusCode;
         var code = (int)status;
         return status switch
@@ -177,6 +198,14 @@ public sealed class TenebrisApiClient : IDisposable
                 serverError ?? "No such registration.", status, serverError),
             HttpStatusCode.Conflict => new TenebrisApiException(TenebrisErrorKind.Conflict,
                 serverError ?? "That conflicts with the recruitment's current state (it may have closed).", status, serverError),
+            HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType => new TenebrisApiException(TenebrisErrorKind.BadRequest,
+                $"tenebris couldn't read the request ({code}{(serverError != null ? $": {serverError}" : "")}). That's a bug in the plugin; please report it.",
+                status, serverError),
+            HttpStatusCode.UnprocessableEntity => new TenebrisApiException(TenebrisErrorKind.Invalid,
+                violations.Count > 0
+                    ? "tenebris didn't take it: " + string.Join(" ", violations.Select(v => $"{v.Path}: {v.Message}"))
+                    : serverError ?? "tenebris didn't take the request.",
+                status, serverError, violations: violations),
             _ => new TenebrisApiException(TenebrisErrorKind.Server,
                 $"tenebris answered {code} {response.ReasonPhrase}" + (serverError != null ? $": {serverError}" : "."), status, serverError),
         };

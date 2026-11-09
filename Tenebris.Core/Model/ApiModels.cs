@@ -120,8 +120,36 @@ public sealed record Me
     public IReadOnlyList<Character> Characters { get; init; } = [];
 }
 
-/// <summary>The body of every non-2xx response other than 304.</summary>
+/// <summary>The body of every non-2xx response other than 204 and 304.</summary>
 public sealed record ApiError
 {
     public string? Error { get; init; }
+
+    /// <summary>On a 422: everything wrong with the request body.</summary>
+    public IReadOnlyList<Violation> Violations { get; init; } = [];
+}
+
+/// <param name="Path">The request body field, e.g. <c>title</c> or <c>slots[1][0]</c>.</param>
+public sealed record Violation(string Path, string Message);
+
+/// <summary>The body of <c>POST /api/plugin/recruitments</c>.</summary>
+public sealed record CreateRecruitmentRequest
+{
+    public string Title { get; init; } = "";
+
+    /// <summary>An InstanceContent row id, or null.</summary>
+    public int? DutyExternalId { get; init; }
+
+    public string? Notes { get; init; }
+
+    public DateTimeOffset? EarliestStart { get; init; }
+
+    public int LeaderCharacterId { get; init; }
+
+    /// <summary>The jobs each slot takes, in order.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Slots { get; init; } = [];
+
+    public int LeaderPosition { get; init; }
+
+    public string LeaderJob { get; init; } = "";
 }

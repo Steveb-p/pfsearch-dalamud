@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
+using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Api;
 
@@ -30,16 +32,29 @@ public enum TenebrisErrorKind
 
     /// <summary>2xx with a body that isn't the documented JSON.</summary>
     InvalidResponse,
+
+    /// <summary>400 (body isn't JSON) or 415 (no <c>Content-Type: application/json</c>): the plugin sent something malformed.</summary>
+    BadRequest,
+
+    /// <summary>422: the request body doesn't hold up; see <see cref="TenebrisApiException.Violations"/>.</summary>
+    Invalid,
 }
 
 public sealed class TenebrisApiException : Exception
 {
-    public TenebrisApiException(TenebrisErrorKind kind, string userMessage, HttpStatusCode? statusCode = null, string? serverError = null, Exception? inner = null)
+    public TenebrisApiException(
+        TenebrisErrorKind kind,
+        string userMessage,
+        HttpStatusCode? statusCode = null,
+        string? serverError = null,
+        Exception? inner = null,
+        IReadOnlyList<Violation>? violations = null)
         : base(userMessage, inner)
     {
         this.Kind = kind;
         this.StatusCode = statusCode;
         this.ServerError = serverError;
+        this.Violations = violations ?? [];
     }
 
     public TenebrisErrorKind Kind { get; }
@@ -48,6 +63,9 @@ public sealed class TenebrisApiException : Exception
 
     /// <summary>The <c>error</c> field of the response body, when there was one.</summary>
     public string? ServerError { get; }
+
+    /// <summary>On a 422: what's wrong with the request body, field by field.</summary>
+    public IReadOnlyList<Violation> Violations { get; }
 
     /// <summary>Errors that won't go away by retrying until the leader changes something (token, membership).</summary>
     public bool IsPermanent => this.Kind is TenebrisErrorKind.NotConfigured or TenebrisErrorKind.Unauthorized
