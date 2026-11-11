@@ -28,7 +28,7 @@ public sealed record Duty
 {
     public int Id { get; init; }
 
-    /// <summary>Row id in the game's InstanceContent sheet (not ContentFinderCondition).</summary>
+    /// <summary>Row id in the game's ContentFinderCondition sheet: the Party Finder's own duty id.</summary>
     public int? ExternalId { get; init; }
     public string Name { get; init; } = "";
 }
@@ -154,7 +154,7 @@ public sealed record CreateRecruitmentRequest
 {
     public string Title { get; init; } = "";
 
-    /// <summary>An InstanceContent row id, or null.</summary>
+    /// <summary>A ContentFinderCondition row id (the listing's duty id as it is), or null.</summary>
     public int? DutyExternalId { get; init; }
 
     public string? Notes { get; init; }

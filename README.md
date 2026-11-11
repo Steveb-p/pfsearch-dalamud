@@ -115,10 +115,10 @@ your party and your character. Nothing is sent to the game server, and nothing t
   seat in order. Seats of other members already in the party are left out (they're in; the plugin remembers them so it
   never gives them a slot later), and so are omitted seats. Each seat's jobs are mapped to tenebris job codes; base
   classes, Blue Mage and anything else not level-capped are dropped, and a seat left with no job blocks the draft.
-- **Duty**: converted to tenebris's `InstanceContent` row id from the game's own sheets: the listing's duty is a
-  `ContentFinderCondition` row (when its duty type is "duty", not a roulette or a deep dungeon/FATE/treasure map),
-  and that row links to `InstanceContent` when its `ContentLinkType` is 1. Anything else (Eureka, Bozja, Delubrum
-  Reginae, the Occult Crescent, roulettes, ...) is sent without a duty.
+- **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
+  duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
+  and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,
+  FATEs, treasure maps, ...) are sent without a duty. The duty's name, for the title, comes from the game's own sheets.
 - **Title** from the duty's name (or the comment's first line), **notes** from the comment, an optional **earliest
   start** in your local time. You can edit all three in the preview.
 - **You**: your logged-in character, matched by name and home world against your claimed tenebris characters. If it
@@ -207,10 +207,10 @@ Check, roughly in this order:
 12. **StoredRecruitmentInfo reflects the live listing while recruiting**, also when the Recruitment Criteria window
     isn't open (e.g. after a zone change, or a relog with the listing still up). With your listing up, press **Dump
     listing as a recruitment draft** and compare with the listing in game.
-13. **The duty**: in that dump, a raid or trial listing should show `duty type 2` and `ContentFinderCondition N →
-    InstanceContent M` (Futures Rewritten (Ultimate) is CFC 1006 → InstanceContent 30143). Check a roulette (expected
-    type 1) and a deep dungeon (expected type 0). The type byte is read at `StoredRecruitmentInfo + 0x12`
-    (`PartyFinderUi.DutyTypeOffset`), which ClientStructs doesn't map.
+13. **The duty type byte**: in that dump, a raid or trial listing should show `duty type 2` and its
+    `ContentFinderCondition` id (Futures Rewritten (Ultimate) is 1006), and so should a field operation. Check a
+    roulette (expected type 1) and a deep dungeon (expected type 0), which are sent without a duty. The type byte is
+    read at `StoredRecruitmentInfo + 0x12` (`PartyFinderUi.DutyTypeOffset`), which ClientStructs doesn't map.
 14. **Occupied seats**: with a party member in, their seat should show their job's mask and a non-zero `member=`, and be
     left out of the draft; the leader's seat should show your content id.
 15. **The comment**: a comment with an auto-translate phrase should come through readable in the notes.

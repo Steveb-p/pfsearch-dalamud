@@ -2,78 +2,70 @@ using Tenebris.Core.Drafting;
 
 namespace Tenebris.Core.Tests;
 
-public class DutyResolverTests
+public class ListingDutyTests
 {
-    // Rows as the game's sheets hold them (checked against game data 2026.10.16.0000.0000).
-    private static readonly Dictionary<uint, DutyRow> Sheet = new()
+    // Names as the game's ContentFinderCondition sheet holds them (checked against game data 2026.10.16.0000.0000).
+    private static readonly Dictionary<uint, string> Names = new()
     {
-        [1006] = new DutyRow("Futures Rewritten (Ultimate)", 1, 30143),
-        [280] = new DutyRow("the Unending Coil of Bahamut (Ultimate)", 1, 30057),
-        [2] = new DutyRow("the Tam-Tara Deepcroft", 1, 2),
-        [761] = new DutyRow("Delubrum Reginae (Savage)", 3, 31),
-        [203] = new DutyRow("the Diadem Hunting Grounds", 2, 5),
-        [999] = new DutyRow("", 1, 0),
+        [1006] = "Futures Rewritten (Ultimate)",
+        [280] = "the Unending Coil of Bahamut (Ultimate)",
+        [761] = "Delubrum Reginae (Savage)",
     };
 
-    private static DutyRow? Lookup(uint id) => Sheet.TryGetValue(id, out var row) ? row : null;
+    private static string? Lookup(uint id) => Names.GetValueOrDefault(id);
 
     [Fact]
-    public void AContentFinderConditionDutyBecomesItsInstanceContentRow()
+    public void AContentFinderConditionDutyIsSentAsItIs()
     {
-        var duty = DutyResolver.Resolve(DutyResolver.DutyTypeContentFinderCondition, 1006, Lookup);
+        var duty = ListingDuty.Resolve(ListingDuty.DutyTypeContentFinderCondition, 1006, Lookup);
 
-        Assert.Equal(30143, duty.InstanceContentId);
+        Assert.Equal(1006, duty.ContentFinderConditionId);
         Assert.Equal("Futures Rewritten (Ultimate)", duty.Name);
         Assert.Contains("1006", duty.Explanation);
     }
 
     [Fact]
-    public void SheetNamesAreCapitalisedForTheTitle()
+    public void FieldOperationsAreDutiesToo()
     {
-        var duty = DutyResolver.Resolve(2, 280, Lookup);
-        Assert.Equal("The Unending Coil of Bahamut (Ultimate)", duty.Name);
-        Assert.Equal(30057, duty.InstanceContentId);
+        var duty = ListingDuty.Resolve(2, 761, Lookup);
+        Assert.Equal(761, duty.ContentFinderConditionId);
+        Assert.Equal("Delubrum Reginae (Savage)", duty.Name);
     }
 
-    [Theory]
-    [InlineData((byte)3)] // PublicContent: Bozja / Delubrum
-    [InlineData((byte)2)] // PartyContent: the Diadem
-    public void ContentThatIsntInstanceContentIsSentWithoutADutyButKeepsItsName(byte linkType)
-    {
-        var id = linkType == 3 ? (ushort)761 : (ushort)203;
-        var duty = DutyResolver.Resolve(2, id, Lookup);
+    [Fact]
+    public void SheetNamesAreCapitalisedForTheTitle()
+        => Assert.Equal("The Unending Coil of Bahamut (Ultimate)", ListingDuty.Resolve(2, 280, Lookup).Name);
 
-        Assert.Null(duty.InstanceContentId);
-        Assert.NotNull(duty.Name);
-        Assert.Contains("isn't an InstanceContent duty", duty.Explanation);
+    [Fact]
+    public void AnIdTheSheetsDontNameIsStillSent()
+    {
+        var duty = ListingDuty.Resolve(2, 4321, Lookup);
+
+        Assert.Equal(4321, duty.ContentFinderConditionId);
+        Assert.Null(duty.Name);
+        Assert.Contains("sent as it is", duty.Explanation);
     }
 
     [Fact]
     public void NoSpecificDutyIsNoDuty()
     {
-        var duty = DutyResolver.Resolve(2, 0, Lookup);
-        Assert.Null(duty.InstanceContentId);
+        var duty = ListingDuty.Resolve(2, 0, Lookup);
+        Assert.Null(duty.ContentFinderConditionId);
         Assert.Null(duty.Name);
     }
 
     [Theory]
-    [InlineData((byte)1)] // a roulette: the id is a roulette, not a CFC row
-    [InlineData((byte)0)] // content numbered by its category (deep dungeons, FATE zones, ...)
-    public void OtherDutyTypesAreNotLookedUp(byte dutyType)
+    [InlineData((byte)1)] // a roulette: the id is a roulette, not a duty
+    [InlineData((byte)0)] // a category numbering its own content (deep dungeons, FATE zones, ...)
+    public void OtherDutyTypesAreNotDuties(byte dutyType)
     {
         var looked = false;
-        var duty = DutyResolver.Resolve(dutyType, 2, id => { looked = true; return Lookup(id); });
+        var duty = ListingDuty.Resolve(dutyType, 1006, id => { looked = true; return Lookup(id); });
 
         Assert.False(looked);
-        Assert.Null(duty.InstanceContentId);
+        Assert.Null(duty.ContentFinderConditionId);
         Assert.Null(duty.Name);
-    }
-
-    [Fact]
-    public void AnUnknownRowOrAnEmptyLinkIsNoDuty()
-    {
-        Assert.Null(DutyResolver.Resolve(2, 4321, Lookup).InstanceContentId);
-        Assert.Null(DutyResolver.Resolve(2, 999, Lookup).InstanceContentId);
+        Assert.Contains("sent without a duty", duty.Explanation);
     }
 }
 

@@ -9,7 +9,7 @@ using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Game;
 
-/// <summary>The leader's live listing, as read out of the game, plus its duty converted for tenebris.</summary>
+/// <summary>The leader's live listing, as read out of the game, plus its duty as tenebris keys it.</summary>
 internal sealed record ListingRead(ListingSnapshot Listing, byte DutyType, ushort DutyId, ResolvedDuty Duty);
 
 /// <summary>
@@ -54,17 +54,15 @@ internal sealed unsafe class ListingReader(IDataManager dataManager)
 
         var dutyType = *((byte*)info + PartyFinderUi.DutyTypeOffset);
         var dutyId = info->SelectedDutyId;
-        var duty = DutyResolver.Resolve(dutyType, dutyId, this.LookupContentFinderCondition);
+        var duty = ListingDuty.Resolve(dutyType, dutyId, this.LookupDutyName);
 
         error = "";
         return new ListingRead(new ListingSnapshot(seats, ReadComment(info)), dutyType, dutyId, duty);
     }
 
-    private DutyRow? LookupContentFinderCondition(uint rowId)
-    {
-        var row = dataManager.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(rowId);
-        return row is { } r ? new DutyRow(r.Name.ExtractText(), r.ContentLinkType, r.Content.RowId) : null;
-    }
+    /// <summary>The ContentFinderCondition row's name, only for the title and the preview; the id is sent as it is.</summary>
+    private string? LookupDutyName(uint rowId)
+        => dataManager.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(rowId)?.Name.ExtractText();
 
     /// <summary>The comment is SeString bytes, not plain UTF-8: decode it as one so auto-translate payloads don't turn into garbage.</summary>
     private static string ReadComment(AgentLookingForGroup.RecruitmentSub* info)

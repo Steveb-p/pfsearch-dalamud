@@ -10,7 +10,7 @@ public class RecruitmentDraftTests
     private const ulong MemberId = 0xBBBB;
 
     private static readonly DraftLeader Leader = new("Tessa Ulmo", "Twintania", "PLD", LeaderId);
-    private static readonly ResolvedDuty Fru = new(30143, "Futures Rewritten (Ultimate)", "ContentFinderCondition 1006 → InstanceContent 30143.");
+    private static readonly ResolvedDuty Fru = new(1006, "Futures Rewritten (Ultimate)", "ContentFinderCondition 1006.");
     private static readonly ResolvedDuty NoDuty = ResolvedDuty.None("The listing has no specific duty.");
     private static readonly IReadOnlyList<Character> Claimed = [new Character { Id = 3, Name = "Tessa Ulmo", World = "Twintania" }];
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-09T17:00:00+00:00");
@@ -172,12 +172,16 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
-    public void ADutyWithANameButNoInstanceContentIdStillNamesTheTitle()
+    public void AFieldOperationIsSentWithItsDuty()
     {
-        var draft = Build(TypicalListing(), new ResolvedDuty(null, "Delubrum Reginae (Savage)", "not InstanceContent"));
+        var draft = Build(TypicalListing(), new ResolvedDuty(761, "Delubrum Reginae (Savage)", "ContentFinderCondition 761."));
         Assert.Equal("Delubrum Reginae (Savage)", draft.Title);
-        Assert.Null(draft.ToRequest(Now, Claimed).DutyExternalId);
+        Assert.Equal(761, draft.ToRequest(Now, Claimed).DutyExternalId);
     }
+
+    [Fact]
+    public void WithoutADutyNoneIsSent()
+        => Assert.Null(Build(TypicalListing("Roulette carry"), NoDuty).ToRequest(Now, Claimed).DutyExternalId);
 
     [Fact]
     public void LongTitlesAreCutToTheLimit()
@@ -200,7 +204,7 @@ public class RecruitmentDraftTests
         var request = draft.ToRequest(Now, Claimed);
 
         Assert.Equal("Futures Rewritten (Ultimate)", request.Title);
-        Assert.Equal(30143, request.DutyExternalId);
+        Assert.Equal(1006, request.DutyExternalId); // the listing's own duty id, as in the contract's example
         Assert.Equal("Bring P3 strats from the raidplan.", request.Notes);
         Assert.Equal(draft.EarliestStart, request.EarliestStart);
         Assert.Equal(3, request.LeaderCharacterId);

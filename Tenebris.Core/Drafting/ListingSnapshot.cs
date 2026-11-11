@@ -21,15 +21,11 @@ public sealed record DraftLeader(string Name, string World, string? JobCode, ulo
     public string NameWithWorld => $"{this.Name}@{this.World}";
 }
 
-/// <summary>The bits of a <c>ContentFinderCondition</c> row the duty conversion needs.</summary>
-/// <param name="ContentLinkType">Which sheet <paramref name="ContentRowId"/> points into: 1 = InstanceContent.</param>
-public readonly record struct DutyRow(string Name, byte ContentLinkType, uint ContentRowId);
-
 /// <summary>The listing's duty, as far as the plugin could tell.</summary>
-/// <param name="InstanceContentId">What tenebris calls the duty's <c>externalId</c>; null when it isn't an InstanceContent duty, or unknown.</param>
+/// <param name="ContentFinderConditionId">What tenebris calls the duty's <c>externalId</c>; null when the listing has no duty tenebris could know.</param>
 /// <param name="Name">The duty's name for display and the title, or null.</param>
-/// <param name="Explanation">Why it's null, or what it was converted from, for the preview.</param>
-public sealed record ResolvedDuty(int? InstanceContentId, string? Name, string Explanation)
+/// <param name="Explanation">Where it came from, or why there's none, for the preview.</param>
+public sealed record ResolvedDuty(int? ContentFinderConditionId, string? Name, string Explanation)
 {
     public static ResolvedDuty None(string explanation) => new(null, null, explanation);
 }

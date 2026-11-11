@@ -121,7 +121,7 @@ public sealed class RecruitmentDraft
         return new CreateRecruitmentRequest
         {
             Title = this.Title.Trim(),
-            DutyExternalId = this.Duty.InstanceContentId,
+            DutyExternalId = this.Duty.ContentFinderConditionId,
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
             LeaderCharacterId = this.FindLeaderCharacter(claimedCharacters)!.Id,

@@ -135,7 +135,7 @@ public class ApiClientTests
         var recruitment = result.Fresh.Recruitment;
         Assert.Equal(12, recruitment.Id);
         Assert.Equal("FRU prog, P3 onwards", recruitment.Title);
-        Assert.Equal(1006, recruitment.Duty!.ExternalId);
+        Assert.Equal(1006, recruitment.Duty!.ExternalId); // FRU's ContentFinderCondition row
         Assert.Equal("Bring P3 strats from the raidplan.", recruitment.Notes);
         Assert.Equal(new DateTimeOffset(2026, 11, 3, 19, 0, 0, TimeSpan.Zero), recruitment.EarliestStart);
         Assert.Equal(new DateTimeOffset(2026, 11, 3, 17, 40, 0, TimeSpan.Zero), recruitment.OpenedAt);
