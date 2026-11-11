@@ -191,10 +191,16 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   seat's "job present" (a received listing or its details). Only when the seat records none, or more than one job,
   is the member's current job used. The preview says which: "SGE (listing)", "SGE (current job)", or "registered SGE,
   now on WHM" when the two differ. That job must be one a tenebris slot takes.
-- **Positions**: for an 8-seat party, each slot (yours, the open ones, then the occupants) gets the first position not
-  used yet (MT, OT, H1, H2, M1, M2, R1, R2) whose jobs include all of the slot's: two tank slots are MT then OT, a
-  WHM is H1, a slot taking every healer gets none. Change any of them in the preview; a position can only be used
-  once. Syncs send guessed positions for the seats the same way. The slots tables show positions before the icons.
+- **Positions**: only the conventional ones are guessed, and only for an 8-seat party: each slot (yours, the open
+  ones, then the occupants) gets the first of H1 (WHM/AST), H2 (SCH/SGE), R1 (BRD/MCH/DNC) and R2 (casters) not used
+  yet whose jobs include all of the slot's. MT/OT and M1/M2 are never guessed: which tank or melee is which is the
+  party's call, so tanks and melee start without a position, as does a slot taking every healer. Change any of them
+  in the preview; a position can only be used once. Syncs send guessed positions for the seats the same way (and
+  tenebris never overwrites a position already set).
+- **Changing positions** after opening: the main window's slots table has a position picker on each slot (none, or
+  one of the eight), for the leader and co-leaders. Picking one another slot has moves it, leaving that slot without.
+  Each pick is a tenebris call (`POST /api/plugin/recruitment/labels`); a tenebris that doesn't have it yet answers
+  404, and the plugin says so. The companion panel shows positions without the picker.
 - **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
   and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,
@@ -439,6 +445,8 @@ Check, roughly in this order:
     the section should say "Listing: matches" and, separately, "tenebris is out of date" naming them, with the slots
     table showing "open on tenebris · ... joined (sync)" and one notification. Update tenebris from the game: both
     should then be up to date.
+40. **Positions**: on a recruitment opened from an 8-player listing, only H1/H2/R1/R2 should be set. Pick MT for a tank
+    slot in the main window, then MT for the other tank slot: it should move, leaving the first without.
 
 ## Troubleshooting
 

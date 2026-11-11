@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -157,6 +158,35 @@ public sealed class TenebrisApiClient : IDisposable
         return response.StatusCode == HttpStatusCode.NoContent
             ? RecruitmentFetchResult.None
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/labels</c>: sets each listed slot's position (null for none); tenebris takes a
+    /// position given here off any other slot. <see cref="RecruitmentFetchKind.Fresh"/> on 200,
+    /// <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 (a concurrent change) and 422 (an unknown label, a position
+    /// that doesn't exist, a label twice) throw, and so does a 404, as <see cref="TenebrisErrorKind.Unsupported"/>: a
+    /// tenebris that doesn't have the endpoint yet.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> SetLabelsAsync(TenebrisConnection connection, IReadOnlyList<SlotLabelChange> labels, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(new SetLabelsRequest(labels), TenebrisJson.Options);
+        HttpResponseMessage response;
+        try
+        {
+            response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/labels", null, json, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
+        {
+            throw new TenebrisApiException(TenebrisErrorKind.Unsupported,
+                "Your tenebris doesn't support changing positions from the plugin yet. Change them on the website.", e.StatusCode, e.ServerError, inner: e);
+        }
+
+        using (response)
+        {
+            return response.StatusCode == HttpStatusCode.NoContent
+                ? RecruitmentFetchResult.None
+                : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+        }
     }
 
     /// <summary>

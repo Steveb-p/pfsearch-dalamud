@@ -51,7 +51,8 @@ internal sealed record SessionSnapshot(
     CreateStatus Create,
     CreateStatus Sync,
     ActionStatus Password,
-    ActionStatus CallIn);
+    ActionStatus CallIn,
+    ActionStatus Labels);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
@@ -80,6 +81,7 @@ internal sealed class TenebrisSession : IDisposable
     private CreateStatus sync = CreateStatus.Idle;
     private ActionStatus password = ActionStatus.Idle;
     private ActionStatus callIn = ActionStatus.Idle;
+    private ActionStatus labels = ActionStatus.Idle;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private int knownPendingRecruitmentId;
@@ -112,7 +114,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn);
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels);
         }
     }
 
@@ -329,6 +331,81 @@ internal sealed class TenebrisSession : IDisposable
                 lock (this.gate)
                 {
                     this.callIn = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                }
+            }
+        });
+    }
+
+    /// <summary><c>POST /api/plugin/recruitment/labels</c>: changes slots' positions, on the leader's pick in the slots table only.</summary>
+    public void SetLabels(IReadOnlyList<SlotLabelChange> changes)
+    {
+        if (changes.Count == 0)
+        {
+            return;
+        }
+
+        lock (this.gate)
+        {
+            if (this.labels.Busy)
+            {
+                return;
+            }
+
+            this.labels = new ActionStatus(true, null, false);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await this.api.SetLabelsAsync(connection, changes, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } seed)
+                {
+                    this.poller.Seed(seed);
+                }
+
+                lock (this.gate)
+                {
+                    if (result.Fresh is { } fresh)
+                    {
+                        this.SetRecruitment(fresh.Recruitment, notify: false);
+                        this.error = null;
+                        this.labels = ActionStatus.Idle;
+                    }
+                    else
+                    {
+                        this.SetNoneOpen();
+                        this.labels = new ActionStatus(false, "You have no open recruitment on tenebris.", true);
+                    }
+                }
+            }
+            catch (TenebrisApiException e)
+            {
+                // 409: changed at the same moment (fetched again below); 404: this tenebris doesn't have the endpoint yet.
+                var message = e.Kind == TenebrisErrorKind.Conflict
+                    ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                    : e.Message;
+                lock (this.gate)
+                {
+                    this.labels = new ActionStatus(false, message, true);
+                }
+
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.Forbidden)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e) when (!this.cts.IsCancellationRequested)
+            {
+                this.log.Error(e, "Changing positions failed unexpectedly");
+                lock (this.gate)
+                {
+                    this.labels = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
                 }
             }
         });

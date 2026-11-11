@@ -41,8 +41,15 @@ public static class Positions
     public static bool IsPosition(string? label) => label != null && All.Contains(label);
 
     /// <summary>
-    /// Guesses a position for each slot, in order: the first position not used yet whose jobs include all of the
-    /// slot's jobs, or none if no position does (a slot taking every healer, say). Only for an 8-seat party; any other
+    /// The positions a slot's jobs can stand for by convention: H1 pure healer, H2 shield healer, R1 physical ranged,
+    /// R2 caster. MT/OT and M1/M2 are never guessed: which tank is MT, or which melee is M1, is the party's call, not
+    /// the job's. All of them are only a default the leader can change.
+    /// </summary>
+    public static IReadOnlyList<string> Guessable { get; } = [H1, H2, R1, R2];
+
+    /// <summary>
+    /// Guesses a position for each slot, in order: the first of <see cref="Guessable"/> not used yet whose jobs include
+    /// all of the slot's jobs, or none (tanks, melee, a slot taking every healer). Only for an 8-seat party; any other
     /// size gets no positions.
     /// </summary>
     /// <param name="slots">Each slot's jobs, in the order they're sent.</param>
@@ -64,7 +71,7 @@ public static class Positions
                 continue;
             }
 
-            var position = All.FirstOrDefault(p => !used.Contains(p)
+            var position = Guessable.FirstOrDefault(p => !used.Contains(p)
                                                    && jobs.All(job => JobsOf(p).Contains(job, StringComparer.OrdinalIgnoreCase)));
             if (position != null)
             {

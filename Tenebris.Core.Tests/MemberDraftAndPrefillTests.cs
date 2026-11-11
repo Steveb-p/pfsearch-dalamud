@@ -110,8 +110,9 @@ public class MemberDraftTests
     {
         var draft = FromCriteria();
 
-        Assert.Equal(["H2", "MT", "OT", "H1", "R1"], Enumerable.Range(0, draft.Slots.Count).Select(draft.SlotLabel));
-        Assert.Equal(["M1", "M2"], Enumerable.Range(0, draft.Occupants.Count).Select(draft.OccupantLabel));
+        // H1/H2/R1/R2 by convention; the two tanks and the melee occupants start without one (the party decides).
+        Assert.Equal(["H2", null, null, "H1", "R1"], Enumerable.Range(0, draft.Slots.Count).Select(draft.SlotLabel));
+        Assert.Equal([null, null], Enumerable.Range(0, draft.Occupants.Count).Select(draft.OccupantLabel));
     }
 
     [Fact]
@@ -146,13 +147,15 @@ public class MemberDraftTests
     {
         var draft = FromCriteria();
 
-        Assert.False(draft.TrySetSlotLabel(1, "OT")); // slot 3 has it
+        Assert.False(draft.TrySetSlotLabel(1, "H1")); // slot 4 has it
         Assert.False(draft.TrySetSlotLabel(1, "XX"));
+        Assert.True(draft.TrySetSlotLabel(1, "MT"));
+        Assert.True(draft.TrySetSlotLabel(2, "OT"));
+        Assert.False(draft.TrySetSlotLabel(2, "MT"));
         Assert.True(draft.TrySetSlotLabel(1, null));
-        Assert.True(draft.TrySetSlotLabel(2, "MT"));
-        Assert.True(draft.TrySetOccupantLabel(0, "OT"));
-        Assert.Equal("OT", draft.OccupantLabel(0));
-        Assert.False(draft.IsLabelFree("MT", 1));
+        Assert.True(draft.TrySetOccupantLabel(0, "M1"));
+        Assert.Equal("M1", draft.OccupantLabel(0));
+        Assert.False(draft.IsLabelFree("OT", 1));
     }
 }
 
@@ -179,7 +182,7 @@ public class PrefillTests
         Assert.Equal("Futures Rewritten (Ultimate)", prefill.Title);
         Assert.Equal(1006, prefill.DutyExternalId);
         Assert.Equal(new PrefillCharacter("Tessa Ulmo", "Twintania"), prefill.LeaderCharacter);
-        Assert.Equal([new SlotRequest(["PLD"], "MT"), new SlotRequest(TestData.Tanks, "OT"), new SlotRequest(["WHM", "AST"], "H1")],
+        Assert.Equal([new SlotRequest(["PLD"]), new SlotRequest(TestData.Tanks), new SlotRequest(["WHM", "AST"], "H1")],
             prefill.Slots, new SlotComparer());
         Assert.Equal("PLD", prefill.LeaderJob);
 

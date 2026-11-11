@@ -258,6 +258,12 @@ public sealed record SyncSeat
 /// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>
 public sealed record AcceptRequest(int Position);
 
+/// <summary>One entry of <c>POST /api/plugin/recruitment/labels</c>: that slot's position (<c>MT</c> … <c>R2</c>), or null for none.</summary>
+public sealed record SlotLabelChange(int Position, string? Label);
+
+/// <summary>The body of <c>POST /api/plugin/recruitment/labels</c>: <c>{ "labels": [ { "position": 0, "label": "OT" } ] }</c>.</summary>
+public sealed record SetLabelsRequest(IReadOnlyList<SlotLabelChange> Labels);
+
 /// <summary><c>POST /api/plugin/recruitment/password</c> setting or clearing it: <c>{ "password": "4271" }</c> or <c>{ "password": null }</c>.</summary>
 public sealed record SetPasswordRequest(string? Password);
 

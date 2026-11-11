@@ -345,9 +345,9 @@ public class RecruitmentDraftTests
         Assert.Contains(request.LeaderJob, request.Slots[request.LeaderPosition].Jobs);
         Assert.All(request.Slots, s => Assert.NotEmpty(s.Jobs));
 
-        // An 8-seat listing: positions are guessed over the slots, then the occupants.
-        Assert.Equal(["MT", "OT", null, "M1", "R2"], request.Slots.Select(s => s.Label));
-        Assert.Equal([new OccupantRequest("Early Bird", "Lich", "SAM", "M2")], request.Occupants);
+        // An 8-seat listing: positions are guessed over the slots, then the occupants, but only H1/H2/R1/R2.
+        Assert.Equal([null, null, null, null, "R2"], request.Slots.Select(s => s.Label));
+        Assert.Equal([new OccupantRequest("Early Bird", "Lich", "SAM")], request.Occupants);
     }
 
     [Fact]

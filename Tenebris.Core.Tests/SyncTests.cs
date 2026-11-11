@@ -153,7 +153,7 @@ public class SyncDraftBuilderTests
         var json = JsonSerializer.Serialize(SyncDraftBuilder.Build(OwnersListing(), [Leader, Random], 0).ToRequest(), TenebrisJson.Options);
 
         Assert.Equal(
-            """{"seats":[{"occupant":{"name":"Tessa Ulmo","world":"Twintania","job":"PLD"},"label":"MT"},{"occupant":{"name":"Random Player","world":"Cerberus","job":"SAM"},"label":"M1"},{"open":["WHM","AST"],"label":"H1"}]}""",
+            """{"seats":[{"occupant":{"name":"Tessa Ulmo","world":"Twintania","job":"PLD"}},{"occupant":{"name":"Random Player","world":"Cerberus","job":"SAM"}},{"open":["WHM","AST"],"label":"H1"}]}""",
             json);
     }
 }
@@ -292,7 +292,7 @@ public class SyncLabelTests
 
     [Fact]
     public void SeatsGetGuessedPositionsInGameOrderForAnEightSeatParty()
-        => Assert.Equal(["MT", "M1", "H1", null], Seats.WithGuessedLabels(8).Seats.Select(s => s.Label));
+        => Assert.Equal([null, null, "H1", null], Seats.WithGuessedLabels(8).Seats.Select(s => s.Label)); // no MT/M1 guessed
 
     [Fact]
     public void OtherPartySizesSendNoLabels()

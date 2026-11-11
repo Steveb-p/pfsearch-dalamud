@@ -36,9 +36,16 @@ internal sealed class RecruitmentPanels(
         => tracker.Current is { } current && current.Recruitment.Id == recruitment.Id ? current : null;
 
     /// <summary>Slot, the jobs it takes (icons), and its state (who's in it, with their job's icon).</summary>
-    public void DrawSlotsTable(Recruitment recruitment, bool compact)
+    /// <param name="snapshot">In full (the main window): positions can be changed, so their status shows.</param>
+    public void DrawSlotsTable(Recruitment recruitment, bool compact, SessionSnapshot? snapshot = null)
     {
         var view = tracker.Current is { } current && current.Recruitment.Id == recruitment.Id ? current : null;
+        var editPositions = !compact && snapshot != null && !recruitment.IsClosedAt(DateTimeOffset.UtcNow);
+        if (editPositions && snapshot!.Labels.Message is { } labelsMessage)
+        {
+            UiText.Error(labelsMessage);
+        }
+
         var iconSize = compact ? 18f : 22f;
         using var table = ImRaii.Table(compact ? "##slotsCompact" : "##slots", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
@@ -56,12 +63,18 @@ internal sealed class RecruitmentPanels(
 
         foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
         {
+            using var rowId = ImRaii.PushId(slot.Position);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(Reconciler.Label(slot.Position));
             ImGui.TableNextColumn();
-            if (slot.Label != null)
+            if (editPositions)
+            {
+                this.DrawPositionCombo(recruitment, slot, snapshot!.Labels.Busy);
+                ImGui.SameLine();
+            }
+            else if (slot.Label != null)
             {
                 ImGui.AlignTextToFramePadding();
                 ImGui.TextColored(ImGuiColors.DalamudViolet, slot.Label);
@@ -128,6 +141,47 @@ internal sealed class RecruitmentPanels(
 
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// A slot's position on tenebris: none, or one of the eight. One another slot has moves here, leaving that one
+    /// without. Each pick is a tenebris call (<c>POST /api/plugin/recruitment/labels</c>).
+    /// </summary>
+    private void DrawPositionCombo(Recruitment recruitment, Slot slot, bool busy)
+    {
+        ImGui.SetNextItemWidth(56 * ImGuiHelpers.GlobalScale);
+        using (ImRaii.Disabled(busy))
+        {
+            using var combo = ImRaii.Combo("##position", slot.Label ?? "-");
+            if (combo.Success)
+            {
+                if (ImGui.Selectable("-", slot.Label == null))
+                {
+                    session.SetLabels(PositionEdit.Changes(recruitment, slot.Position, null));
+                }
+
+                foreach (var position in Positions.All)
+                {
+                    var holder = PositionEdit.HolderOf(recruitment, position, slot.Position);
+                    if (ImGui.Selectable(holder != null ? $"{position} (from slot {Reconciler.Label(holder.Position)})" : position, slot.Label == position))
+                    {
+                        session.SetLabels(PositionEdit.Changes(recruitment, slot.Position, position));
+                    }
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip($"{string.Join("/", Positions.JobsOf(position))}" + (holder != null ? $"\nSlot {Reconciler.Label(holder.Position)} has it now and is left without one." : ""));
+                    }
+                }
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(slot.Label is { } label && Positions.IsPosition(label)
+                ? $"Position {label} ({string.Join("/", Positions.JobsOf(label))}). Pick another, or none."
+                : "No position. Pick one: the party decides who's MT/OT and M1/M2.");
         }
     }
 

@@ -94,7 +94,7 @@ internal sealed class MainWindow : Window, IDisposable
         var recruitment = this.DrawRecruitmentHeader(snapshot);
         if (recruitment != null)
         {
-            this.DrawComposition(recruitment);
+            this.DrawComposition(recruitment, snapshot);
             this.DrawRegistrations(recruitment, snapshot);
             this.DrawPartyFinder(recruitment);
         }
@@ -532,10 +532,10 @@ internal sealed class MainWindow : Window, IDisposable
         return null;
     }
 
-    private void DrawComposition(Recruitment recruitment)
+    private void DrawComposition(Recruitment recruitment, SessionSnapshot snapshot)
     {
         using var indent = ImRaii.PushIndent();
-        this.panels.DrawSlotsTable(recruitment, compact: false);
+        this.panels.DrawSlotsTable(recruitment, compact: false, snapshot);
     }
 
     private void DrawRegistrations(Recruitment recruitment, SessionSnapshot snapshot)

@@ -38,6 +38,9 @@ public enum TenebrisErrorKind
 
     /// <summary>422: the request body doesn't hold up; see <see cref="TenebrisApiException.Violations"/>.</summary>
     Invalid,
+
+    /// <summary>404 on an endpoint the server doesn't have yet: this tenebris doesn't support it.</summary>
+    Unsupported,
 }
 
 public sealed class TenebrisApiException : Exception
