@@ -25,6 +25,7 @@ public class CreateRecruitmentApiTests
         ],
         LeaderPosition = 0,
         LeaderJob = "PLD",
+        Occupants = [new Occupant("Random Player", "Cerberus", "SAM")],
     };
 
     private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
@@ -67,7 +68,12 @@ public class CreateRecruitmentApiTests
         Assert.Equal(3, root.GetProperty("slots").GetArrayLength());
         Assert.Equal(0, root.GetProperty("leaderPosition").GetInt32());
         Assert.Equal("PLD", root.GetProperty("leaderJob").GetString());
-        Assert.Equal(8, root.EnumerateObject().Count());
+        var occupant = Assert.Single(root.GetProperty("occupants").EnumerateArray().ToList());
+        Assert.Equal("Random Player", occupant.GetProperty("name").GetString());
+        Assert.Equal("Cerberus", occupant.GetProperty("world").GetString());
+        Assert.Equal("SAM", occupant.GetProperty("job").GetString());
+        Assert.Equal(3, occupant.EnumerateObject().Count());
+        Assert.Equal(9, root.EnumerateObject().Count());
     }
 
     [Fact]

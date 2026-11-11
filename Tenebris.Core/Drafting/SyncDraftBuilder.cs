@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using System.Linq;
+using Tenebris.Core.Model;
+
+namespace Tenebris.Core.Drafting;
+
+/// <summary>The listing's seats as a sync body, or why it can't be sent.</summary>
+public sealed record SyncDraft(IReadOnlyList<SyncSeat> Seats, IReadOnlyList<string> Blockers, IReadOnlyList<string> Warnings)
+{
+    public bool CanSend => this.Blockers.Count == 0;
+
+    public SyncRequest ToRequest() => this.CanSend
+        ? new SyncRequest { Seats = this.Seats }
+        : throw new System.InvalidOperationException(string.Join(" ", this.Blockers));
+}
+
+/// <summary>
+/// Builds <c>POST /api/plugin/recruitment/sync</c>'s body from the live listing and the party: the seats in game
+/// order, each either the party member sitting there (an occupant, with their current job) or open for its jobs
+/// (mapped like a draft's slots), omitted seats left out.
+/// </summary>
+public static class SyncDraftBuilder
+{
+    /// <param name="party">Everyone in the party, the local player included, in party order.</param>
+    /// <param name="reservedSlots">
+    /// Slots tenebris will keep on top of the seats: accepted members who aren't in the party (the reconciler's
+    /// reserved slots). Only for the 8-slot check; tenebris decides.
+    /// </param>
+    public static SyncDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, int reservedSlots)
+    {
+        var blockers = new List<string>();
+        var seating = ListingSeating.Resolve(listing, party);
+        var seats = new List<SyncSeat>();
+        foreach (var seat in seating.Seats)
+        {
+            switch (seat.Kind)
+            {
+                case SeatKind.Member:
+                    if (ListingSeating.ToOccupant(seat.Member!, out var problem) is { } occupant)
+                    {
+                        seats.Add(SyncSeat.Seated(occupant));
+                    }
+                    else
+                    {
+                        blockers.Add(problem);
+                    }
+
+                    break;
+
+                case SeatKind.Open:
+                    var (jobs, dropped) = RecruitmentDraftBuilder.SplitJobs(seat.Mask);
+                    if (jobs.Count == 0)
+                    {
+                        blockers.Add(RecruitmentDraftBuilder.NoJobMessage(seat.Index, dropped));
+                    }
+                    else
+                    {
+                        seats.Add(SyncSeat.OpenFor(jobs));
+                    }
+
+                    break;
+            }
+        }
+
+        if (seats.Count == 0 && blockers.Count == 0)
+        {
+            blockers.Add("The listing has no seats to send.");
+        }
+
+        var total = seating.Seats.Count(s => s.Kind != SeatKind.Omitted) + reservedSlots;
+        if (total > RecruitmentDraftBuilder.MaxSlots)
+        {
+            blockers.Add($"The listing's {total - reservedSlots} seat(s) plus {reservedSlots} slot(s) reserved for accepted members who aren't in the party make {total}; "
+                         + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most. Omit seats in the listing, or release a reservation.");
+        }
+
+        return new SyncDraft(seats, blockers, seating.Warnings);
+    }
+}

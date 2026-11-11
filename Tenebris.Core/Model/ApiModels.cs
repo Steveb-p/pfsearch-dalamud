@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace Tenebris.Core.Model;
 
@@ -44,7 +46,10 @@ public static class RegistrationStatus
 public sealed record Registration
 {
     public int Id { get; init; }
-    public int Position { get; init; }
+
+    /// <summary>The slot asked for; null while pending and waiting without a slot (a sync removed it).</summary>
+    public int? Position { get; init; }
+
     public string Status { get; init; } = "";
     public string Job { get; init; } = "";
     public User User { get; init; } = new();
@@ -54,6 +59,9 @@ public sealed record Registration
 
     public bool IsPending => string.Equals(this.Status, RegistrationStatus.Pending, StringComparison.OrdinalIgnoreCase);
     public bool IsAccepted => string.Equals(this.Status, RegistrationStatus.Accepted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Pending without a slot: it needs one picked when it's accepted.</summary>
+    public bool IsWaitingWithoutSlot => this.IsPending && this.Position == null;
 }
 
 public sealed record Slot
@@ -61,6 +69,21 @@ public sealed record Slot
     public int Position { get; init; }
     public IReadOnlyList<string> AcceptedJobs { get; init; } = [];
     public Registration? Accepted { get; init; }
+
+    /// <summary>Someone in the party without a registration, recorded by a sync (or when opened from the listing). Never set together with <see cref="Accepted"/>.</summary>
+    public Occupant? Occupant { get; init; }
+
+    /// <summary>Taken: an accepted registration or an occupant holds it.</summary>
+    public bool IsTaken => this.Accepted != null || this.Occupant != null;
+
+    public bool Takes(string job) => this.AcceptedJobs.Any(j => string.Equals(j, job, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>A party member holding a slot without a registration, by character name, home world and job.</summary>
+public sealed record Occupant(string Name, string World, string Job)
+{
+    [JsonIgnore]
+    public string NameWithWorld => $"{this.Name}@{this.World}";
 }
 
 public sealed record RecruitmentLeader
@@ -169,4 +192,30 @@ public sealed record CreateRecruitmentRequest
     public int LeaderPosition { get; init; }
 
     public string LeaderJob { get; init; } = "";
+
+    /// <summary>The other members already in the party; each gets a slot of its own after <see cref="Slots"/>.</summary>
+    public IReadOnlyList<Occupant> Occupants { get; init; } = [];
 }
+
+/// <summary>The body of <c>POST /api/plugin/recruitment/sync</c>: the listing's seats in game order, omitted ones left out.</summary>
+public sealed record SyncRequest
+{
+    public IReadOnlyList<SyncSeat> Seats { get; init; } = [];
+}
+
+/// <summary>One seat: either a party member sitting there, or open for some jobs. Exactly one is set.</summary>
+public sealed record SyncSeat
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Occupant? Occupant { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Open { get; init; }
+
+    public static SyncSeat Seated(Occupant occupant) => new() { Occupant = occupant };
+
+    public static SyncSeat OpenFor(IReadOnlyList<string> jobs) => new() { Open = jobs };
+}
+
+/// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>
+public sealed record AcceptRequest(int Position);

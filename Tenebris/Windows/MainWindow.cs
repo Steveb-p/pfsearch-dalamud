@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -31,6 +32,9 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly ListingReader listingReader;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private string? openFromListingError;
+    private string? syncError;
+    private readonly GameSync gameSync;
+    private readonly Dictionary<int, int> pickedSlots = [];
 
     public MainWindow(
         Configuration config,
@@ -43,7 +47,8 @@ internal sealed class MainWindow : Window, IDisposable
         ICondition condition,
         PartySnapshotProvider partyProvider,
         ListingReader listingReader,
-        OpenRecruitmentWindow openRecruitmentWindow)
+        OpenRecruitmentWindow openRecruitmentWindow,
+        GameSync gameSync)
         : base("Tenebris###TenebrisMain")
     {
         this.config = config;
@@ -57,6 +62,7 @@ internal sealed class MainWindow : Window, IDisposable
         this.partyProvider = partyProvider;
         this.listingReader = listingReader;
         this.openRecruitmentWindow = openRecruitmentWindow;
+        this.gameSync = gameSync;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -292,7 +298,46 @@ internal sealed class MainWindow : Window, IDisposable
 
         ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
                            + $" · revision {recruitment.Revision}");
+        this.DrawSync(snapshot);
         return recruitment;
+    }
+
+    /// <summary>"Update tenebris from the game": tenebris reshapes the recruitment to the listing as it is. Manual only.</summary>
+    private void DrawSync(SessionSnapshot snapshot)
+    {
+        var unavailable = this.gameSync.Unavailable();
+        using (ImRaii.Disabled(unavailable != null || snapshot.Sync.Busy))
+        {
+            if (ImGui.Button(snapshot.Sync.Busy ? "Updating tenebris…" : "Update tenebris from the game"))
+            {
+                this.session.ResetSyncStatus();
+                this.syncError = this.gameSync.Start(fromCommand: false);
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(unavailable
+                             ?? "Send your listing's seats and party as they are in game; tenebris reshapes the recruitment to match. Also: /tenebris sync");
+        }
+
+        if (this.syncError != null)
+        {
+            Error(this.syncError);
+        }
+        else if (snapshot.Sync.Error != null)
+        {
+            Error(snapshot.Sync.Error);
+            foreach (var violation in snapshot.Sync.Violations)
+            {
+                Error($"  {violation.Path}: {violation.Message}");
+            }
+        }
+        else if (snapshot.Sync.Succeeded)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(ImGuiColors.HealerGreen, "tenebris matches the game.");
+        }
     }
 
     /// <summary>
@@ -343,9 +388,8 @@ internal sealed class MainWindow : Window, IDisposable
             return error;
         }
 
-        var leader = new DraftLeader(self.Name, self.World, self.JobCode, party.LocalContentId);
-        var draft = RecruitmentDraftBuilder.Build(read.Listing, leader, party.ContentIds.Where(id => id != 0).ToList(), read.Duty);
-        this.openRecruitmentWindow.Show(read, draft, OutsideMember.OthersThan(party.Members, m => m.IsLocalPlayer));
+        var draft = RecruitmentDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), read.Duty);
+        this.openRecruitmentWindow.Show(read, draft);
         return null;
     }
 
@@ -394,6 +438,8 @@ internal sealed class MainWindow : Window, IDisposable
     {
         var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
         var pending = recruitment.Registrations.Where(r => r.IsPending).OrderBy(r => r.CreatedAt).ToList();
+        var waiting = pending.Where(r => r.IsWaitingWithoutSlot).ToList();
+        var withSlot = pending.Where(r => !r.IsWaitingWithoutSlot).ToList();
         ImGui.Spacing();
         if (!ImGui.CollapsingHeader($"Pending registrations ({pending.Count})###pending", ImGuiTreeNodeFlags.DefaultOpen))
         {
@@ -412,7 +458,23 @@ internal sealed class MainWindow : Window, IDisposable
             return;
         }
 
-        using var table = ImRaii.Table("##pending", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
+        if (withSlot.Count > 0)
+        {
+            this.DrawPendingTable("##pending", recruitment, withSlot, snapshot, closed);
+        }
+
+        if (waiting.Count > 0)
+        {
+            ImGui.Spacing();
+            ImGui.TextUnformatted($"Waiting without a slot ({waiting.Count})");
+            ImGui.TextDisabled("A sync removed the slot they asked for. Accept into an open slot that takes their job, or decline.");
+            this.DrawPendingTable("##waiting", recruitment, waiting, snapshot, closed);
+        }
+    }
+
+    private void DrawPendingTable(string id, Recruitment recruitment, IReadOnlyList<Registration> registrations, SessionSnapshot snapshot, bool closed)
+    {
+        using var table = ImRaii.Table(id, 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
             return;
@@ -421,12 +483,11 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.TableSetupColumn("Character");
         ImGui.TableSetupColumn("Slot / job", ImGuiTableColumnFlags.WidthFixed, 90 * ImGuiHelpers.GlobalScale);
         ImGui.TableSetupColumn("Asked", ImGuiTableColumnFlags.WidthFixed, 90 * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, 130 * ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, 200 * ImGuiHelpers.GlobalScale);
 
-        foreach (var registration in pending)
+        foreach (var registration in registrations)
         {
-            using var id = ImRaii.PushId(registration.Id);
-            var slotTaken = recruitment.Slots.FirstOrDefault(s => s.Position == registration.Position)?.Accepted != null;
+            using var rowId = ImRaii.PushId(registration.Id);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(registration.Character.NameWithWorld);
@@ -436,23 +497,32 @@ internal sealed class MainWindow : Window, IDisposable
             }
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted($"{Reconciler.Label(registration.Position)} / {registration.Job}");
+            var slotLabel = registration.Position is { } position ? Reconciler.Label(position) : "none";
+            ImGui.TextUnformatted($"{slotLabel} / {registration.Job}");
             ImGui.TableNextColumn();
             ImGui.TextDisabled(FormatAgo(registration.CreatedAt));
             ImGui.TableNextColumn();
 
             var busy = snapshot.BusyRegistrations.Contains(registration.Id);
-            using (ImRaii.Disabled(busy || closed || slotTaken))
+            if (registration.IsWaitingWithoutSlot)
             {
-                if (ImGui.SmallButton("Accept"))
-                {
-                    this.session.Accept(registration);
-                }
+                this.DrawAcceptIntoSlot(recruitment, registration, busy || closed);
             }
-
-            if (slotTaken && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            else
             {
-                ImGui.SetTooltip("That slot already has an accepted member.");
+                var slotTaken = recruitment.Slots.FirstOrDefault(s => s.Position == registration.Position)?.IsTaken == true;
+                using (ImRaii.Disabled(busy || closed || slotTaken))
+                {
+                    if (ImGui.SmallButton("Accept"))
+                    {
+                        this.session.Accept(registration);
+                    }
+                }
+
+                if (slotTaken && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    ImGui.SetTooltip("That slot is taken.");
+                }
             }
 
             ImGui.SameLine();
@@ -462,6 +532,47 @@ internal sealed class MainWindow : Window, IDisposable
                 {
                     this.session.Decline(registration);
                 }
+            }
+        }
+    }
+
+    /// <summary>For a registration waiting without a slot: pick an open slot that takes its job, then accept into it.</summary>
+    private void DrawAcceptIntoSlot(Recruitment recruitment, Registration registration, bool disabled)
+    {
+        var candidates = recruitment.Slots.Where(s => !s.IsTaken && s.Takes(registration.Job)).OrderBy(s => s.Position).ToList();
+        if (candidates.Count == 0)
+        {
+            ImGui.TextDisabled("no open slot takes " + registration.Job);
+            return;
+        }
+
+        if (!this.pickedSlots.TryGetValue(registration.Id, out var picked) || candidates.All(s => s.Position != picked))
+        {
+            picked = candidates[0].Position;
+        }
+
+        ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("##slot", $"slot {Reconciler.Label(picked)}"))
+        {
+            if (combo.Success)
+            {
+                foreach (var slot in candidates)
+                {
+                    if (ImGui.Selectable($"slot {Reconciler.Label(slot.Position)}: {PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs)}", slot.Position == picked))
+                    {
+                        picked = slot.Position;
+                    }
+                }
+            }
+        }
+
+        this.pickedSlots[registration.Id] = picked;
+        ImGui.SameLine();
+        using (ImRaii.Disabled(disabled))
+        {
+            if (ImGui.SmallButton("Accept"))
+            {
+                this.session.Accept(registration, picked);
             }
         }
     }
@@ -494,6 +605,11 @@ internal sealed class MainWindow : Window, IDisposable
         foreach (var warning in view.Result.Warnings)
         {
             Warning(warning);
+        }
+
+        foreach (var hint in view.Result.SyncHints)
+        {
+            Warning(hint);
         }
 
         if (view.Result.OutsideRoster.Count > 0)
@@ -715,11 +831,7 @@ internal sealed class MainWindow : Window, IDisposable
             return;
         }
 
-        var draft = RecruitmentDraftBuilder.Build(
-            read.Listing,
-            new DraftLeader(self.Name, self.World, self.JobCode, party.LocalContentId),
-            party.ContentIds.Where(id => id != 0).ToList(),
-            read.Duty);
+        var draft = RecruitmentDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), read.Duty);
         this.callbackLogger.Add($"Draft: duty type {read.DutyType}, id {read.DutyId} → {read.Duty.Explanation}");
         this.callbackLogger.Add($"Draft: title \"{draft.Title}\", comment \"{read.Listing.Comment.Replace("\n", " / ")}\"");
         foreach (var seat in read.Listing.Seats)
@@ -734,7 +846,20 @@ internal sealed class MainWindow : Window, IDisposable
                                     + (slot.DroppedJobs.Count > 0 ? $" (dropped {string.Join("/", slot.DroppedJobs)})" : ""));
         }
 
+        foreach (var occupant in draft.Occupants)
+        {
+            this.callbackLogger.Add($"  occupant {occupant.NameWithWorld} ({occupant.Job})");
+        }
+
         foreach (var line in draft.Blockers.Concat(draft.Warnings))
+        {
+            this.callbackLogger.Add("  " + line);
+        }
+
+        var reserved = this.tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
+        var sync = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved);
+        this.callbackLogger.Add("Sync would send: " + string.Join(", ", sync.Seats.Select(s => s.Occupant is { } o ? $"{o.NameWithWorld} ({o.Job})" : "open " + string.Join("/", s.Open!))));
+        foreach (var line in sync.Blockers.Concat(sync.Warnings))
         {
             this.callbackLogger.Add("  " + line);
         }

@@ -9,7 +9,6 @@ using Dalamud.Networking.Http;
 using Dalamud.Plugin.Services;
 using Tenebris.Core.Api;
 using Tenebris.Core.Model;
-using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Services;
 
@@ -43,7 +42,8 @@ internal sealed record SessionSnapshot(
     DateTimeOffset? NextPollAt,
     IReadOnlySet<int> BusyRegistrations,
     string? ActionError,
-    CreateStatus Create);
+    CreateStatus Create,
+    CreateStatus Sync);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
@@ -69,7 +69,10 @@ internal sealed class TenebrisSession : IDisposable
     private string? error;
     private string? actionError;
     private CreateStatus create = CreateStatus.Idle;
-    private RecruitmentOrigin? createdOrigin;
+    private CreateStatus sync = CreateStatus.Idle;
+
+    // A recruitment just opened from, or synced to, the live listing: the listing already matches it.
+    private int? listingMatchesRecruitmentId;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private int knownPendingRecruitmentId;
@@ -102,7 +105,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create);
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync);
         }
     }
 
@@ -158,14 +161,28 @@ internal sealed class TenebrisSession : IDisposable
         this.TestConnection();
     }
 
-    /// <summary>The origin of a recruitment just opened from the listing, once; for the framework thread to persist.</summary>
-    public RecruitmentOrigin? TakeCreatedOrigin()
+    /// <summary>
+    /// The id of a recruitment just opened from the live listing or synced to it, once: the listing already matches
+    /// it, so the framework thread can record it as applied.
+    /// </summary>
+    public int? TakeListingMatch()
     {
         lock (this.gate)
         {
-            var origin = this.createdOrigin;
-            this.createdOrigin = null;
-            return origin;
+            var id = this.listingMatchesRecruitmentId;
+            this.listingMatchesRecruitmentId = null;
+            return id;
+        }
+    }
+
+    public void ResetSyncStatus()
+    {
+        lock (this.gate)
+        {
+            if (!this.sync.Busy)
+            {
+                this.sync = CreateStatus.Idle;
+            }
         }
     }
 
@@ -184,8 +201,7 @@ internal sealed class TenebrisSession : IDisposable
     /// <c>POST /api/plugin/recruitments</c>, only ever from the preview window's "Open recruitment" button. On 201 the
     /// new recruitment is followed straight away (the poller is seeded with it and its ETag).
     /// </summary>
-    /// <param name="outsideRoster">Party members whose seats were left out of the draft (everyone but the leader).</param>
-    public void CreateRecruitment(CreateRecruitmentRequest request, List<OutsideMember> outsideRoster)
+    public void CreateRecruitment(CreateRecruitmentRequest request)
     {
         lock (this.gate)
         {
@@ -209,7 +225,7 @@ internal sealed class TenebrisSession : IDisposable
                     this.SetRecruitment(result.Recruitment, notify: false);
                     this.error = null;
                     this.create = new CreateStatus(false, true, null, []);
-                    this.createdOrigin = new RecruitmentOrigin { RecruitmentId = result.Recruitment.Id, OutsideRoster = outsideRoster };
+                    this.listingMatchesRecruitmentId = result.Recruitment.Id;
                 }
 
                 this.log.Information($"Opened recruitment #{result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
@@ -313,11 +329,113 @@ internal sealed class TenebrisSession : IDisposable
         });
     }
 
-    public void Accept(Registration registration) => this.Decide(registration, accept: true);
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/sync</c>, only ever on the leader's click or <c>/tenebris sync</c>. On 200 the
+    /// result is followed straight away (poller seeded) and the listing recorded as matching it.
+    /// </summary>
+    /// <param name="onDone">Called (on a thread-pool thread) with a one-line outcome, for the chat command.</param>
+    public void Sync(SyncRequest request, Action<string, bool>? onDone = null)
+    {
+        lock (this.gate)
+        {
+            if (this.sync.Busy)
+            {
+                return;
+            }
+
+            this.sync = new CreateStatus(true, false, null, []);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            string outcome;
+            var ok = false;
+            try
+            {
+                var result = await this.api.SyncRecruitmentAsync(connection, request, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } fresh)
+                {
+                    this.poller.Seed(fresh);
+                    lock (this.gate)
+                    {
+                        this.SetRecruitment(fresh.Recruitment, notify: false);
+                        this.error = null;
+                        this.listingMatchesRecruitmentId = fresh.Recruitment.Id;
+                        this.sync = new CreateStatus(false, true, null, []);
+                    }
+
+                    var open = fresh.Recruitment.Slots.Count(s => !s.IsTaken);
+                    outcome = $"tenebris now matches the game: {fresh.Recruitment.Slots.Count} slot(s), {open} open.";
+                    ok = true;
+                }
+                else
+                {
+                    lock (this.gate)
+                    {
+                        this.state = RecruitmentState.NoneOpen;
+                        this.recruitment = null;
+                        this.knownPending = null;
+                        this.sync = new CreateStatus(false, false, "You have no open recruitment on tenebris to update.", []);
+                    }
+
+                    outcome = "You have no open recruitment on tenebris to update.";
+                }
+            }
+            catch (TenebrisApiException e)
+            {
+                outcome = e.Kind switch
+                {
+                    TenebrisErrorKind.Conflict => "The recruitment changed on tenebris at the same moment. Fetched it again; check, then update again.",
+                    TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "tenebris didn't take it:",
+                    _ => e.Message,
+                };
+                lock (this.gate)
+                {
+                    this.sync = new CreateStatus(false, false, outcome, e.Violations);
+                }
+
+                if (e.Violations.Count > 0)
+                {
+                    outcome += " " + string.Join(" ", e.Violations.Select(v => $"{v.Path}: {v.Message}"));
+                }
+
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.Forbidden)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                if (this.cts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                this.log.Error(e, "Syncing the recruitment failed unexpectedly");
+                outcome = $"Unexpected error: {e.Message}";
+                lock (this.gate)
+                {
+                    this.sync = new CreateStatus(false, false, outcome, []);
+                }
+            }
+
+            this.log.Information("[Sync] " + outcome);
+            onDone?.Invoke(outcome, ok);
+        });
+    }
+
+    /// <param name="position">The open slot for a registration waiting without one; null otherwise (no body is sent).</param>
+    public void Accept(Registration registration, int? position = null) => this.Decide(registration, accept: true, position);
 
     public void Decline(Registration registration) => this.Decide(registration, accept: false);
 
-    private void Decide(Registration registration, bool accept)
+    private void Decide(Registration registration, bool accept, int? position = null)
     {
         lock (this.gate)
         {
@@ -335,7 +453,7 @@ internal sealed class TenebrisSession : IDisposable
             try
             {
                 var result = accept
-                    ? await this.api.AcceptRegistrationAsync(connection, registration.Id, this.cts.Token).ConfigureAwait(false)
+                    ? await this.api.AcceptRegistrationAsync(connection, registration.Id, position, this.cts.Token).ConfigureAwait(false)
                     : await this.api.DeclineRegistrationAsync(connection, registration.Id, this.cts.Token).ConfigureAwait(false);
                 this.poller.Seed(result);
                 lock (this.gate)
@@ -439,7 +557,9 @@ internal sealed class TenebrisSession : IDisposable
             {
                 this.notifications.Enqueue(
                     "New registration",
-                    $"{registration.Character.NameWithWorld} wants slot {registration.Position + 1} as {registration.Job} in \"{fresh.Title}\".",
+                    registration.Position is { } wanted
+                        ? $"{registration.Character.NameWithWorld} wants slot {wanted + 1} as {registration.Job} in \"{fresh.Title}\"."
+                        : $"{registration.Character.NameWithWorld} is waiting without a slot as {registration.Job} in \"{fresh.Title}\".",
                     NotificationType.Info);
             }
         }

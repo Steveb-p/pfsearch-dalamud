@@ -38,8 +38,8 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public AppliedListingState? LastApplied { get; set; }
 
-    /// <summary>Set when the plugin opened the recruitment from the listing; see <see cref="RecruitmentOrigin"/>.</summary>
-    public RecruitmentOrigin? Origin { get; set; }
+    // Version 2 configs may still carry an "Origin" (who was seated when the plugin opened a recruitment from the
+    // listing). tenebris records them as occupants now; Dalamud's loader skips the unknown property.
 
     public bool NotifyToast { get; set; } = true;
 

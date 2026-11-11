@@ -1,3 +1,4 @@
+using System;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
@@ -32,6 +33,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PfCallbackLogger callbackLogger;
     private readonly MainWindow mainWindow;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
+    private readonly GameSync gameSync;
+    private readonly IChatGui chatGui;
 
     public Plugin(
         IDalamudPluginInterface pluginInterface,
@@ -74,6 +77,9 @@ public sealed class Plugin : IDalamudPlugin
             context => this.tracker.MarkApplied(context.Recruitment, context.Result.Slots));
         this.callbackLogger = new PfCallbackLogger(addonLifecycle, gameInterop, log);
 
+        var listingReader = new ListingReader(dataManager);
+        this.chatGui = chatGui;
+        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.notifications);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session);
         this.mainWindow = new MainWindow(
             this.config,
@@ -85,14 +91,16 @@ public sealed class Plugin : IDalamudPlugin
             gameGui,
             condition,
             partyProvider,
-            new ListingReader(dataManager),
-            this.openRecruitmentWindow);
+            listingReader,
+            this.openRecruitmentWindow,
+            this.gameSync);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
-            HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations).",
+            HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations). "
+                          + "\"/tenebris sync\" updates tenebris from your listing and party as they are in game.",
         });
 
         pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
@@ -116,7 +124,25 @@ public sealed class Plugin : IDalamudPlugin
         this.session.Dispose();
     }
 
-    private void OnCommand(string command, string args) => this.mainWindow.Toggle();
+    private void OnCommand(string command, string args)
+    {
+        if (string.Equals(args.Trim(), "sync", StringComparison.OrdinalIgnoreCase))
+        {
+            // The leader typed it: the same manual sync as the window's button.
+            if (this.gameSync.Start(fromCommand: true) is { } why)
+            {
+                this.chatGui.PrintError($"Can't update tenebris from the game: {why}", "Tenebris");
+            }
+            else
+            {
+                this.chatGui.Print("Updating tenebris from the game…", "Tenebris");
+            }
+
+            return;
+        }
+
+        this.mainWindow.Toggle();
+    }
 
     private void OnFrameworkUpdate(IFramework framework)
     {

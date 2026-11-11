@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using Lumina.Excel.Sheets;
+using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Reconciliation;
 
@@ -18,6 +20,10 @@ internal sealed record PartySnapshot(
     ulong LocalContentId)
 {
     public static PartySnapshot LoggedOut { get; } = new(false, [], [], false, false, 0);
+
+    /// <summary>The party with content ids, for working out who sits where in the listing.</summary>
+    public IReadOnlyList<SeatedMember> ToSeatedMembers()
+        => this.Members.Select((m, i) => new SeatedMember(m.Name, m.World, m.JobCode, i < this.ContentIds.Count ? this.ContentIds[i] : 0, m.IsLocalPlayer)).ToList();
 }
 
 /// <summary>

@@ -10,7 +10,6 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
-using Tenebris.Core.Reconciliation;
 using Tenebris.Game;
 using Tenebris.Services;
 
@@ -27,7 +26,6 @@ internal sealed class OpenRecruitmentWindow : Window
 
     private RecruitmentDraft? draft;
     private ListingRead? read;
-    private List<OutsideMember> outsideRoster = [];
     private bool hasEarliestStart;
     private string earliestStartText = "";
 
@@ -43,12 +41,10 @@ internal sealed class OpenRecruitmentWindow : Window
         };
     }
 
-    /// <param name="others">Party members other than the leader: their seats are left out of the draft.</param>
-    public void Show(ListingRead listingRead, RecruitmentDraft newDraft, List<OutsideMember> others)
+    public void Show(ListingRead listingRead, RecruitmentDraft newDraft)
     {
         this.read = listingRead;
         this.draft = newDraft;
-        this.outsideRoster = others;
         this.hasEarliestStart = false;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
         this.session.ResetCreateStatus();
@@ -156,15 +152,16 @@ internal sealed class OpenRecruitmentWindow : Window
             }
         }
 
-        var skipped = r.Listing.Seats.Count - d.Slots.Count;
-        if (skipped > 0)
+        if (d.Occupants.Count > 0)
         {
-            ImGui.TextDisabled($"{skipped} seat(s) left out: other party members' seats, and omitted seats.");
+            ImGui.TextUnformatted("Already in the party, each in a slot of their own: "
+                                  + string.Join(", ", d.Occupants.Select(o => $"{o.NameWithWorld} ({o.Job})")));
         }
 
-        if (this.outsideRoster.Count > 0)
+        var omitted = r.Listing.Seats.Count - d.Slots.Count - d.Occupants.Count;
+        if (omitted > 0)
         {
-            ImGui.TextDisabled("Already in the party (no slot): " + string.Join(", ", this.outsideRoster.Select(m => $"{m.Name}@{m.World}")));
+            ImGui.TextDisabled($"{omitted} omitted seat(s) left out.");
         }
 
         // Notes
@@ -224,7 +221,7 @@ internal sealed class OpenRecruitmentWindow : Window
         {
             if (ImGui.Button(snapshot.Create.Busy ? "Opening…" : "Open recruitment"))
             {
-                this.session.CreateRecruitment(d.ToRequest(now, characters!), this.outsideRoster);
+                this.session.CreateRecruitment(d.ToRequest(now, characters!));
             }
         }
 

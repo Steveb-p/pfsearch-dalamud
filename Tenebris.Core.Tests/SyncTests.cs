@@ -1,0 +1,238 @@
+using System.Net;
+using System.Text.Json;
+using Tenebris.Core.Api;
+using Tenebris.Core.Drafting;
+using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
+
+namespace Tenebris.Core.Tests;
+
+public class SyncDraftBuilderTests
+{
+    private const ulong LeaderId = 0xAAAA;
+    private const ulong RandomId = 0xBBBB;
+
+    private static readonly SeatedMember Leader = new("Tessa Ulmo", "Twintania", "PLD", LeaderId, IsLocalPlayer: true);
+    private static readonly SeatedMember Random = new("Random Player", "Cerberus", "SAM", RandomId);
+
+    private static ulong Mask(params string[] codes) => PartyFinderSlotMask.ForJobs(codes);
+
+    private static ListingSnapshot Listing(params ListingSeat[] seats) => new(seats, "");
+
+    /// <summary>The owner's case: leader and a random in, one WHM/AST seat open, the rest omitted.</summary>
+    private static ListingSnapshot OwnersListing() => Listing(
+        new ListingSeat(0, Mask("PLD"), LeaderId),
+        new ListingSeat(1, Mask("SAM"), RandomId),
+        new ListingSeat(2, Mask("WHM", "AST"), 0),
+        new ListingSeat(3, 0, 0),
+        new ListingSeat(4, 0, 0),
+        new ListingSeat(5, 0, 0),
+        new ListingSeat(6, 0, 0),
+        new ListingSeat(7, 0, 0));
+
+    [Fact]
+    public void SeatsGoInGameOrderAsOccupantsAndOpenSeatsWithOmittedOnesLeftOut()
+    {
+        var draft = SyncDraftBuilder.Build(OwnersListing(), [Leader, Random], reservedSlots: 0);
+
+        Assert.True(draft.CanSend);
+        Assert.Equal(3, draft.Seats.Count);
+        Assert.Equal(new Occupant("Tessa Ulmo", "Twintania", "PLD"), draft.Seats[0].Occupant);
+        Assert.Equal(new Occupant("Random Player", "Cerberus", "SAM"), draft.Seats[1].Occupant);
+        Assert.Null(draft.Seats[2].Occupant);
+        Assert.Equal(["WHM", "AST"], draft.Seats[2].Open);
+    }
+
+    [Fact]
+    public void OccupantsCarryTheirCurrentJobNotTheSeatsMask()
+    {
+        var draft = SyncDraftBuilder.Build(OwnersListing(), [Leader with { JobCode = "WAR" }, Random], 0);
+        Assert.Equal("WAR", draft.Seats[0].Occupant!.Job);
+    }
+
+    [Fact]
+    public void OpenSeatsAreMappedLikeADraftsSlots()
+    {
+        var listing = Listing(new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, PartyFinderSlotMask.UiSelectableBits, 0));
+
+        var draft = SyncDraftBuilder.Build(listing, [Leader], 0);
+
+        Assert.Equal(JobCatalog.TenebrisJobCodes, draft.Seats[1].Open);
+    }
+
+    [Fact]
+    public void AnOpenSeatWithNoTenebrisJobBlocksIt()
+    {
+        var listing = Listing(new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("GLA", "BLU"), 0));
+
+        var draft = SyncDraftBuilder.Build(listing, [Leader], 0);
+
+        Assert.False(draft.CanSend);
+        Assert.Contains(draft.Blockers, b => b.Contains("Seat 2 only takes GLA/BLU"));
+        Assert.Throws<InvalidOperationException>(() => draft.ToRequest());
+    }
+
+    [Fact]
+    public void AMemberOnAJobTenebrisCantTakeBlocksIt()
+    {
+        var draft = SyncDraftBuilder.Build(OwnersListing(), [Leader, Random with { JobCode = null }], 0);
+        Assert.Contains(draft.Blockers, b => b.Contains("Random Player@Cerberus is on a non-combat job"));
+    }
+
+    [Fact]
+    public void SeatsPlusReservedSlotsCapAtEight()
+    {
+        var full = Listing(Enumerable.Range(0, 8).Select(i => new ListingSeat(i, Mask(i == 0 ? "PLD" : "BLM"), i == 0 ? LeaderId : 0)).ToArray());
+
+        Assert.True(SyncDraftBuilder.Build(full, [Leader], 0).CanSend);
+        var draft = SyncDraftBuilder.Build(full, [Leader], 1);
+        Assert.False(draft.CanSend);
+        Assert.Contains(draft.Blockers, b => b.Contains("make 9") && b.Contains("8 at most"));
+        Assert.True(SyncDraftBuilder.Build(OwnersListing(), [Leader, Random], 5).CanSend); // 3 seats + 5 reserved
+    }
+
+    [Fact]
+    public void WithoutSeatingThePartySitsInTheFirstSeatsLeaderFirst()
+    {
+        var listing = Listing(new ListingSeat(0, Mask("PLD"), 0), new ListingSeat(1, Mask("SAM"), 0), new ListingSeat(2, Mask("WHM"), 0));
+
+        var draft = SyncDraftBuilder.Build(listing, [Random, Leader], 0);
+
+        Assert.Equal("Tessa Ulmo", draft.Seats[0].Occupant!.Name);
+        Assert.Equal("Random Player", draft.Seats[1].Occupant!.Name);
+        Assert.Equal(["WHM"], draft.Seats[2].Open);
+        Assert.Contains(draft.Warnings, w => w.Contains("doesn't say who sits where"));
+    }
+
+    [Fact]
+    public void TheBodyHasTheContractsShape()
+    {
+        var json = JsonSerializer.Serialize(SyncDraftBuilder.Build(OwnersListing(), [Leader, Random], 0).ToRequest(), TenebrisJson.Options);
+
+        Assert.Equal(
+            """{"seats":[{"occupant":{"name":"Tessa Ulmo","world":"Twintania","job":"PLD"}},{"occupant":{"name":"Random Player","world":"Cerberus","job":"SAM"}},{"open":["WHM","AST"]}]}""",
+            json);
+    }
+}
+
+public class SyncAndAcceptApiTests
+{
+    private static readonly TenebrisConnection Connection = new("https://tenebris.example.com", "secret-token");
+
+    private static readonly SyncRequest ContractExample = new()
+    {
+        Seats =
+        [
+            SyncSeat.Seated(new Occupant("Tessa Ulmo", "Twintania", "PLD")),
+            SyncSeat.Seated(new Occupant("Random Player", "Cerberus", "SAM")),
+            SyncSeat.OpenFor(["WHM", "AST"]),
+        ],
+    };
+
+    private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
+
+    [Fact]
+    public async Task A200ReturnsTheReshapedRecruitmentAndItsETag()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-18\"");
+
+        var result = await Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
+
+        Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
+        Assert.Equal("\"12-18\"", result.Fresh!.ETag);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/sync", request.RequestUri!.ToString());
+        var (body, contentType) = handler.Bodies[0];
+        Assert.StartsWith("application/json", contentType);
+        using var json = JsonDocument.Parse(body!);
+        var seats = json.RootElement.GetProperty("seats");
+        Assert.Equal(3, seats.GetArrayLength());
+        Assert.Equal("Random Player", seats[1].GetProperty("occupant").GetProperty("name").GetString());
+        Assert.False(seats[1].TryGetProperty("open", out _));
+        Assert.Equal(["WHM", "AST"], seats[2].GetProperty("open").EnumerateArray().Select(j => j.GetString()));
+        Assert.False(seats[2].TryGetProperty("occupant", out _));
+    }
+
+    [Fact]
+    public async Task A204MeansNoOpenRecruitment()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
+        var result = await Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
+        Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
+    }
+
+    [Fact]
+    public async Task A409IsAConcurrentChange()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "The recruitment changed at the same moment." }""");
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None));
+        Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
+    }
+
+    [Fact]
+    public async Task A422ListsTheViolations()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.UnprocessableEntity, """
+            { "error": "A recruitment holds 8 slots at most.",
+              "violations": [ { "path": "seats", "message": "A recruitment holds 8 slots at most." } ] }
+            """);
+
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None));
+
+        Assert.Equal(TenebrisErrorKind.Invalid, e.Kind);
+        Assert.Equal([new Violation("seats", "A recruitment holds 8 slots at most.")], e.Violations);
+    }
+
+    [Fact]
+    public async Task AcceptingIntoASlotSendsThePositionAsJson()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-19\"");
+
+        await Client(handler).AcceptRegistrationAsync(Connection, 42, 3, CancellationToken.None);
+
+        var (body, contentType) = handler.Bodies[0];
+        Assert.StartsWith("application/json", contentType);
+        Assert.Equal("""{"position":3}""", body);
+    }
+
+    [Fact]
+    public async Task AnOrdinaryAcceptStaysBodyless()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-19\"");
+
+        await Client(handler).AcceptRegistrationAsync(Connection, 42, null, CancellationToken.None);
+
+        var (body, contentType) = handler.Bodies[0];
+        Assert.Equal("", body);
+        Assert.Null(contentType);
+    }
+
+    [Fact]
+    public async Task OccupantsAndSlotlessRegistrationsAreRead()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """
+            { "id": 12, "title": "FRU", "status": "open", "revision": 20,
+              "leader": { "user": { "id": 1, "displayName": "Paweł" }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
+              "slots": [
+                { "position": 0, "acceptedJobs": ["PLD"], "accepted": null, "occupant": { "name": "Tessa Ulmo", "world": "Twintania", "job": "PLD" } },
+                { "position": 1, "acceptedJobs": ["SAM"], "accepted": null, "occupant": { "name": "Random Player", "world": "Cerberus", "job": "SAM" } },
+                { "position": 2, "acceptedJobs": ["WHM", "AST"], "accepted": null, "occupant": null }
+              ],
+              "registrations": [
+                { "id": 50, "position": null, "status": "pending", "job": "SCH",
+                  "user": { "id": 9, "displayName": "Late" }, "character": { "id": 20, "name": "Late Comer", "world": "Omega" },
+                  "createdAt": "2026-11-11T18:00:00+00:00", "decidedAt": null }
+              ] }
+            """, "\"12-20\"");
+
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+
+        Assert.Equal(new Occupant("Random Player", "Cerberus", "SAM"), recruitment.Slots[1].Occupant);
+        Assert.True(recruitment.Slots[1].IsTaken);
+        Assert.False(recruitment.Slots[2].IsTaken);
+        var waiting = Assert.Single(recruitment.Registrations);
+        Assert.Null(waiting.Position);
+        Assert.True(waiting.IsWaitingWithoutSlot);
+    }
+}

@@ -14,9 +14,13 @@ namespace Tenebris.Core.Reconciliation;
 /// <item>accepted member not in the party yet: <b>reserved</b>, i.e. omitted from the listing.</item>
 /// </list>
 /// Party members who aren't on the roster (randoms who joined through the listing) take the first open slot that
-/// accepts their current job; if none does they're reported as unplaced. Members recorded in the
-/// <see cref="RecruitmentOrigin"/> (already in the party when the recruitment was opened from the listing) take no slot:
-/// their seats were left out of it.
+/// accepts their current job; if none does they're reported as unplaced.
+/// <para>
+/// A slot's occupant (someone a sync, or opening from the listing, recorded as sitting there without a registration)
+/// is seated while they're in the party. One who has left leaves a stale slot: it's treated as an open seat with that
+/// slot's jobs, and the result says tenebris wants a sync. Registrations waiting without a slot have no slot, so they
+/// change nothing here.
+/// </para>
 /// <para>
 /// The local player is the in-game party leader and owns the listing, but needn't be the tenebris leader: a co-leader
 /// runs the listing for a recruitment someone else organised. Without an accepted registration of their own, the local
@@ -26,10 +30,10 @@ namespace Tenebris.Core.Reconciliation;
 /// </summary>
 public static class Reconciler
 {
-    /// <param name="origin">How the recruitment was opened from the listing, if the plugin did that; ignored for another recruitment.</param>
-    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party, RecruitmentOrigin? origin = null)
+    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party)
     {
         var warnings = new List<string>();
+        var syncHints = new List<string>();
         var matched = new HashSet<PartyMember>(ReferenceEqualityComparer.Instance);
         var slots = new List<DesiredSlot>();
 
@@ -41,6 +45,31 @@ public static class Reconciler
         foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
         {
             var accepted = slot.Accepted is { IsAccepted: true } ? slot.Accepted : null;
+            string? staleOccupant = null;
+            if (accepted == null && slot.Occupant is { } occupant)
+            {
+                var seated = party.FirstOrDefault(m => !matched.Contains(m) && m.IsCharacter(occupant.Name, occupant.World));
+                if (seated != null)
+                {
+                    matched.Add(seated);
+                    slots.Add(new DesiredSlot
+                    {
+                        Position = slot.Position,
+                        Kind = SlotKind.Seated,
+                        AcceptedJobs = slot.AcceptedJobs,
+                        Mask = MaskForJob(seated.JobCode ?? occupant.Job),
+                        MemberName = occupant.Name,
+                        MemberWorld = occupant.World,
+                        MemberJob = seated.JobCode ?? occupant.Job,
+                        IsOccupant = true,
+                    });
+                    continue;
+                }
+
+                staleOccupant = occupant.NameWithWorld;
+                syncHints.Add($"{occupant.NameWithWorld} ({occupant.Job}) left the party, but tenebris still has them in slot {Label(slot.Position)}; it's treated as open. Update tenebris from the game to sync it.");
+            }
+
             if (accepted == null)
             {
                 var mask = PartyFinderSlotMask.ForJobs(slot.AcceptedJobs, out var unknown);
@@ -60,6 +89,7 @@ public static class Reconciler
                     Kind = SlotKind.Open,
                     AcceptedJobs = slot.AcceptedJobs,
                     Mask = mask,
+                    StaleOccupant = staleOccupant,
                 });
                 continue;
             }
@@ -93,14 +123,6 @@ public static class Reconciler
         // first open slot accepting their job, in party order, which is also the order the game seats them in.
         var unplaced = new List<PartyMember>();
         var outside = new List<PartyMember>();
-        if (origin != null && origin.RecruitmentId == recruitment.Id)
-        {
-            foreach (var member in party.Where(m => !matched.Contains(m) && origin.Contains(m)))
-            {
-                matched.Add(member);
-                outside.Add(member);
-            }
-        }
 
         // Whoever runs the listing is seated whether or not tenebris gave them a slot.
         foreach (var member in party.Where(m => m.IsLocalPlayer && !matched.Contains(m)))
@@ -140,7 +162,7 @@ public static class Reconciler
             warnings.Add($"You're logged in as {self.NameWithWorld}, but this recruitment's leader character is {leader.NameWithWorld}, so that slot stays reserved for it.");
         }
 
-        return new ReconcileResult(slots, unplaced, warnings, outside);
+        return new ReconcileResult(slots, unplaced, warnings, outside, syncHints);
     }
 
     /// <summary>One-based, as the game and tenebris' UI number slots.</summary>

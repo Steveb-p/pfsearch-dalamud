@@ -21,6 +21,7 @@ public sealed class RecruitmentDraft
 
     internal RecruitmentDraft(
         IReadOnlyList<DraftSlot> slots,
+        IReadOnlyList<Occupant> occupants,
         DraftLeader leader,
         string? leaderJob,
         ResolvedDuty duty,
@@ -30,6 +31,7 @@ public sealed class RecruitmentDraft
         string notes)
     {
         this.Slots = slots;
+        this.Occupants = occupants;
         this.Leader = leader;
         this.LeaderJob = leaderJob;
         this.Duty = duty;
@@ -41,6 +43,9 @@ public sealed class RecruitmentDraft
 
     /// <summary>The leader's slot first, then the listing's open seats in order.</summary>
     public IReadOnlyList<DraftSlot> Slots { get; }
+
+    /// <summary>The other members already in the party, in seat order: each gets a slot of its own on tenebris, with them in it.</summary>
+    public IReadOnlyList<Occupant> Occupants { get; }
 
     public DraftLeader Leader { get; }
 
@@ -128,6 +133,7 @@ public sealed class RecruitmentDraft
             Slots = this.Slots.Select(s => (IReadOnlyList<string>)s.Jobs.ToList()).ToList(),
             LeaderPosition = this.LeaderPosition,
             LeaderJob = this.LeaderJob!,
+            Occupants = this.Occupants.ToList(),
         };
     }
 }

@@ -53,19 +53,7 @@ internal sealed class ListingTracker(
         this.nextUpdate = now + UpdateInterval;
 
         var (state, recruitment) = session.GetRecruitment();
-        if (session.TakeCreatedOrigin() is { } created)
-        {
-            config.Origin = created;
-            config.LastApplied = null;
-            saveConfig();
-        }
-
-        if (config.Origin is { } staleOrigin
-            && staleOrigin.IsStale(state == RecruitmentState.NoneOpen, state == RecruitmentState.Open ? recruitment?.Id : null))
-        {
-            config.Origin = null;
-            saveConfig();
-        }
+        var listingMatch = session.TakeListingMatch();
 
         // The applied state describes one recruitment's listing. When tenebris says another one is open now, or none
         // is (closed, expired), it no longer describes anything: drop it rather than diff a new one against it.
@@ -89,13 +77,12 @@ internal sealed class ListingTracker(
         }
 
         var listingActive = GameUi.IsRecruiting();
-        var result = Reconciler.Compute(recruitment, party.Members, config.Origin);
-        if (config.Origin is { RecordListingPending: true } origin && origin.RecruitmentId == recruitment.Id && listingActive)
+        var result = Reconciler.Compute(recruitment, party.Members);
+        if (listingMatch == recruitment.Id && listingActive)
         {
-            // Drafted from this very listing: it already looks like the recruitment, so start from "applied".
-            log.Information($"Recruitment #{recruitment.Id} was opened from the live listing; recording the listing as matching it.");
+            // Just opened from, or synced to, this very listing: it already looks like the recruitment.
+            log.Information($"Recruitment #{recruitment.Id} was just made from the live listing; recording the listing as matching it.");
             config.LastApplied = AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, result.Slots, DateTimeOffset.UtcNow);
-            origin.RecordListingPending = false;
             saveConfig();
         }
 

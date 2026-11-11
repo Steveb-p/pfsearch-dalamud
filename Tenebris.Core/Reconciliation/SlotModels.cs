@@ -56,12 +56,19 @@ public sealed record DesiredSlot
     /// <summary>For <see cref="SlotKind.Seated"/>: an accepted registration (true) or a party member not on the roster (false).</summary>
     public bool IsRosterMember { get; init; }
 
+    /// <summary>For <see cref="SlotKind.Seated"/>: tenebris has them as the slot's occupant (in the party, no registration).</summary>
+    public bool IsOccupant { get; init; }
+
+    /// <summary>For <see cref="SlotKind.Open"/>: the occupant tenebris still has in the slot, who has left the party.</summary>
+    public string? StaleOccupant { get; init; }
+
     public string? MemberNameWithWorld => this.MemberName == null ? null : $"{this.MemberName}@{this.MemberWorld}";
 
     public string Describe() => this.Kind switch
     {
+        SlotKind.Open when this.StaleOccupant != null => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)} ({this.StaleOccupant} left; sync tenebris)",
         SlotKind.Open => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)}",
-        SlotKind.Seated when this.IsRosterMember => $"{this.MemberNameWithWorld} ({this.MemberJob}) is in the party",
+        SlotKind.Seated when this.IsRosterMember || this.IsOccupant => $"{this.MemberNameWithWorld} ({this.MemberJob}) is in the party",
         SlotKind.Seated => $"taken by {this.MemberNameWithWorld} ({this.MemberJob ?? "?"}), not on the roster",
         SlotKind.Reserved => $"omitted, reserved for {this.MemberNameWithWorld} ({this.MemberJob})",
         _ => this.Kind.ToString(),
@@ -69,12 +76,13 @@ public sealed record DesiredSlot
 }
 
 /// <param name="OutsideRoster">
-/// Party members who hold a seat but no tenebris slot: those already in the party when the plugin opened the
-/// recruitment from the listing, and the local player (who runs the listing) when they have no accepted registration,
-/// e.g. as a co-leader.
+/// Party members who hold a seat but no tenebris slot: the local player (who runs the listing) when they have neither
+/// an accepted registration nor an occupied slot, e.g. as a co-leader.
 /// </param>
+/// <param name="SyncHints">Where tenebris is behind the game in a way only a sync fixes (an occupant who left).</param>
 public sealed record ReconcileResult(
     IReadOnlyList<DesiredSlot> Slots,
     IReadOnlyList<PartyMember> UnplacedMembers,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<PartyMember> OutsideRoster);
+    IReadOnlyList<PartyMember> OutsideRoster,
+    IReadOnlyList<string> SyncHints);

@@ -31,8 +31,16 @@ public class RecruitmentDraftTests
         new ListingSeat(6, PartyFinderSlotMask.Omitted, 0),
         new ListingSeat(7, Mask(TestData.Casters), 0));
 
-    private static RecruitmentDraft Build(ListingSnapshot listing, ResolvedDuty? duty = null, DraftLeader? leader = null)
-        => RecruitmentDraftBuilder.Build(listing, leader ?? Leader, [LeaderId, MemberId], duty ?? Fru);
+    private static readonly SeatedMember Member = new("Early Bird", "Lich", "SAM", MemberId);
+
+    /// <summary>The party: the leader, plus the other member when the listing seats them.</summary>
+    private static RecruitmentDraft Build(ListingSnapshot listing, ResolvedDuty? duty = null, DraftLeader? leader = null, IReadOnlyList<SeatedMember>? party = null)
+    {
+        var l = leader ?? Leader;
+        var self = new SeatedMember(l.Name, l.World, l.JobCode, l.ContentId, IsLocalPlayer: true);
+        party ??= listing.Seats.Any(s => s.MemberContentId == MemberId) ? [self, Member] : [self];
+        return RecruitmentDraftBuilder.Build(listing, party, duty ?? Fru);
+    }
 
     [Fact]
     public void TheLeaderComesFirstWithTheirCurrentJob()
@@ -49,11 +57,12 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
-    public void OtherMembersSeatsAndOmittedSeatsAreLeftOut()
+    public void OtherMembersBecomeOccupantsAndOmittedSeatsAreLeftOut()
     {
         var draft = Build(TypicalListing());
 
         Assert.Equal([0, 2, 3, 4, 7], draft.Slots.Select(s => s.SeatIndex));
+        Assert.Equal([new Occupant("Early Bird", "Lich", "SAM")], draft.Occupants);
         Assert.Equal(["WAR", "DRK", "GNB"], draft.Slots[1].Jobs);
         Assert.Equal(TestData.Healers, draft.Slots[2].Jobs);
         Assert.Equal(TestData.Casters, draft.Slots[4].Jobs);
@@ -121,6 +130,7 @@ public class RecruitmentDraftTests
 
         Assert.Equal(1, draft.Slots[0].SeatIndex);
         Assert.Equal([1, 2], draft.Slots.Select(s => s.SeatIndex));
+        Assert.Equal("Early Bird@Lich", Assert.Single(draft.Occupants).NameWithWorld);
         Assert.Empty(draft.Warnings);
     }
 
@@ -133,7 +143,7 @@ public class RecruitmentDraftTests
 
         Assert.Equal(0, draft.Slots[0].SeatIndex);
         Assert.Equal(2, draft.Slots.Count);
-        Assert.Contains(draft.Warnings, w => w.Contains("taking seat 1"));
+        Assert.Contains(draft.Warnings, w => w.Contains("assuming the party sits in the first 1 seat"));
     }
 
     [Fact]
@@ -152,7 +162,30 @@ public class RecruitmentDraftTests
     {
         var draft = Build(Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("SAM"), MemberId)));
         Assert.Single(draft.Slots);
+        Assert.Single(draft.Occupants);
         Assert.Contains(draft.Warnings, w => w.Contains("no open seats"));
+    }
+
+    [Fact]
+    public void AMemberTheListingDoesntSeatYetTakesTheNextSeat()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("SAM"), 0), new ListingSeat(2, Mask(TestData.Healers), 0));
+
+        var draft = Build(listing, party: [new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, true), Member]);
+
+        Assert.Equal("Early Bird@Lich", Assert.Single(draft.Occupants).NameWithWorld);
+        Assert.Equal([0, 2], draft.Slots.Select(s => s.SeatIndex));
+        Assert.Contains(draft.Warnings, w => w.Contains("doesn't seat Early Bird@Lich"));
+    }
+
+    [Fact]
+    public void AnOccupantOnAJobTenebrisCantTakeBlocksTheDraft()
+    {
+        var blueMage = Member with { JobCode = "BLU" };
+        var draft = Build(TypicalListing(), party: [new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, true), blueMage]);
+
+        Assert.Empty(draft.Occupants);
+        Assert.Contains(draft.Blockers, b => b.Contains("Early Bird@Lich is on BLU"));
     }
 
     [Fact]
@@ -211,6 +244,7 @@ public class RecruitmentDraftTests
         Assert.Equal(0, request.LeaderPosition);
         Assert.Equal("PLD", request.LeaderJob);
         Assert.Equal(5, request.Slots.Count);
+        Assert.Equal([new Occupant("Early Bird", "Lich", "SAM")], request.Occupants);
         Assert.Equal(["PLD"], request.Slots[0]);
         Assert.Contains(request.LeaderJob, request.Slots[request.LeaderPosition]);
         Assert.All(request.Slots, s => Assert.NotEmpty(s));

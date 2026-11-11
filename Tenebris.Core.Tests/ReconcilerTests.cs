@@ -174,87 +174,92 @@ public class ReconcilerTests
     }
 }
 
-public class RecruitmentOriginTests
+public class OccupantTests
 {
-    // Opened from a listing with the leader, a SAM already in the party (left out), and open seats.
-    private static readonly Recruitment FromListing = TestData.OpenRecruitment() with
-    {
-        Slots = TestData.OpenRecruitment().Slots.Where(s => s.Position != 5).ToList(),
-    };
+    private static readonly Occupant RandomSam = new("Random Player", "Cerberus", "SAM");
+    private static readonly PartyMember RandomSamInParty = new("Random Player", "Cerberus", "SAM");
 
-    private static readonly PartyMember Samurai = new("Early Bird", "Lich", "SAM");
-
-    private static RecruitmentOrigin Origin(int recruitmentId = 12)
-        => new() { RecruitmentId = recruitmentId, OutsideRoster = [OutsideMember.Of(Samurai)] };
+    /// <summary>Slot 5 (position 4) is held by an occupant, as a sync records it: just their job.</summary>
+    private static Recruitment WithOccupant(Occupant occupant)
+        => OpenRecruitment(new Slot { Position = 4, AcceptedJobs = [occupant.Job], Occupant = occupant });
 
     [Fact]
-    public void MembersWhoWereAlreadyInThePartyTakeNoSlot()
+    public void AnOccupantInThePartyIsSeated()
     {
-        var result = Reconciler.Compute(FromListing, [TestData.LeaderInParty(), Samurai], Origin());
+        var result = Reconciler.Compute(WithOccupant(RandomSam), [LeaderInParty(), RandomSamInParty]);
 
-        Assert.Equal("Early Bird@Lich", Assert.Single(result.OutsideRoster).NameWithWorld);
-        Assert.All(result.Slots.Where(s => s.Position != 0), s => Assert.Equal(SlotKind.Open, s.Kind));
+        var slot = result.Slots.Single(s => s.Position == 4);
+        Assert.Equal(SlotKind.Seated, slot.Kind);
+        Assert.True(slot.IsOccupant);
+        Assert.False(slot.IsRosterMember);
+        Assert.Equal("Random Player@Cerberus", slot.MemberNameWithWorld);
         Assert.Empty(result.UnplacedMembers);
-        Assert.Empty(result.Warnings);
+        Assert.Empty(result.SyncHints);
+        Assert.Equal(SlotKind.Open, result.Slots.Single(s => s.Position == 5).Kind); // not also counted as a random
     }
 
     [Fact]
-    public void WithoutTheOriginTheSameMemberWouldTakeAMeleeSlot()
+    public void AnOccupantWhoLeftLeavesAStaleSlotTreatedAsOpenWithAHintToSync()
     {
-        var result = Reconciler.Compute(FromListing, [TestData.LeaderInParty(), Samurai]);
+        var result = Reconciler.Compute(WithOccupant(RandomSam), [LeaderInParty()]);
 
-        Assert.Empty(result.OutsideRoster);
-        Assert.Equal("Early Bird@Lich", result.Slots.Single(s => s.Position == 4).MemberNameWithWorld);
+        var slot = result.Slots.Single(s => s.Position == 4);
+        Assert.Equal(SlotKind.Open, slot.Kind);
+        Assert.Equal(PartyFinderSlotMask.ForJob("SAM"), slot.Mask);
+        Assert.Equal("Random Player@Cerberus", slot.StaleOccupant);
+        Assert.Contains("sync", slot.Describe());
+        Assert.Contains(result.SyncHints, h => h.Contains("Random Player@Cerberus") && h.Contains("left the party"));
     }
 
     [Fact]
-    public void TheirSeatIsLeftAloneAndEveryOpenSlotStaysRecruitable()
+    public void TakenSlotsAreAcceptedOrOccupied()
     {
-        var result = Reconciler.Compute(FromListing, [TestData.LeaderInParty(), Samurai], Origin());
-
-        var plan = SeatLayoutPlanner.Plan(result.Slots, 8, [true, true, false, false, false, false, false, false], 2);
-
-        Assert.True(plan.IsValid);
-        Assert.Equal(6, plan.Seats.Count(s => s.Mask is > 0)); // the 6 open slots, none lost to the samurai
-        Assert.Equal(0, plan.Seats.Count(s => s.Mask == 0));
+        var recruitment = WithOccupant(RandomSam);
+        Assert.True(recruitment.Slots.Single(s => s.Position == 0).IsTaken); // the leader's accepted registration
+        Assert.True(recruitment.Slots.Single(s => s.Position == 4).IsTaken); // the occupant
+        Assert.False(recruitment.Slots.Single(s => s.Position == 5).IsTaken);
     }
 
     [Fact]
-    public void AnOriginForAnotherRecruitmentIsIgnored()
+    public void RegistrationsWaitingWithoutASlotChangeNothing()
     {
-        var result = Reconciler.Compute(FromListing, [TestData.LeaderInParty(), Samurai], Origin(recruitmentId: 99));
-        Assert.Empty(result.OutsideRoster);
-    }
-
-    [Fact]
-    public void AnAcceptedRegistrationStillWinsOverTheOrigin()
-    {
-        var accepted = FromListing with
+        var waiting = new Registration
         {
-            Slots = FromListing.Slots.Select(s => s.Position == 4
-                ? TestData.TakenSlot(4, TestData.Melee, TestData.Accepted(60, 4, TestData.Char(30, "Early Bird", "Lich"), "SAM"))
-                : s).ToList(),
+            Id = 99, Position = null, Status = RegistrationStatus.Pending, Job = "WHM",
+            Character = Char(40, "Waiting One"), User = new User { Id = 40, DisplayName = "W" },
         };
+        var recruitment = OpenRecruitment();
+        var withWaiting = recruitment with { Registrations = [.. recruitment.Registrations, waiting] };
 
-        var result = Reconciler.Compute(accepted, [TestData.LeaderInParty(), Samurai], Origin());
+        var before = Reconciler.Compute(recruitment, [LeaderInParty()]);
+        var after = Reconciler.Compute(withWaiting, [LeaderInParty()]);
+
+        Assert.True(waiting.IsWaitingWithoutSlot);
+        Assert.Equal(before.Slots, after.Slots);
+        Assert.Empty(ListingDiff.Compute(after.Slots, AppliedListingState.FromDesired(12, 17, before.Slots, DateTimeOffset.UnixEpoch), 12));
+    }
+
+    [Fact]
+    public void TheOccupantLeavingAsksToReopenTheirSeatInTheListing()
+    {
+        var recruitment = WithOccupant(RandomSam);
+        var applied = AppliedListingState.FromDesired(12, 17, Reconciler.Compute(recruitment, [LeaderInParty(), RandomSamInParty]).Slots, DateTimeOffset.UnixEpoch);
+
+        var change = Assert.Single(ListingDiff.Compute(Reconciler.Compute(recruitment, [LeaderInParty()]).Slots, applied, 12));
+
+        Assert.Equal(ChangeKind.MemberLeft, change.Kind);
+        Assert.True(change.RequiresApply);
+    }
+
+    [Fact]
+    public void ACoLeaderRecordedAsAnOccupantIsSeatedInThatSlot()
+    {
+        var coLeader = new PartyMember("Co Leader", "Omega", "SCH", IsLocalPlayer: true);
+        var recruitment = WithOccupant(new Occupant("Co Leader", "Omega", "SCH")) with { YourRole = RecruitmentRole.CoLeader };
+
+        var result = Reconciler.Compute(recruitment, [coLeader]);
 
         Assert.Empty(result.OutsideRoster);
-        Assert.Equal(SlotKind.Seated, result.Slots.Single(s => s.Position == 4).Kind);
-    }
-
-    [Fact]
-    public void ItBelongsToOneRecruitment()
-    {
-        Assert.False(Origin().IsStale(noneOpen: false, openRecruitmentId: 12));
-        Assert.True(Origin().IsStale(noneOpen: false, openRecruitmentId: 13));
-        Assert.True(Origin().IsStale(noneOpen: true, openRecruitmentId: null));
-        Assert.False(Origin().IsStale(noneOpen: false, openRecruitmentId: null));
-    }
-
-    [Fact]
-    public void OthersThanTheLeaderAreRecorded()
-    {
-        var others = OutsideMember.OthersThan([TestData.LeaderInParty(), Samurai], m => m.IsLocalPlayer);
-        Assert.Equal("Early Bird", Assert.Single(others).Name);
+        Assert.True(result.Slots.Single(s => s.Position == 4).IsOccupant);
     }
 }

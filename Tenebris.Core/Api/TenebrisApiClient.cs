@@ -85,12 +85,20 @@ public sealed class TenebrisApiClient : IDisposable
         };
     }
 
-    public async Task<RecruitmentWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
+    /// <param name="position">
+    /// The open slot to accept it into: required for a registration waiting without a slot (sent as
+    /// <c>{ "position": n }</c>), null otherwise (no body).
+    /// </param>
+    public async Task<RecruitmentWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, int? position, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/accept";
-        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
+        var body = position is { } p ? JsonSerializer.SerializeToUtf8Bytes(new AcceptRequest(p), TenebrisJson.Options) : null;
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, body, cancellationToken).ConfigureAwait(false);
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
+
+    public Task<RecruitmentWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
+        => this.AcceptRegistrationAsync(connection, registrationId, null, cancellationToken);
 
     public async Task<RecruitmentWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
     {
@@ -109,6 +117,20 @@ public sealed class TenebrisApiClient : IDisposable
         var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
         using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitments", null, json, cancellationToken).ConfigureAwait(false);
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/sync</c>: reshapes the open recruitment to the listing's seats as they are in
+    /// game. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204;
+    /// 409 (a concurrent change) and 422 (the body doesn't hold up) throw.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> SyncRecruitmentAsync(TenebrisConnection connection, SyncRequest body, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/sync", null, json, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? RecruitmentFetchResult.None
+            : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>

@@ -58,11 +58,14 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 ## Using it
 
 - **Recruitment**: the open recruitment's title, duty, notes, earliest start (if any), when it closes by itself, and a
-  **[Full]** badge when every slot has an accepted member (it stays open: a withdrawal or release reopens a slot).
+  **[Full]** badge when every slot is taken, by an accepted member or an occupant (it stays open: a withdrawal, a
+  release or a sync can reopen a slot).
   With none open, it says so, links to tenebris's page for opening one, and offers **Open from my listing**.
 - **Pending registrations**: Accept / Decline call tenebris and update the view immediately. If tenebris answers
   `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
-  message and fetches the current state.
+  message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
+  for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.
+- **Update tenebris from the game** (or `/tenebris sync`): see below.
 - **Pending Party Finder changes**: what would change in the listing, slot by slot. Greyed entries are bookkeeping
   only (someone joined into an open slot; the game already seated them) and need no apply.
 - **Apply to Party Finder**: brings the listing in line. Two modes:
@@ -95,10 +98,10 @@ member owns the listing tonight), the organiser adds that member as a **co-leade
   listing in line with **Apply to Party Finder**. Only the leader adds or removes co-leaders; a co-leader can step down
   on tenebris.
 - At the controls, the co-leader is seat 1 in game. Without a registration of their own they hold that seat outside
-  the composition and never count as a random who took a slot. The tenebris leader's slot is treated like any accepted
+  the composition and never count as a random who took a slot (a sync records them as that seat's occupant). The tenebris leader's slot is treated like any accepted
   member's: kept omitted until they join, then reopened. So a co-leader without a slot only fits when the recruitment
   leaves room for them (7 slots or fewer for an 8-player duty); otherwise the plugin refuses to apply and says why.
-  Registering for a slot themselves avoids that.
+  Registering for a slot themselves, or a sync, avoids that.
 - If the co-leader is removed or steps down, tenebris answers "none open" on the next poll and the plugin forgets the
   recorded listing state; an Accept or Decline in the meantime gets a `403`, which the plugin explains before
   refetching.
@@ -112,8 +115,8 @@ locally only, the listing's criteria (`AgentLookingForGroup.StoredRecruitmentInf
 your party and your character. Nothing is sent to the game server, and nothing to tenebris until you confirm.
 
 - **Slots**: your own seat first, with your current job (you must be on a level-capped combat job), then every open
-  seat in order. Seats of other members already in the party are left out (they're in; the plugin remembers them so it
-  never gives them a slot later), and so are omitted seats. Each seat's jobs are mapped to tenebris job codes; base
+  seat in order. Other members already in the party are sent as **occupants**: tenebris gives each a slot of its own,
+  taken by them. Omitted seats are left out. Each seat's jobs are mapped to tenebris job codes; base
   classes, Blue Mage and anything else not level-capped are dropped, and a seat left with no job blocks the draft.
 - **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
@@ -127,6 +130,28 @@ your party and your character. Nothing is sent to the game server, and nothing t
 The preview's **Open recruitment** button is the only thing that sends (`POST /api/plugin/recruitments`). On success
 the plugin follows the new recruitment straight away and records your listing as already matching it. If you already
 have one open (`409`) it says so and shows that one; if tenebris refuses the body (`422`) it lists why.
+
+### Updating tenebris from the game (sync)
+
+The other direction: when the game is right and tenebris is behind (people joined through the listing without
+registering, you changed the listing's seats by hand, someone left), **Update tenebris from the game** in the
+Recruitment section, or `/tenebris sync` in chat, makes tenebris match the game. For example: your party has only a
+WHM/AST seat open in game but the recruitment shows 7 open slots; after a sync it shows the people in, that one open
+slot, and any reserved ones.
+
+- It's manual only, and only while you're the party leader with your listing up (the button's tooltip, or the chat
+  line, says why not otherwise).
+- It reads, locally, the listing's seats and the party, and sends them in game order: each seated member as an
+  occupant (name, home world, current job), each open seat with its jobs (mapped like a draft's slots; a seat with no
+  tenebris job, or a member on a job tenebris can't take, stops it with a message), omitted seats left out.
+- tenebris then matches each member to their accepted registration, accepts a pending one if they're in, or records
+  them as an occupant; keeps or makes the open slots; keeps the slots reserved for accepted members who aren't in the
+  party; and drops the rest. Pending registrations on a dropped slot wait without a slot.
+- On success the plugin follows the result straight away and records your listing as matching it, so no Party Finder
+  changes are pending. If none is open (`204`), there's a concurrent change (`409`, fetched again), or tenebris refuses
+  the body (`422`), it says so.
+- Between syncs, an occupant who has left the party leaves a stale slot: the plugin treats it as open with that slot's
+  jobs and suggests a sync.
 
 ### How tenebris slots map to in-game seats
 
@@ -222,6 +247,11 @@ Check, roughly in this order:
 18. **Handing over party leadership**: what happens to the listing when the in-game party leader passes leadership on
     (expected: the listing ends, and whoever leads in game has to post again, so their plugin must be following the
     recruitment, as its leader or a co-leader).
+19. **A sync against the listing**: with a party of a few people and some seats open and some omitted, press
+    **Dump listing as a recruitment draft** (it also logs what a sync would send), then **Update tenebris from the
+    game**, and compare the recruitment on tenebris with the listing: one slot per seated member (their current job)
+    in seat order, one open slot per open seat with the same jobs, omitted seats gone, plus any reserved slots. The
+    Pending Party Finder changes should then be empty. Try `/tenebris sync` too, with and without the listing up.
 
 ## Troubleshooting
 
