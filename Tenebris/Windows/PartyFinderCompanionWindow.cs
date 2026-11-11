@@ -163,6 +163,9 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);
         ImGui.Separator();
+        var view = this.panels.CurrentView(recruitment);
+        this.panels.DrawListingStatusCompact(view);
+        this.panels.DrawFreshness(view, snapshot, compact: true);
         this.panels.DrawSync(snapshot, compact: true);
         if (ImGui.SmallButton("Open Tenebris"))
         {

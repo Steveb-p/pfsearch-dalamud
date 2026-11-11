@@ -31,6 +31,10 @@ internal sealed class RecruitmentPanels(
 
     public JobIconRenderer Icons => icons;
 
+    /// <summary>The tracker's view of this recruitment, or null (not logged in, or another recruitment).</summary>
+    public ListingView? CurrentView(Recruitment recruitment)
+        => tracker.Current is { } current && current.Recruitment.Id == recruitment.Id ? current : null;
+
     /// <summary>Slot, the jobs it takes (icons), and its state (who's in it, with their job's icon).</summary>
     public void DrawSlotsTable(Recruitment recruitment, bool compact)
     {
@@ -97,6 +101,11 @@ internal sealed class RecruitmentPanels(
             var inPartyOnTenebris = slot.Accepted?.InParty ?? true;
             switch (desired.Kind)
             {
+                case SlotKind.Seated when !desired.IsRosterMember && !desired.IsOccupant:
+                    // Someone took a slot tenebris still shows open: tenebris doesn't know yet.
+                    this.DrawMember(desired.MemberJob, compact ? $"{desired.MemberName} joined (sync)" : $"open on tenebris · {desired.MemberNameWithWorld} joined (sync)",
+                        ImGuiColors.DalamudOrange, iconSize);
+                    break;
                 case SlotKind.Seated:
                     this.DrawMember(desired.MemberJob, desired.MemberNameWithWorld!, ImGuiColors.HealerGreen, iconSize,
                         inPartyOnTenebris ? (compact ? null : "in the party") : (compact ? "here, not synced" : "in the party now; tenebris says not joined yet (sync)"));
@@ -298,6 +307,78 @@ internal sealed class RecruitmentPanels(
             else
             {
                 ImGui.TextDisabled(message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether tenebris is up to date with the party in game, apart from the listing: "up to date", or what a sync
+    /// would change, with the sync button (in full; the companion has its own below).
+    /// </summary>
+    public void DrawFreshness(ListingView? view, SessionSnapshot snapshot, bool compact)
+    {
+        if (view?.Freshness is not { } freshness)
+        {
+            return;
+        }
+
+        if (freshness.UpToDate)
+        {
+            ImGui.TextColored(ImGuiColors.HealerGreen, "tenebris: up to date with the party.");
+            return;
+        }
+
+        var count = freshness.Changes.Count;
+        ImGui.TextColored(ImGuiColors.DalamudOrange, $"tenebris is out of date ({count} change{(count == 1 ? "" : "s")}):");
+        var shown = compact ? freshness.Changes.Take(3).ToList() : freshness.Changes.ToList();
+        foreach (var change in shown)
+        {
+            UiText.Wrapped(ImGuiColors.DalamudOrange, "• " + change.Description);
+        }
+
+        if (count > shown.Count)
+        {
+            ImGui.TextDisabled($"and {count - shown.Count} more in the Tenebris window");
+        }
+
+        if (!compact)
+        {
+            using var id = ImRaii.PushId("freshness");
+            this.DrawSync(snapshot, compact: false);
+        }
+    }
+
+    /// <summary>For the companion: one line on the listing (matches, or how much differs), details on hover.</summary>
+    public void DrawListingStatusCompact(ListingView? view)
+    {
+        if (view == null)
+        {
+            return;
+        }
+
+        if (view.IsOwner && !view.ListingActive)
+        {
+            ImGui.TextDisabled("Listing: none up.");
+        }
+        else if (view.Comparison is not { Compared: true } && view.PrivacyChange == null)
+        {
+            ImGui.TextDisabled("Listing: not compared.");
+            if (ImGui.IsItemHovered() && view.Comparison?.Problem is { } problem)
+            {
+                ImGui.SetTooltip(problem);
+            }
+        }
+        else if (view.ListingMatches)
+        {
+            ImGui.TextColored(ImGuiColors.HealerGreen, "Listing: matches.");
+        }
+        else
+        {
+            ImGui.TextColored(ImGuiColors.DalamudOrange,
+                view.IsOwner ? $"Listing: {view.Changes.Count} to change." : $"Listing: {view.Changes.Count} to ask the party leader.");
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(string.Join("\n", view.Changes.Select(c => c.Description)));
             }
         }
     }

@@ -9,7 +9,8 @@ namespace Tenebris.Core.Reconciliation;
 /// <param name="Seats">The seats to compare, or null when no source is usable.</param>
 /// <param name="Description">Which source and how old it is ("the party's Recruitment Criteria, open now").</param>
 /// <param name="Problem">Why there's none, and what to open.</param>
-public sealed record MemberListingSource(IReadOnlyList<LiveSeat>? Seats, string? Description, string? Problem)
+/// <param name="SeatJobs">The job each member's seat records, where the source says who sits where (see <see cref="TenebrisFreshness.SeatJobsOf(IEnumerable{ListingSeat}, IReadOnlyList{SeatedMember})"/>).</param>
+public sealed record MemberListingSource(IReadOnlyList<LiveSeat>? Seats, string? Description, string? Problem, IReadOnlyDictionary<string, string>? SeatJobs = null)
 {
     /// <summary>
     /// In the usual order: the party's Recruitment Criteria when usable (fresh, the party's, everyone seated), else the
@@ -28,7 +29,8 @@ public sealed record MemberListingSource(IReadOnlyList<LiveSeat>? Seats, string?
                 return new MemberListingSource(
                     ListingDiff.SeatsOf(criteria.Seats, ids),
                     "the party's Recruitment Criteria, " + (criteria.WindowOpen ? "open now" : $"seen {MemberSyncBuilder.FormatAge(now - criteria.SeenAt)} ago"),
-                    null);
+                    null,
+                    TenebrisFreshness.SeatJobsOf(criteria.Seats, party));
             }
 
             why.Add(check.Reason);
@@ -43,7 +45,8 @@ public sealed record MemberListingSource(IReadOnlyList<LiveSeat>? Seats, string?
                 return new MemberListingSource(
                     ListingDiff.SeatsOf(captured),
                     captured.FromDetails ? $"the party's listing details, seen {age} ago" : $"the party's listing as the Party Finder list showed it {age} ago",
-                    null);
+                    null,
+                    TenebrisFreshness.SeatJobsOf(captured, party));
             }
 
             why.Add($"The party's listing was last seen {age} ago.");

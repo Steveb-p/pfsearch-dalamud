@@ -93,6 +93,8 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   call-in shows next to the button. Disabled while nobody is to be called.
 - **Accepted members** show whether they're **in the party** or **not joined yet** (tenebris's `inParty`, from the last
   sync), and when the game's party says otherwise, both ("in the party now; tenebris says not joined yet (sync)").
+  Someone who joined into a slot tenebris still shows open shows as "open on tenebris · Name@World joined (sync)", in
+  orange, not as if tenebris knew.
 - **Slots** show the game's own icons: a role icon when a slot takes every level-capped job of a role (all four
   healers is the healer icon; every job is all three role icons), job icons for the rest, and the job icon of whoever
   holds a slot next to their name. Hover an icon for its name.
@@ -119,6 +121,14 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     the party leader to change ("Ask the party leader to omit a tank seat (reserved for ...)"). Without a fresh
     source it tells you to open the party's Recruitment Criteria or listing details. One notification when it starts
     differing (again only after it has matched), worded to pass on. None of the apply controls show for a member.
+  - Separately, **whether tenebris is up to date with the party**, since a listing that needs no change can still
+    mean tenebris is behind: "tenebris: up to date with the party", or "tenebris is out of date (N changes)" with what
+    a sync would change (someone joined into a slot tenebris shows open; an accepted member in the party whom tenebris
+    has as not joined yet, or the reverse; an occupant who left; an accepted member whose seat in the listing records
+    a job their slot doesn't take; someone tenebris has no slot for) and an **Update tenebris from the game** button
+    right there. The companion panel shows both too, in short. It never says only "matches" while tenebris is behind.
+    One notification ("Mina Vari joined; update tenebris from the game.") per new difference, behind the usual
+    toggles, and the call-in confirmation says to sync first.
 - **Apply to Party Finder** (party leader only): brings the listing in line. Two modes:
   - *Edit the listing in place* (default): opens your listing, presses **Edit**, sets the slots, presses
     **Recruit Members**. No gap without a listing.
@@ -425,6 +435,10 @@ Check, roughly in this order:
 38. **Call everyone in**: with an accepted member not in the party, the confirmation should list them; confirm, and
     check they got the message with the password. Press it again within 2 minutes: tenebris's wait message. Also
     `/tenebris callin`, with and without a recruitment open.
+39. **tenebris out of date**: as a member, with someone joining through the listing into an open seat and no sync,
+    the section should say "Listing: matches" and, separately, "tenebris is out of date" naming them, with the slots
+    table showing "open on tenebris · ... joined (sync)" and one notification. Update tenebris from the game: both
+    should then be up to date.
 
 ## Troubleshooting
 

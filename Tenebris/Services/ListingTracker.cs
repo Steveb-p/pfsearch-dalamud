@@ -17,6 +17,7 @@ namespace Tenebris.Services;
 /// <param name="Source">For a member: what the comparison read, and how old it is.</param>
 /// <param name="CriteriaWindowOpen">Recruitment Criteria is open: for the owner, the comparison reads what's in that window, not posted yet.</param>
 /// <param name="PrivacyChange">For the owner in the private mode: the listing isn't private with the recruitment's password. Also in <paramref name="Changes"/>.</param>
+/// <param name="Freshness">Whether tenebris is up to date with the party in game (what a sync would change); separate from the listing.</param>
 internal sealed record ListingView(
     Recruitment Recruitment,
     PartySnapshot Party,
@@ -27,8 +28,11 @@ internal sealed record ListingView(
     IReadOnlyList<PendingChange> Changes,
     string? Source,
     bool CriteriaWindowOpen,
-    PendingChange? PrivacyChange = null)
+    PendingChange? PrivacyChange = null,
+    TenebrisFreshness? Freshness = null)
 {
+    public bool TenebrisUpToDate => this.Freshness is not { UpToDate: false };
+
     public bool NeedsApply => this.IsOwner && this.Changes.Any(c => c.RequiresApply);
 
     /// <summary>The seats match and, in the private mode, so does the password.</summary>
@@ -55,6 +59,7 @@ internal sealed class ListingTracker(
 
     private DateTime nextUpdate = DateTime.MinValue;
     private HashSet<string> notifiedChangeKeys = [];
+    private HashSet<string> notifiedStaleKeys = [];
     private int notifiedRecruitmentId;
     private bool memberNotified;
 
@@ -77,6 +82,7 @@ internal sealed class ListingTracker(
             // Nothing open: nothing to keep the listing in line with, so no "change needed" notifications either.
             this.Current = null;
             this.notifiedChangeKeys = [];
+            this.notifiedStaleKeys = [];
             this.memberNotified = false;
             return;
         }
@@ -85,6 +91,7 @@ internal sealed class ListingTracker(
         {
             this.notifiedRecruitmentId = recruitment.Id;
             this.notifiedChangeKeys = [];
+            this.notifiedStaleKeys = [];
             this.memberNotified = false;
         }
 
@@ -100,6 +107,8 @@ internal sealed class ListingTracker(
             this.Current = this.MemberView(recruitment, party, result, criteriaOpen, DateTimeOffset.UtcNow);
             this.NotifyMember(this.Current);
         }
+
+        this.NotifyStale(this.Current);
     }
 
     private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)
@@ -113,15 +122,18 @@ internal sealed class ListingTracker(
                 posting.Add(new PendingChange(-1, ChangeKind.NotPosted, true, $"Private, with the recruitment's password {privatePassword}", "NotPosted|private"));
             }
 
-            return new ListingView(recruitment, party, result, true, false, null, posting, null, criteriaOpen);
+            return new ListingView(recruitment, party, result, true, false, null, posting, null, criteriaOpen,
+                Freshness: TenebrisFreshness.Compare(recruitment, result));
         }
 
-        var comparison = listingReader.ReadSeats(out var error) is { } listing
+        var listing = listingReader.ReadSeats(out var error);
+        var comparison = listing != null
             ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
+        var freshness = TenebrisFreshness.Compare(recruitment, result, listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null);
         var privacy = privatePassword != null && listingReader.ReadPrivacy() is { } live ? ListingPassword.Compare(privatePassword, live) : null;
         var changes = privacy == null ? comparison.ForOwner() : [.. comparison.ForOwner(), privacy];
-        return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy);
+        return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy, freshness);
     }
 
     /// <summary>The party's listing as the freshest usable source shows it: Recruitment Criteria, then the listing (details or list).</summary>
@@ -131,7 +143,8 @@ internal sealed class ListingTracker(
         var comparison = source.Seats != null
             ? ListingDiff.Compare(result.Slots, source.Seats, party.Members.Count)
             : ListingComparison.NotCompared(source.Problem ?? "");
-        return new ListingView(recruitment, party, result, false, false, comparison, comparison.ForMember(), source.Description, criteriaOpen);
+        return new ListingView(recruitment, party, result, false, false, comparison, comparison.ForMember(), source.Description, criteriaOpen,
+            Freshness: TenebrisFreshness.Compare(recruitment, result, source.SeatJobs));
     }
 
     private static HashSet<ulong> PartyIds(PartySnapshot party) => party.ContentIds.Where(id => id != 0).ToHashSet();
@@ -157,6 +170,23 @@ internal sealed class ListingTracker(
             "Party Finder change needed",
             string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /tenebris and press Apply to Party Finder.",
             NotificationType.Warning);
+    }
+
+    /// <summary>"tenebris is out of date" for each new way tenebris is behind the party (leader or co-leader: whoever runs the plugin).</summary>
+    private void NotifyStale(ListingView view)
+    {
+        var changes = view.Freshness?.Changes ?? [];
+        var fresh = changes.Where(c => !this.notifiedStaleKeys.Contains(c.Key)).ToList();
+        this.notifiedStaleKeys = changes.Select(c => c.Key).ToHashSet();
+        if (fresh.Count == 0)
+        {
+            return;
+        }
+
+        notifications.Enqueue(
+            "tenebris is out of date",
+            string.Join(", ", fresh.Select(c => c.Short)) + "; update tenebris from the game.",
+            NotificationType.Info);
     }
 
     /// <summary>For a member: once when the party's listing starts differing, worded to pass on to the party leader.</summary>

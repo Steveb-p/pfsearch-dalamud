@@ -451,6 +451,11 @@ internal sealed class MainWindow : Window, IDisposable
                                  (registration.Position is { } position ? $", slot {Reconciler.Label(position)})" : ")"));
             }
 
+            if (this.tracker.Current is { TenebrisUpToDate: false, Freshness: { } freshness } && this.tracker.Current.Recruitment.Id == recruitment.Id)
+            {
+                Warning($"tenebris is out of date with the party ({freshness.Changes.Count} change(s)): update tenebris from the game first, so it calls in the right people.");
+            }
+
             if (plan.InPartyNow.Count > 0)
             {
                 Warning($"{string.Join(", ", plan.InPartyNow.Select(r => r.Character.NameWithWorld))} {(plan.InPartyNow.Count == 1 ? "is" : "are")} in your party now, "
@@ -587,6 +592,8 @@ internal sealed class MainWindow : Window, IDisposable
 
         ImGui.Spacing();
         DrawListingComparison(view);
+        ImGui.Spacing();
+        this.panels.DrawFreshness(view, this.session.GetSnapshot(), compact: false);
         if (!view.IsOwner)
         {
             // A member can't change the listing: no apply controls at all, only what to pass on.
@@ -696,7 +703,7 @@ internal sealed class MainWindow : Window, IDisposable
     {
         if (view.IsOwner && !view.ListingActive)
         {
-            ImGui.TextDisabled("Applying posts a listing with:");
+            ImGui.TextDisabled("Listing: none up. Applying posts one with:");
             foreach (var change in view.Changes)
             {
                 ImGui.BulletText(change.Description);
@@ -717,7 +724,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (view.Comparison is not { Compared: true } comparison)
         {
-            Warning(view.Comparison?.Problem ?? "The listing couldn't be compared.");
+            Warning("Listing: " + (view.Comparison?.Problem ?? "couldn't be compared."));
             if (view.PrivacyChange is { } privacy)
             {
                 ImGui.BulletText(privacy.Description);
@@ -728,11 +735,12 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (view.ListingMatches)
         {
-            ImGui.TextColored(ImGuiColors.HealerGreen, view.IsOwner ? "The listing matches the recruitment. Nothing to change." : "The listing matches the recruitment.");
+            // Only the listing: whether tenebris itself is up to date with the party shows right after, separately.
+            ImGui.TextColored(ImGuiColors.HealerGreen, view.IsOwner ? "Listing: matches the recruitment. Nothing to change in it." : "Listing: matches the recruitment.");
             return;
         }
 
-        ImGui.TextUnformatted(view.IsOwner ? "The listing differs from the recruitment:" : "The listing differs from the recruitment. Only the party leader can change it:");
+        ImGui.TextUnformatted(view.IsOwner ? "Listing: differs from the recruitment:" : "Listing: differs from the recruitment. Only the party leader can change it:");
         foreach (var change in view.Changes)
         {
             ImGui.BulletText(change.Description);

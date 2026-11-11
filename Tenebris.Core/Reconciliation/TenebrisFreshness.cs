@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Tenebris.Core.Drafting;
+using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
+
+namespace Tenebris.Core.Reconciliation;
+
+public enum StaleKind
+{
+    /// <summary>Someone not on the roster sits in a slot tenebris shows open.</summary>
+    JoinedOpenSlot,
+
+    /// <summary>In the party, not on the roster, and no open slot takes their job: tenebris has no slot for them.</summary>
+    NoSlot,
+
+    /// <summary>An accepted member is in the party, but tenebris says not joined yet (<c>inParty</c> false).</summary>
+    NotJoinedOnTenebris,
+
+    /// <summary>An accepted member isn't in the party, but tenebris says they are (<c>inParty</c> true).</summary>
+    LeftOnTenebris,
+
+    /// <summary>An occupant left the party; tenebris still shows them in their slot.</summary>
+    OccupantLeft,
+
+    /// <summary>An accepted member sits in the party on a job their slot doesn't take: they hold another seat than tenebris has.</summary>
+    OtherSeat,
+}
+
+/// <summary>One way tenebris is behind the game.</summary>
+/// <param name="Short">For a notification: "Mina Vari joined".</param>
+/// <param name="Key">Stable identity, to notify once per difference.</param>
+public sealed record StaleChange(StaleKind Kind, int? Position, string Description, string Short, string Key);
+
+/// <summary>Whether tenebris is up to date with the party in game: what a sync would change.</summary>
+public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
+{
+    public bool UpToDate => this.Changes.Count == 0;
+
+    /// <param name="result">The reconciler's result for this recruitment and the party.</param>
+    /// <param name="seatJobs">
+    /// The job each party member's seat records in the listing ("Name@World" → job), where the source tells who sits
+    /// where; used to spot an accepted member sitting on another job than their slot takes. Empty when unknown: their
+    /// current job isn't used, since people switch job after joining.
+    /// </param>
+    public static TenebrisFreshness Compare(Recruitment recruitment, ReconcileResult result, IReadOnlyDictionary<string, string>? seatJobs = null)
+    {
+        var slots = recruitment.Slots.ToDictionary(s => s.Position);
+        string SlotName(int position)
+            => slots.TryGetValue(position, out var slot) && slot.Label != null
+                ? $"slot {Reconciler.Label(position)} ({slot.Label})"
+                : $"slot {Reconciler.Label(position)}";
+
+        var changes = new List<StaleChange>();
+        foreach (var desired in result.Slots.OrderBy(s => s.Position))
+        {
+            var slot = slots.GetValueOrDefault(desired.Position);
+            var name = desired.MemberNameWithWorld;
+            switch (desired.Kind)
+            {
+                case SlotKind.Seated when !desired.IsRosterMember && !desired.IsOccupant:
+                    changes.Add(new StaleChange(StaleKind.JoinedOpenSlot, desired.Position,
+                        $"{name} ({desired.MemberJob}) joined into {SlotName(desired.Position)}; tenebris still shows it open",
+                        $"{desired.MemberName} joined", $"joined|{name}|{desired.Position}"));
+                    break;
+
+                case SlotKind.Seated when desired.IsRosterMember && slot?.Accepted is { } accepted:
+                    if (!accepted.InParty)
+                    {
+                        changes.Add(new StaleChange(StaleKind.NotJoinedOnTenebris, desired.Position,
+                            $"{name} ({SlotName(desired.Position)}) is in the party; tenebris says not joined yet",
+                            $"{desired.MemberName} is in the party", $"not-joined|{name}"));
+                    }
+
+                    if (seatJobs != null && seatJobs.TryGetValue(name!.ToLowerInvariant(), out var seatJob)
+                        && !slot.Takes(seatJob))
+                    {
+                        changes.Add(new StaleChange(StaleKind.OtherSeat, desired.Position,
+                            $"{name} sits in the party as {seatJob}, which {SlotName(desired.Position)} ({PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs)}) doesn't take; tenebris has them there as {accepted.Job}",
+                            $"{desired.MemberName} is on {seatJob}", $"other-seat|{name}|{seatJob}"));
+                    }
+
+                    break;
+
+                case SlotKind.Reserved when slot?.Accepted is { InParty: true }:
+                    changes.Add(new StaleChange(StaleKind.LeftOnTenebris, desired.Position,
+                        $"{name} ({SlotName(desired.Position)}) isn't in the party; tenebris says they are",
+                        $"{desired.MemberName} left", $"left|{name}"));
+                    break;
+
+                case SlotKind.Open when desired.StaleOccupant != null:
+                    changes.Add(new StaleChange(StaleKind.OccupantLeft, desired.Position,
+                        $"{desired.StaleOccupant} left the party; tenebris still shows them in {SlotName(desired.Position)}",
+                        $"{slot?.Occupant?.Name ?? desired.StaleOccupant} left", $"occupant-left|{desired.StaleOccupant}"));
+                    break;
+            }
+        }
+
+        foreach (var member in result.UnplacedMembers)
+        {
+            changes.Add(new StaleChange(StaleKind.NoSlot, null,
+                $"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party, but tenebris has no slot for them",
+                $"{member.Name} joined", $"no-slot|{member.NameWithWorld}"));
+        }
+
+        return new TenebrisFreshness(changes);
+    }
+
+    /// <summary>"Name@World" (lower case) → the job their seat records, for the members a listing places by content id.</summary>
+    public static IReadOnlyDictionary<string, string> SeatJobsOf(IEnumerable<ListingSeat> seats, IReadOnlyList<SeatedMember> party)
+    {
+        var byId = party.Where(m => m.ContentId != 0).GroupBy(m => m.ContentId).ToDictionary(g => g.Key, g => g.First());
+        var jobs = new Dictionary<string, string>();
+        foreach (var seat in seats)
+        {
+            if (byId.TryGetValue(seat.MemberContentId, out var member) && SeatJob.FromMask(member, seat.Mask) is { FromListing: true, Job: { } job })
+            {
+                jobs[member.NameWithWorld.ToLowerInvariant()] = job;
+            }
+        }
+
+        return jobs;
+    }
+
+    /// <summary>The same from a received listing: only its details say who sits where (content ids).</summary>
+    public static IReadOnlyDictionary<string, string> SeatJobsOf(CapturedListing listing, IReadOnlyList<SeatedMember> party)
+    {
+        var byId = party.Where(m => m.ContentId != 0).GroupBy(m => m.ContentId).ToDictionary(g => g.Key, g => g.First());
+        var jobs = new Dictionary<string, string>();
+        foreach (var seat in listing.ShownSeats())
+        {
+            if (seat.MemberContentId != 0 && byId.TryGetValue(seat.MemberContentId, out var member)
+                && SeatJob.FromClassJob(member, seat.JobPresentClassJobId) is { FromListing: true, Job: { } job })
+            {
+                jobs[member.NameWithWorld.ToLowerInvariant()] = job;
+            }
+        }
+
+        return jobs;
+    }
+}
