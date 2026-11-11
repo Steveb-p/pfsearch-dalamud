@@ -65,6 +65,9 @@ public sealed record Registration
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? DecidedAt { get; init; }
 
+    /// <summary>Whether the member was seated in the party at the last sync. Only meaningful while accepted; false before any sync.</summary>
+    public bool InParty { get; init; }
+
     public bool IsPending => string.Equals(this.Status, RegistrationStatus.Pending, StringComparison.OrdinalIgnoreCase);
     public bool IsAccepted => string.Equals(this.Status, RegistrationStatus.Accepted, StringComparison.OrdinalIgnoreCase);
 
@@ -144,6 +147,12 @@ public sealed record Recruitment
     public DateTimeOffset? ClosedAt { get; init; }
     public int Revision { get; init; }
     public RecruitmentLeader Leader { get; init; } = new();
+
+    /// <summary>The password (1000-9999) of the private listing reserved members join through, or null.</summary>
+    public string? Password { get; init; }
+
+    /// <summary>When accepted members were last called in, or null.</summary>
+    public DateTimeOffset? CalledInAt { get; init; }
 
     /// <summary>Members the leader added to co-lead it, in the order they were added. They can do all the leader can but manage co-leaders.</summary>
     public IReadOnlyList<User> CoLeaders { get; init; } = [];
@@ -248,3 +257,21 @@ public sealed record SyncSeat
 
 /// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>
 public sealed record AcceptRequest(int Position);
+
+/// <summary><c>POST /api/plugin/recruitment/password</c> setting or clearing it: <c>{ "password": "4271" }</c> or <c>{ "password": null }</c>.</summary>
+public sealed record SetPasswordRequest(string? Password);
+
+/// <summary><c>POST /api/plugin/recruitment/password</c> asking for a generated one: <c>{ "random": true }</c>.</summary>
+public sealed record RandomPasswordRequest
+{
+    public bool Random { get; init; } = true;
+}
+
+/// <summary>The 200 body of <c>POST /api/plugin/recruitment/call-in</c>.</summary>
+public sealed record CallInResponse
+{
+    /// <summary>How many accepted members were messaged (0 when nobody was to be called).</summary>
+    public int CalledIn { get; init; }
+
+    public Recruitment Recruitment { get; init; } = new();
+}

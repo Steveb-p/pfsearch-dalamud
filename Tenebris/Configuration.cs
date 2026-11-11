@@ -53,6 +53,12 @@ public sealed class Configuration : IPluginConfiguration
     public ApplyMode ApplyMode { get; set; } = ApplyMode.EditListing;
 
     /// <summary>
+    /// Apply also makes the listing private with the recruitment's password (as ticking Private in Recruitment Criteria
+    /// does), and the live comparison checks it. Only takes effect while the recruitment has a password.
+    /// </summary>
+    public bool PrivateWithPassword { get; set; }
+
+    /// <summary>
     /// Press Recruit Members after writing the slots. When off (or when no duty is selected on a fresh listing) the
     /// plugin stops with the criteria window open, and the leader reviews and submits it in-game.
     /// </summary>

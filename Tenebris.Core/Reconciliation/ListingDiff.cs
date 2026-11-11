@@ -21,6 +21,9 @@ public enum ChangeKind
 
     /// <summary>The listing has a seat open that should be omitted (reserved, or not in the composition).</summary>
     SeatToOmit,
+
+    /// <summary>The listing should be private with the recruitment's password, and isn't (or has another).</summary>
+    PrivacyDiffers,
 }
 
 /// <param name="RequiresApply">Whether the listing has to change for this; false for what's only shown.</param>

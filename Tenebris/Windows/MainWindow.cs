@@ -33,6 +33,9 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly ListingReader listingReader;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private string? openFromListingError;
+
+    // "/tenebris callin": open the call-in confirmation on the next draw.
+    private bool callInRequested;
     private readonly GameSync gameSync;
     private readonly ListingCapture listingCapture;
     private readonly RecruitmentPanels panels;
@@ -241,6 +244,18 @@ internal sealed class MainWindow : Window, IDisposable
     /// <returns>The open recruitment, or null when there's none to show.</returns>
     private Recruitment? DrawRecruitmentHeader(SessionSnapshot snapshot)
     {
+        if (this.callInRequested)
+        {
+            if (snapshot.State != RecruitmentState.Open)
+            {
+                this.callInRequested = false;
+            }
+            else
+            {
+                ImGui.SetNextItemOpen(true);
+            }
+        }
+
         if (!ImGui.CollapsingHeader("Recruitment", ImGuiTreeNodeFlags.DefaultOpen))
         {
             return snapshot.State == RecruitmentState.Open ? snapshot.Recruitment : null;
@@ -348,8 +363,128 @@ internal sealed class MainWindow : Window, IDisposable
 
         ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
                            + $" · revision {recruitment.Revision}");
+        this.panels.DrawPassword(recruitment, snapshot, compact: false);
+        this.DrawCallIn(recruitment, snapshot);
         this.panels.DrawSync(snapshot, compact: false);
         return recruitment;
+    }
+
+    /// <summary>Opens the window's call-in confirmation (for <c>/tenebris callin</c>). Nothing is sent until it's confirmed.</summary>
+    public void RequestCallIn()
+    {
+        this.callInRequested = true;
+        this.session.ResetCallInStatus();
+    }
+
+    /// <summary>"Call everyone in": lists who tenebris would message, and only calls them in once confirmed.</summary>
+    private void DrawCallIn(Recruitment recruitment, SessionSnapshot snapshot)
+    {
+        var party = this.partyProvider.Capture();
+        var plan = CallInPlan.For(recruitment, party.IsLoggedIn ? party.Members : []);
+        var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
+        var busy = snapshot.CallIn.Busy;
+        using (ImRaii.Disabled(!plan.HasAnyone || busy || closed))
+        {
+            if (ImGui.Button(busy ? "Calling in…" : $"Call everyone in ({plan.ToCall.Count})"))
+            {
+                this.callInRequested = true;
+                this.session.ResetCallInStatus();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(closed ? "The recruitment is closed."
+                : plan.HasAnyone ? "tenebris messages each accepted member who isn't in the party yet (a Discord DM) that they can join now, with the password. You'll see who first."
+                : "Nobody to call in: every accepted member is in the party, as tenebris knows from the last sync.");
+        }
+
+        if (recruitment.CalledInAt is { } calledInAt)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled($"last called in {FormatAgo(calledInAt)}");
+        }
+
+        if (snapshot.CallIn.Message is { } message && !busy)
+        {
+            if (snapshot.CallIn.Failed)
+            {
+                Error(message);
+            }
+            else
+            {
+                ImGui.TextColored(ImGuiColors.HealerGreen, message);
+            }
+        }
+
+        const string popupId = "Call everyone in?###tenebrisCallIn";
+        if (this.callInRequested)
+        {
+            this.callInRequested = false;
+            ImGui.OpenPopup(popupId);
+        }
+
+        var open = true;
+        if (!ImGui.BeginPopupModal(popupId, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            return;
+        }
+
+        this.DrawCallInConfirmation(recruitment, plan, closed || busy);
+        ImGui.EndPopup();
+    }
+
+    private void DrawCallInConfirmation(Recruitment recruitment, CallInPlan plan, bool disabled)
+    {
+        if (!plan.HasAnyone)
+        {
+            ImGui.TextUnformatted("Nobody to call in: every accepted member is in the party, as tenebris knows from the last sync.");
+        }
+        else
+        {
+            ImGui.TextUnformatted(recruitment.Password is { } password
+                ? $"tenebris will message these accepted members (a Discord DM, if they allow it) that they can join now, with the password {password}:"
+                : "tenebris will message these accepted members (a Discord DM, if they allow it) that they can join now. There's no password to send:");
+            foreach (var registration in plan.ToCall)
+            {
+                ImGui.BulletText($"{registration.Character.NameWithWorld} ({registration.Job}" +
+                                 (registration.Position is { } position ? $", slot {Reconciler.Label(position)})" : ")"));
+            }
+
+            if (plan.InPartyNow.Count > 0)
+            {
+                Warning($"{string.Join(", ", plan.InPartyNow.Select(r => r.Character.NameWithWorld))} {(plan.InPartyNow.Count == 1 ? "is" : "are")} in your party now, "
+                        + "but tenebris hasn't seen it yet, so they'd be called too. Update tenebris from the game first to leave them out.");
+            }
+
+            if (this.tracker.Current is { IsOwner: true } view && view.Recruitment.Id == recruitment.Id)
+            {
+                if (!view.ListingActive)
+                {
+                    Warning("Your Party Finder listing isn't up yet.");
+                }
+                else if (view.PrivacyChange is { } privacy)
+                {
+                    Warning(privacy.Description + ".");
+                }
+            }
+        }
+
+        ImGui.Spacing();
+        using (ImRaii.Disabled(!plan.HasAnyone || disabled))
+        {
+            if (ImGui.Button("Call them in"))
+            {
+                this.session.CallIn();
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     /// <summary>
@@ -501,6 +636,25 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.SetTooltip("On: Apply submits the listing for you.\nOff: it sets the seats and stops with the Recruitment Criteria window open, for you to check and press Recruit Members.");
         }
 
+        var hasPassword = recruitment.Password != null;
+        var privateMode = this.config.PrivateWithPassword && hasPassword;
+        using (ImRaii.Disabled(!hasPassword))
+        {
+            if (ImGui.Checkbox("Private, with the recruitment's password", ref privateMode))
+            {
+                this.config.PrivateWithPassword = privateMode;
+                this.saveConfig();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(hasPassword
+                ? $"Apply also makes your listing private with the password {recruitment.Password}, as ticking Private in Recruitment Criteria does, "
+                  + "so only people you give it to can join. The comparison above checks it too."
+                : "The recruitment has no password on tenebris. Set or generate one above first.");
+        }
+
         // With no listing up, when it differs, or when it couldn't be read to tell.
         var canApply = !this.applier.IsBusy && !recruitment.IsClosedAt(DateTimeOffset.UtcNow)
                        && (view.NeedsApply || !view.ListingActive || view.Comparison is { Compared: false });
@@ -564,10 +718,15 @@ internal sealed class MainWindow : Window, IDisposable
         if (view.Comparison is not { Compared: true } comparison)
         {
             Warning(view.Comparison?.Problem ?? "The listing couldn't be compared.");
+            if (view.PrivacyChange is { } privacy)
+            {
+                ImGui.BulletText(privacy.Description);
+            }
+
             return;
         }
 
-        if (comparison.Matches)
+        if (view.ListingMatches)
         {
             ImGui.TextColored(ImGuiColors.HealerGreen, view.IsOwner ? "The listing matches the recruitment. Nothing to change." : "The listing matches the recruitment.");
             return;
@@ -643,7 +802,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (ImGui.Button("Dump recruitment state"))
         {
-            foreach (var line in RecruitmentInspector.DumpRecruitment(this.condition))
+            foreach (var line in RecruitmentInspector.DumpRecruitment(this.condition, this.gameGui))
             {
                 this.callbackLogger.Add(line);
             }

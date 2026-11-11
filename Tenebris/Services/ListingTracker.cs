@@ -16,6 +16,7 @@ namespace Tenebris.Services;
 /// <param name="Changes">What differs (the owner's wording, or what a member asks the party leader); every slot when no listing is up.</param>
 /// <param name="Source">For a member: what the comparison read, and how old it is.</param>
 /// <param name="CriteriaWindowOpen">Recruitment Criteria is open: for the owner, the comparison reads what's in that window, not posted yet.</param>
+/// <param name="PrivacyChange">For the owner in the private mode: the listing isn't private with the recruitment's password. Also in <paramref name="Changes"/>.</param>
 internal sealed record ListingView(
     Recruitment Recruitment,
     PartySnapshot Party,
@@ -25,9 +26,13 @@ internal sealed record ListingView(
     ListingComparison? Comparison,
     IReadOnlyList<PendingChange> Changes,
     string? Source,
-    bool CriteriaWindowOpen)
+    bool CriteriaWindowOpen,
+    PendingChange? PrivacyChange = null)
 {
     public bool NeedsApply => this.IsOwner && this.Changes.Any(c => c.RequiresApply);
+
+    /// <summary>The seats match and, in the private mode, so does the password.</summary>
+    public bool ListingMatches => this.Comparison is { Matches: true } && this.PrivacyChange == null;
 }
 
 /// <summary>
@@ -37,6 +42,7 @@ internal sealed record ListingView(
 /// the game server.
 /// </summary>
 internal sealed class ListingTracker(
+    Configuration config,
     TenebrisSession session,
     PartySnapshotProvider partyProvider,
     ListingReader listingReader,
@@ -98,15 +104,24 @@ internal sealed class ListingTracker(
 
     private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)
     {
+        var privatePassword = config.PrivateWithPassword ? recruitment.Password : null;
         if (!GameUi.IsRecruiting())
         {
-            return new ListingView(recruitment, party, result, true, false, null, ListingDiff.WithoutListing(result.Slots), null, criteriaOpen);
+            var posting = ListingDiff.WithoutListing(result.Slots).ToList();
+            if (privatePassword != null)
+            {
+                posting.Add(new PendingChange(-1, ChangeKind.NotPosted, true, $"Private, with the recruitment's password {privatePassword}", "NotPosted|private"));
+            }
+
+            return new ListingView(recruitment, party, result, true, false, null, posting, null, criteriaOpen);
         }
 
         var comparison = listingReader.ReadSeats(out var error) is { } listing
             ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
-        return new ListingView(recruitment, party, result, true, true, comparison, comparison.ForOwner(), null, criteriaOpen);
+        var privacy = privatePassword != null && listingReader.ReadPrivacy() is { } live ? ListingPassword.Compare(privatePassword, live) : null;
+        var changes = privacy == null ? comparison.ForOwner() : [.. comparison.ForOwner(), privacy];
+        return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy);
     }
 
     /// <summary>The party's listing as the freshest usable source shows it: Recruitment Criteria, then the listing (details or list).</summary>
@@ -124,7 +139,7 @@ internal sealed class ListingTracker(
     /// <summary>"Party Finder change needed" for each new difference, while the owner's listing is up and not being edited.</summary>
     private void NotifyOwner(ListingView view)
     {
-        if (!view.ListingActive || view.Comparison is not { Compared: true } || view.CriteriaWindowOpen)
+        if (!view.ListingActive || (view.Comparison is not { Compared: true } && view.PrivacyChange == null) || view.CriteriaWindowOpen)
         {
             // Not up, unreadable, or mid-edit in Recruitment Criteria (the masks there aren't posted yet): keep quiet.
             return;

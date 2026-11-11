@@ -30,6 +30,12 @@ internal sealed record CreateStatus(bool Busy, bool Succeeded, string? Error, IR
     public static CreateStatus Idle { get; } = new(false, false, null, []);
 }
 
+/// <summary>Where a password change or a call-in stands: running, or its outcome (Failed: an error, or the cooldown).</summary>
+internal sealed record ActionStatus(bool Busy, string? Message, bool Failed)
+{
+    public static ActionStatus Idle { get; } = new(false, null, false);
+}
+
 /// <summary>Everything the window shows about tenebris, captured at one moment.</summary>
 internal sealed record SessionSnapshot(
     Me? Me,
@@ -43,7 +49,9 @@ internal sealed record SessionSnapshot(
     IReadOnlySet<int> BusyRegistrations,
     string? ActionError,
     CreateStatus Create,
-    CreateStatus Sync);
+    CreateStatus Sync,
+    ActionStatus Password,
+    ActionStatus CallIn);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
@@ -70,6 +78,8 @@ internal sealed class TenebrisSession : IDisposable
     private string? actionError;
     private CreateStatus create = CreateStatus.Idle;
     private CreateStatus sync = CreateStatus.Idle;
+    private ActionStatus password = ActionStatus.Idle;
+    private ActionStatus callIn = ActionStatus.Idle;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private int knownPendingRecruitmentId;
@@ -102,7 +112,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync);
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn);
         }
     }
 
@@ -167,6 +177,180 @@ internal sealed class TenebrisSession : IDisposable
                 this.sync = CreateStatus.Idle;
             }
         }
+    }
+
+    /// <summary><c>POST /api/plugin/recruitment/password</c> setting it (1000-9999) or clearing it (null), on the leader's click only.</summary>
+    public void SetPassword(string? newPassword)
+        => this.ChangePassword(
+            (connection, ct) => this.api.SetPasswordAsync(connection, newPassword, ct),
+            r => r.Password == null ? "Password cleared." : $"Password set to {r.Password}.");
+
+    /// <summary><c>POST /api/plugin/recruitment/password</c> with <c>random</c>: tenebris picks one.</summary>
+    public void GeneratePassword()
+        => this.ChangePassword(
+            (connection, ct) => this.api.GeneratePasswordAsync(connection, ct),
+            r => $"New password: {r.Password}.");
+
+    private void ChangePassword(Func<TenebrisConnection, CancellationToken, Task<RecruitmentFetchResult>> call, Func<Recruitment, string> done)
+    {
+        lock (this.gate)
+        {
+            if (this.password.Busy)
+            {
+                return;
+            }
+
+            this.password = new ActionStatus(true, null, false);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await call(connection, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } seed)
+                {
+                    this.poller.Seed(seed);
+                }
+
+                lock (this.gate)
+                {
+                    if (result.Fresh is { } fresh)
+                    {
+                        this.SetRecruitment(fresh.Recruitment, notify: false);
+                        this.error = null;
+                        this.password = new ActionStatus(false, done(fresh.Recruitment), false);
+                    }
+                    else
+                    {
+                        this.SetNoneOpen();
+                        this.password = new ActionStatus(false, "You have no open recruitment on tenebris.", true);
+                    }
+                }
+            }
+            catch (TenebrisApiException e)
+            {
+                // 409: the recruitment changed at the same moment (as for a sync): it's fetched again below.
+                var message = e.Kind == TenebrisErrorKind.Conflict
+                    ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                    : e.Message;
+                lock (this.gate)
+                {
+                    this.password = new ActionStatus(false, message, true);
+                }
+
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.Forbidden)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e) when (!this.cts.IsCancellationRequested)
+            {
+                this.log.Error(e, "Changing the password failed unexpectedly");
+                lock (this.gate)
+                {
+                    this.password = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/call-in</c>: tenebris messages the accepted members who aren't in the party. Only
+    /// ever after the leader confirmed the list in the window.
+    /// </summary>
+    public void CallIn()
+    {
+        lock (this.gate)
+        {
+            if (this.callIn.Busy)
+            {
+                return;
+            }
+
+            this.callIn = new ActionStatus(true, null, false);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await this.api.CallInAsync(connection, this.cts.Token).ConfigureAwait(false);
+                if (result.Recruitment is { } seed)
+                {
+                    this.poller.Seed(seed);
+                }
+
+                lock (this.gate)
+                {
+                    if (result.Recruitment is { } fresh)
+                    {
+                        this.SetRecruitment(fresh.Recruitment, notify: false);
+                        this.error = null;
+                        this.callIn = new ActionStatus(false, result.CalledIn == 0
+                            ? "Nobody was called in: every accepted member is in the party, as far as tenebris knows."
+                            : $"Called in {result.CalledIn}.", false);
+                    }
+                    else
+                    {
+                        this.SetNoneOpen();
+                        this.callIn = new ActionStatus(false, "You have no open recruitment on tenebris.", true);
+                    }
+                }
+
+                this.log.Information($"[Call in] {result.CalledIn} called in.");
+            }
+            catch (TenebrisApiException e)
+            {
+                // 409: called in less than 2 minutes ago; the server's message says how long to wait.
+                lock (this.gate)
+                {
+                    this.callIn = new ActionStatus(false, e.Message, true);
+                }
+
+                if (e.Kind == TenebrisErrorKind.Forbidden)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e) when (!this.cts.IsCancellationRequested)
+            {
+                this.log.Error(e, "Calling in failed unexpectedly");
+                lock (this.gate)
+                {
+                    this.callIn = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                }
+            }
+        });
+    }
+
+    public void ResetCallInStatus()
+    {
+        lock (this.gate)
+        {
+            if (!this.callIn.Busy)
+            {
+                this.callIn = ActionStatus.Idle;
+            }
+        }
+    }
+
+    /// <summary>Caller holds the lock.</summary>
+    private void SetNoneOpen()
+    {
+        this.state = RecruitmentState.NoneOpen;
+        this.recruitment = null;
+        this.knownPending = null;
     }
 
     public void ResetCreateStatus()

@@ -19,6 +19,8 @@ This plugin runs on the leader's game client and:
 - compares that with your party's **live** listing (read from the game, locally) and lists what differs, under
   **Party Finder listing**; as the party leader it applies the changes when, and only when, you press **Apply to
   Party Finder**; as a member it tells you what to ask the party leader to change;
+- shows the recruitment's password for a private listing (and can make your listing private with it on Apply), and
+  calls in the accepted members who aren't in the party yet, through tenebris, when you press **Call everyone in**;
 - notifies you locally (toast and/or a line in your own chat log) when a new registration comes in or the listing
   needs a change. Nothing is sent anywhere.
 
@@ -76,6 +78,21 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
   for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.
 - **Update tenebris from the game** (or `/tenebris sync`): see below.
+- **Password**: the recruitment's password for a private listing (a number from 1000 to 9999), which you and your
+  co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has tenebris pick one; or
+  type your own and **Set** (anything outside 1000-9999, leading zeros included, is refused right there, in
+  tenebris's words); **Clear** removes it. If someone else changed the recruitment at the same moment (`409`), it's
+  fetched again and says so. Each is a tenebris call on your click (`POST /api/plugin/recruitment/password`).
+  The companion panel shows it with Copy.
+- **Call everyone in** (or `/tenebris callin`): when your private listing is ready, tenebris messages each accepted
+  member who isn't in the party yet (a Discord DM, if they allow it) that they can join now, with the password. It
+  first lists who'd be called and waits for you to confirm; nothing is sent before. "In the party" is what tenebris
+  knows from the last sync, so the list points out anyone who's in your party now but would still be called (sync
+  first to leave them out), and warns when your listing isn't up or isn't private with the password yet. It then
+  shows "Called in 2", or tenebris's message when it's within 2 minutes of the last call-in; the time of the last
+  call-in shows next to the button. Disabled while nobody is to be called.
+- **Accepted members** show whether they're **in the party** or **not joined yet** (tenebris's `inParty`, from the last
+  sync), and when the game's party says otherwise, both ("in the party now; tenebris says not joined yet (sync)").
 - **Slots** show the game's own icons: a role icon when a slot takes every level-capped job of a role (all four
   healers is the healer icon; every job is all three role icons), job icons for the rest, and the job icon of whoever
   holds a slot next to their name. Hover an icon for its name.
@@ -83,7 +100,7 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   viewing the party's), or the details of **your party's own listing** (the current party leader's; another party's
   listing doesn't count), a compact Tenebris panel sits next to that window (on its right, or its left when there's
   no room) with the recruitment, its slots, pending registrations with Accept/Decline, and the sync button with its
-  source, plus **Open Tenebris** (this plugin's window) and **Open in browser** (the recruitment's page on the
+  source, the password with Copy, plus **Open Tenebris** (this plugin's window) and **Open in browser** (the recruitment's page on the
   website). The list on its own gets no panel. With both open it goes with the one opened last. It follows the window
   and goes when it closes; it only reads where the windows are and which listing the details show. Turn it off with
   **Show next to my party's Party Finder windows** under Settings.
@@ -111,6 +128,12 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     comment, etc. are whatever you used last). If no duty is selected it stops and leaves the window to you.
   - Untick **Press Recruit Members for me** to have it stop with the Recruitment Criteria window open, so you check and
     submit yourself.
+  - Tick **Private, with the recruitment's password** (either mode; disabled while the recruitment has no password) to
+    have Apply also make the listing private with that password, as ticking Private and typing it in Recruitment
+    Criteria does (it writes `StoredRecruitmentInfo.Password`). The comparison then also flags a listing that isn't
+    private, or has another password; a private password outside 1000-9999 (including "private, nothing entered", which
+    the game stores as 0) is reported as set in game, not by tenebris. The plugin only ever writes 1000-9999. The
+    recruitment's reserved seats stay omitted as usual; private only decides who can see and join it.
 - There's no recorded "applied" state any more (no **Mark as applied** or **Forget**): the live listing is the truth.
   "Change needed" notifications stop while no recruitment is open.
 - Every step is logged under **Steps** and in `/xllog`. If a precondition fails (you're not the party leader, a window
@@ -390,6 +413,18 @@ Check, roughly in this order:
     Recruitment Criteria open, then the details, then only the list page. Then ask the leader to change a seat: one
     notification, worded to pass on.
 35. **Names**: "Led by", co-leaders, and "Connected as" show characters (or "a member"), never a Discord name.
+36. **The password field** (`StoredRecruitmentInfo.Password`, see `PartyFinderUi`): post a public listing and press
+    **Dump recruitment state** (expected `raw=10000 -> not private`). Then tick Private in Recruitment Criteria with no
+    password (expected 0, "set in game") and with 4271 (expected 4271). With the window open, the dump also shows its Private checkbox and
+    password field: they should agree with the raw value.
+37. **Private apply**: with a password on tenebris and **Private, with the recruitment's password** ticked, Apply in
+    each mode with **Press Recruit Members for me** off first: the window should show Private ticked with the
+    password (if it doesn't, the window isn't refreshed from the agent, but the submit should still post it private;
+    check from another character that the listing asks for the password). Then the comparison should say it matches;
+    untick Private by hand and resubmit: it should flag it.
+38. **Call everyone in**: with an accepted member not in the party, the confirmation should list them; confirm, and
+    check they got the message with the password. Press it again within 2 minutes: tenebris's wait message. Also
+    `/tenebris callin`, with and without a recruitment open.
 
 ## Troubleshooting
 

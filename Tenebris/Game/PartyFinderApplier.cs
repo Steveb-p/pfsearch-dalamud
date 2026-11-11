@@ -338,11 +338,13 @@ internal sealed class PartyFinderApplier : IDisposable
         return true;
     }
 
+    /// <param name="Password">The raw password value written (private mode), or null to leave the game's as it is.</param>
     private sealed record WriteResult(
         string? Error,
         ApplyContext? Context,
         SeatLayoutPlan? Plan,
-        bool NeedsReview);
+        bool NeedsReview,
+        ushort? Password = null);
 
     private unsafe WriteResult WriteSlots(bool editing)
     {
@@ -396,8 +398,25 @@ internal sealed class PartyFinderApplier : IDisposable
             return new WriteResult(string.Join(" ", plan.Errors), context, plan, false);
         }
 
+        // Private mode: the recruitment's password, as ticking Private and typing it in this window would set it.
+        ushort? password = null;
+        if (this.config.PrivateWithPassword && context.Recruitment.Password is { } wanted)
+        {
+            password = PartyFinderUi.EncodePassword(wanted, out var passwordError);
+            if (password == null)
+            {
+                return new WriteResult(passwordError, context, plan, false);
+            }
+        }
+
         var before = Enumerable.Range(0, seatCount).Select(i => PartyFinderSlotMask.ToHex(info->SlotFlags[i])).ToList();
         WriteMasks(info, plan);
+        if (password is { } raw)
+        {
+            info->Password = raw;
+            this.Step("Private, with the recruitment's password.");
+        }
+
         this.Step($"Seats before: {string.Join(", ", before)}");
         foreach (var seat in plan.Seats)
         {
@@ -414,10 +433,16 @@ internal sealed class PartyFinderApplier : IDisposable
                 this.Step("Warning: refreshing the window changed the slot masks; rewrote them. Consider turning off \"Refresh criteria window after writing\".");
                 WriteMasks(info, plan);
             }
+
+            if (password is { } raw2 && info->Password != raw2)
+            {
+                this.Step("Warning: refreshing the window changed the password; rewrote it.");
+                info->Password = raw2;
+            }
         }
 
         var needsReview = !editing && info->SelectedDutyId == 0;
-        return new WriteResult(null, context, plan, needsReview);
+        return new WriteResult(null, context, plan, needsReview, password);
     }
 
     private unsafe string? Submit(WriteResult write)
@@ -436,6 +461,10 @@ internal sealed class PartyFinderApplier : IDisposable
 
         // Same frame as the click: whatever the window did in between, the submit reads these.
         WriteMasks(&agent->StoredRecruitmentInfo, write.Plan);
+        if (write.Password is { } password)
+        {
+            agent->StoredRecruitmentInfo.Password = password;
+        }
 
         if (PartyFinderUi.ConditionSubmitCallbackValues is { } values)
         {

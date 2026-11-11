@@ -1,3 +1,5 @@
+using Tenebris.Core.Reconciliation;
+
 namespace Tenebris.Game;
 
 /// <summary>
@@ -102,6 +104,45 @@ internal static class PartyFinderUi
     /// TODO(in-game): "Dump recruitment state" with a raid, a roulette and a deep dungeon listing up.
     /// </summary>
     public const int DutyTypeOffset = 0x12;
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The private listing's password: StoredRecruitmentInfo.Password (ushort at 0x22). The Recruit button submits what
+    // the agent holds (PfPresets: "the checkbox is what the player sees and this is what the Recruit button actually
+    // reads"); the window's "Private" checkbox and password field only show it.
+    //
+    // - ClientStructs (dd57986b): "Not enabled is 10000, no password set is 0". No separate "private" flag in
+    //   RecruitmentSub; a received listing's JoinConditionFlags has a Private bit (1 << 1), the server's view of it.
+    // - PfPresets writes 10000 for a public listing and otherwise the password as a number, clamped to 0-9999 (0 when
+    //   its text doesn't parse), and also ticks FormPrivatePartyCheckbox and sets PasswordNumericInput.
+    // - PartyFinderPresets reads 10000 as "Password: None" and resets anything above 10000 to it.
+    // - dad (McVaxius) only ever writes 1000-9999 ("must be exactly four digits").
+    // - BlameSerena shows a set password with ToString("D4"): "0042" and 42 are the same password.
+    //
+    // So the value is the password's number. tenebris passwords are 1000-9999 (the contract), so the plugin only ever
+    // writes those, and reads any other raw value while private (0, "nothing entered" per ClientStructs; 1-999, a
+    // password typed with leading zeros; above 10000) as set in game rather than by tenebris.
+    // TODO(in-game): set a private listing by hand with no password, then 4271, and "Dump recruitment state" each time.
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>StoredRecruitmentInfo.Password for a listing that isn't private.</summary>
+    public const ushort PasswordNotPrivate = 10000;
+
+    /// <summary>The listing's privacy from the raw value: <see cref="PasswordNotPrivate"/>, or private with that value.</summary>
+    public static ListingPrivacy DecodePassword(ushort raw)
+        => raw == PasswordNotPrivate ? ListingPrivacy.NotPrivate : new ListingPrivacy(true, raw);
+
+    /// <summary>The raw value for a private listing with this password (1000-9999 only), or null with why.</summary>
+    public static ushort? EncodePassword(string password, out string error)
+    {
+        if (ListingPassword.ToNumber(password) is not { } number)
+        {
+            error = $"The recruitment's password \"{password}\" can't be used: it must be a number from 1000 to 9999. Set another on tenebris.";
+            return null;
+        }
+
+        error = "";
+        return (ushort)number;
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
     // Timing.

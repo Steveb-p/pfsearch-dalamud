@@ -158,6 +158,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
             ImGui.TextDisabled(recruitment.Duty.Name);
         }
 
+        this.panels.DrawPassword(recruitment, snapshot, compact: true);
         this.panels.DrawSlotsTable(recruitment, compact: true);
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);

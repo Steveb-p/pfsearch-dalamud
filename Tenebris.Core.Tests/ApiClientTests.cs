@@ -58,14 +58,14 @@ public class ApiClientTests
         { "id": 40, "position": 0, "status": "accepted", "job": "PLD",
           "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
           "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" },
-          "createdAt": "2026-11-03T17:40:00+00:00", "decidedAt": "2026-11-03T17:40:00+00:00" }
+          "createdAt": "2026-11-03T17:40:00+00:00", "decidedAt": "2026-11-03T17:40:00+00:00", "inParty": true }
         """;
 
     private const string HealerRegistration = """
         { "id": 41, "position": 1, "status": "accepted", "job": "WHM",
           "user": { "id": 7, "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" } },
           "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" },
-          "createdAt": "2026-11-03T18:02:11+00:00", "decidedAt": "2026-11-03T18:05:00+00:00" }
+          "createdAt": "2026-11-03T18:02:11+00:00", "decidedAt": "2026-11-03T18:05:00+00:00", "inParty": false }
         """;
 
     private const string PendingRegistration = """
@@ -93,6 +93,8 @@ public class ApiClientTests
             "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
             "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" }
           },
+          "password": "4271",
+          "calledInAt": null,
           "coLeaders": [ { "id": 7, "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" } } ],
           "yourRole": "leader",
           "slots": [

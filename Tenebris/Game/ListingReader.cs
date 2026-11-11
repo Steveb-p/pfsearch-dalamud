@@ -33,6 +33,13 @@ internal sealed unsafe class ListingReader(GameLookups gameData)
         return new ListingRead(listing, dutyType, dutyId, gameData.Duty(dutyType, dutyId));
     }
 
+    /// <summary>The listing's privacy: <c>StoredRecruitmentInfo.Password</c>, decoded (see <see cref="PartyFinderUi.DecodePassword"/>).</summary>
+    public ListingPrivacy? ReadPrivacy()
+    {
+        var agent = AgentLookingForGroup.Instance();
+        return agent == null ? null : PartyFinderUi.DecodePassword(agent->StoredRecruitmentInfo.Password);
+    }
+
     /// <summary>The seats and comment only: cheap enough to read every update (no sheet lookups).</summary>
     public ListingSnapshot? ReadSeats(out string error)
     {

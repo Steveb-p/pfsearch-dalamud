@@ -71,7 +71,7 @@ public sealed class Plugin : IDalamudPlugin
         var listingReader = new ListingReader(gameData);
         this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
         this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
-        this.tracker = new ListingTracker(this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, this.notifications);
+        this.tracker = new ListingTracker(this.config, this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, this.notifications);
         this.applier = new PartyFinderApplier(
             framework,
             gameGui,
@@ -120,7 +120,8 @@ public sealed class Plugin : IDalamudPlugin
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
             HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations). "
-                          + "\"/tenebris sync\" updates tenebris from your listing and party as they are in game.",
+                          + "\"/tenebris sync\" updates tenebris from your listing and party as they are in game. "
+                          + "\"/tenebris callin\" shows who \"Call everyone in\" would message, to confirm.",
         });
 
         pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
@@ -161,6 +162,20 @@ public sealed class Plugin : IDalamudPlugin
                 this.chatGui.Print("Updating tenebris from the game…", "Tenebris");
             }
 
+            return;
+        }
+
+        if (string.Equals(args.Trim(), "callin", StringComparison.OrdinalIgnoreCase))
+        {
+            // Nothing is sent from here: the window lists who'd be called and waits for the leader's confirmation.
+            if (this.session.GetRecruitment().State != RecruitmentState.Open)
+            {
+                this.chatGui.PrintError("You have no open recruitment on tenebris to call anyone in for.", "Tenebris");
+                return;
+            }
+
+            this.mainWindow.IsOpen = true;
+            this.mainWindow.RequestCallIn();
             return;
         }
 

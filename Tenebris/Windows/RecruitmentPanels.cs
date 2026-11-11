@@ -27,6 +27,7 @@ internal sealed class RecruitmentPanels(
 {
     private readonly Dictionary<int, int> pickedSlots = [];
     private string? syncError;
+    private string passwordInput = "";
 
     public JobIconRenderer Icons => icons;
 
@@ -77,7 +78,8 @@ internal sealed class RecruitmentPanels(
                 // No party to compare with (not logged in): what tenebris says.
                 if (slot.Accepted is { } a)
                 {
-                    this.DrawMember(a.Job, a.Character.NameWithWorld, ImGuiColors.DalamudWhite, iconSize);
+                    this.DrawMember(a.Job, a.Character.NameWithWorld, a.InParty ? ImGuiColors.HealerGreen : ImGuiColors.DalamudOrange, iconSize,
+                        a.InParty ? "in the party" : "not joined yet");
                 }
                 else if (slot.Occupant is { } o)
                 {
@@ -91,13 +93,19 @@ internal sealed class RecruitmentPanels(
                 continue;
             }
 
+            // The game's party says who's here now; an accepted registration's inParty says what tenebris knows (last sync).
+            var inPartyOnTenebris = slot.Accepted?.InParty ?? true;
             switch (desired.Kind)
             {
                 case SlotKind.Seated:
-                    this.DrawMember(desired.MemberJob, desired.MemberNameWithWorld!, ImGuiColors.HealerGreen, iconSize, compact ? null : "in the party");
+                    this.DrawMember(desired.MemberJob, desired.MemberNameWithWorld!, ImGuiColors.HealerGreen, iconSize,
+                        inPartyOnTenebris ? (compact ? null : "in the party") : (compact ? "here, not synced" : "in the party now; tenebris says not joined yet (sync)"));
                     break;
                 case SlotKind.Reserved:
-                    this.DrawMember(desired.MemberJob, desired.MemberNameWithWorld!, ImGuiColors.DalamudOrange, iconSize, compact ? "reserved" : "reserved (omitted until they join)");
+                    this.DrawMember(desired.MemberJob, desired.MemberNameWithWorld!, ImGuiColors.DalamudOrange, iconSize,
+                        slot.Accepted is { InParty: true }
+                            ? (compact ? "not here" : "not in the party now; tenebris says in the party (sync)")
+                            : (compact ? "not joined yet" : "not joined yet (seat omitted until they join)"));
                     break;
                 default:
                     if (desired.StaleOccupant != null)
@@ -178,6 +186,119 @@ internal sealed class RecruitmentPanels(
         if (more > 0 && ImGui.SmallButton($"{more} more in the Tenebris window"))
         {
             openMainWindow();
+        }
+    }
+
+    /// <summary>
+    /// The recruitment's password, with Copy. In full: also Generate, and a field to set or clear it (each a tenebris
+    /// call, on click only).
+    /// </summary>
+    public void DrawPassword(Recruitment recruitment, SessionSnapshot snapshot, bool compact)
+    {
+        using var id = ImRaii.PushId("password");
+        ImGui.AlignTextToFramePadding();
+        if (recruitment.Password is { } current)
+        {
+            ImGui.TextUnformatted("Password:");
+            ImGui.SameLine();
+            ImGui.TextColored(ImGuiColors.DalamudViolet, current);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Copy"))
+            {
+                ImGui.SetClipboardText(current);
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Copy the password, to paste into Recruitment Criteria's password field.");
+            }
+        }
+        else
+        {
+            ImGui.TextDisabled("No password.");
+        }
+
+        if (compact)
+        {
+            return;
+        }
+
+        var busy = snapshot.Password.Busy;
+        ImGui.SameLine();
+        using (ImRaii.Disabled(busy))
+        {
+            if (ImGui.SmallButton("Generate"))
+            {
+                session.GeneratePassword();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip("Have tenebris pick a new password (1000-9999). Accepted members see it on tenebris, and get it when called in.");
+        }
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(60 * ImGuiHelpers.GlobalScale);
+        ImGui.InputTextWithHint("##newPassword", "4271", ref this.passwordInput, 4, ImGuiInputTextFlags.CharsDecimal);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("A password of your own: a number from 1000 to 9999.");
+        }
+
+        var valid = ListingPassword.ToNumber(this.passwordInput) != null;
+        ImGui.SameLine();
+        using (ImRaii.Disabled(busy || !valid))
+        {
+            if (ImGui.SmallButton("Set"))
+            {
+                session.SetPassword(this.passwordInput);
+                this.passwordInput = "";
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(valid ? "Make this the recruitment's password on tenebris." : ListingPassword.RangeMessage);
+        }
+
+        if (this.passwordInput.Length == 4 && !valid)
+        {
+            // Refused here in tenebris's own words, rather than sending it to get a 422.
+            UiText.Error(ListingPassword.RangeMessage);
+        }
+
+        if (recruitment.Password != null)
+        {
+            ImGui.SameLine();
+            using (ImRaii.Disabled(busy))
+            {
+                if (ImGui.SmallButton("Clear"))
+                {
+                    session.SetPassword(null);
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip("Remove the password on tenebris. A private listing keeps whatever password it has in game.");
+            }
+        }
+
+        if (busy)
+        {
+            ImGui.TextDisabled("Saving…");
+        }
+        else if (snapshot.Password.Message is { } message)
+        {
+            if (snapshot.Password.Failed)
+            {
+                UiText.Error(message);
+            }
+            else
+            {
+                ImGui.TextDisabled(message);
+            }
         }
     }
 

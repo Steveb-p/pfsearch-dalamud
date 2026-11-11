@@ -26,6 +26,12 @@ public enum RecruitmentFetchKind
     NoneOpen,
 }
 
+/// <summary>The outcome of a call-in: how many were messaged and the recruitment as it is now; null when none is open (204).</summary>
+public sealed record CallInResult(int CalledIn, RecruitmentWithETag? Recruitment)
+{
+    public bool NoneOpen => this.Recruitment == null;
+}
+
 /// <summary>Result of a conditional <c>GET /api/plugin/recruitment</c>.</summary>
 public sealed record RecruitmentFetchResult(RecruitmentFetchKind Kind, RecruitmentWithETag? Fresh)
 {
@@ -131,6 +137,44 @@ public sealed class TenebrisApiClient : IDisposable
         return response.StatusCode == HttpStatusCode.NoContent
             ? RecruitmentFetchResult.None
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/password</c>: sets the open recruitment's password (1000-9999), or clears it with
+    /// null. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 422
+    /// (not 1000-9999) and 409 (a concurrent change; fetch it again) throw.
+    /// </summary>
+    public Task<RecruitmentFetchResult> SetPasswordAsync(TenebrisConnection connection, string? password, CancellationToken cancellationToken)
+        => this.PostPasswordAsync(connection, JsonSerializer.SerializeToUtf8Bytes(new SetPasswordRequest(password), TenebrisJson.Options), cancellationToken);
+
+    /// <summary><c>POST /api/plugin/recruitment/password</c> with <c>{ "random": true }</c>: tenebris generates one (1000-9999).</summary>
+    public Task<RecruitmentFetchResult> GeneratePasswordAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+        => this.PostPasswordAsync(connection, JsonSerializer.SerializeToUtf8Bytes(new RandomPasswordRequest(), TenebrisJson.Options), cancellationToken);
+
+    private async Task<RecruitmentFetchResult> PostPasswordAsync(TenebrisConnection connection, byte[] json, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/password", null, json, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? RecruitmentFetchResult.None
+            : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/call-in</c> (no body): tenebris messages the accepted members who aren't in the
+    /// party. 200 gives how many and the recruitment; 204 means none is open; 409 (within 2 minutes of the last call-in)
+    /// throws with the server's message saying how long to wait.
+    /// </summary>
+    public async Task<CallInResult> CallInAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/call-in", null, null, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NoContent)
+        {
+            return new CallInResult(0, null);
+        }
+
+        var body = await ReadBodyAsync<CallInResponse>(response, cancellationToken).ConfigureAwait(false);
+        var etag = response.Headers.ETag?.ToString() ?? BuildETag(body.Recruitment.Id, body.Recruitment.Revision);
+        return new CallInResult(body.CalledIn, new RecruitmentWithETag(body.Recruitment, etag));
     }
 
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>
