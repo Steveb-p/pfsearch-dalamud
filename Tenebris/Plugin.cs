@@ -35,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
     private readonly ListingCapture listingCapture;
+    private readonly CriteriaWatcher criteriaWatcher;
     private readonly IChatGui chatGui;
 
     public Plugin(
@@ -51,7 +52,8 @@ public sealed class Plugin : IDalamudPlugin
         IAddonLifecycle addonLifecycle,
         IGameInteropProvider gameInterop,
         IDataManager dataManager,
-        IPartyFinderGui partyFinderGui)
+        IPartyFinderGui partyFinderGui,
+        ITextureProvider textureProvider)
     {
         this.pluginInterface = pluginInterface;
         this.commandManager = commandManager;
@@ -81,9 +83,11 @@ public sealed class Plugin : IDalamudPlugin
 
         var listingReader = new ListingReader(dataManager);
         this.chatGui = chatGui;
-        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, log);
-        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.notifications);
+        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, dataManager, log);
+        this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
+        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session);
+        var panels = new RecruitmentPanels(this.session, this.tracker, this.gameSync, new JobIconRenderer(textureProvider, dataManager));
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -97,9 +101,15 @@ public sealed class Plugin : IDalamudPlugin
             listingReader,
             this.openRecruitmentWindow,
             this.gameSync,
-            this.listingCapture);
+            this.listingCapture,
+            panels);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
+        this.windowSystem.AddWindow(new PartyFinderCompanionWindow(this.config, this.session, panels, gameGui, () =>
+        {
+            this.mainWindow.IsOpen = true;
+            this.mainWindow.BringToFront();
+        }));
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
@@ -125,6 +135,7 @@ public sealed class Plugin : IDalamudPlugin
         this.mainWindow.Dispose();
         this.callbackLogger.Dispose();
         this.listingCapture.Dispose();
+        this.criteriaWatcher.Dispose();
         this.applier.Dispose();
         this.session.Dispose();
     }

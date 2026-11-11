@@ -32,10 +32,9 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly ListingReader listingReader;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private string? openFromListingError;
-    private string? syncError;
     private readonly GameSync gameSync;
     private readonly ListingCapture listingCapture;
-    private readonly Dictionary<int, int> pickedSlots = [];
+    private readonly RecruitmentPanels panels;
 
     public MainWindow(
         Configuration config,
@@ -50,7 +49,8 @@ internal sealed class MainWindow : Window, IDisposable
         ListingReader listingReader,
         OpenRecruitmentWindow openRecruitmentWindow,
         GameSync gameSync,
-        ListingCapture listingCapture)
+        ListingCapture listingCapture,
+        RecruitmentPanels panels)
         : base("Tenebris###TenebrisMain")
     {
         this.config = config;
@@ -66,6 +66,7 @@ internal sealed class MainWindow : Window, IDisposable
         this.openRecruitmentWindow = openRecruitmentWindow;
         this.gameSync = gameSync;
         this.listingCapture = listingCapture;
+        this.panels = panels;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -193,6 +194,18 @@ internal sealed class MainWindow : Window, IDisposable
             this.saveConfig();
         }
 
+        var companion = this.config.ShowNextToPartyFinder;
+        if (ImGui.Checkbox("Show next to the Party Finder", ref companion))
+        {
+            this.config.ShowNextToPartyFinder = companion;
+            this.saveConfig();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("A compact Tenebris panel beside the game's Party Finder window while it's open.");
+        }
+
         ImGui.Spacing();
     }
 
@@ -301,67 +314,8 @@ internal sealed class MainWindow : Window, IDisposable
 
         ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
                            + $" · revision {recruitment.Revision}");
-        this.DrawSync(snapshot);
+        this.panels.DrawSync(snapshot, compact: false);
         return recruitment;
-    }
-
-    /// <summary>"Update tenebris from the game": tenebris reshapes the recruitment to the listing as it is. Manual only.</summary>
-    private void DrawSync(SessionSnapshot snapshot)
-    {
-        var source = this.gameSync.Source();
-        var unavailable = source.Kind == SyncSourceKind.None ? source.Reason : null;
-        using (ImRaii.Disabled(unavailable != null || snapshot.Sync.Busy))
-        {
-            if (ImGui.Button(snapshot.Sync.Busy ? "Updating tenebris…" : "Update tenebris from the game"))
-            {
-                this.session.ResetSyncStatus();
-                this.syncError = this.gameSync.Start(fromCommand: false);
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            ImGui.SetTooltip(unavailable
-                             ?? "Send the listing's seats and the party as they are in game; tenebris reshapes the recruitment to match.\n"
-                             + source.Reason + "\nAlso: /tenebris sync");
-        }
-
-        if (this.gameSync.CapturedForCurrentLeader() is { } captured)
-        {
-            ImGui.SameLine();
-            var age = MemberSyncBuilder.FormatAge(captured.Age(DateTimeOffset.UtcNow));
-            if (captured.IsFresh(DateTimeOffset.UtcNow))
-            {
-                ImGui.TextDisabled($"party's listing seen {age} ago");
-            }
-            else
-            {
-                ImGui.TextColored(ImGuiColors.DalamudOrange, $"party's listing seen {age} ago: open the Party Finder to see it again");
-            }
-        }
-        else if (unavailable != null)
-        {
-            ImGui.SameLine();
-            ImGui.TextDisabled(unavailable);
-        }
-
-        if (this.syncError != null)
-        {
-            Error(this.syncError);
-        }
-        else if (snapshot.Sync.Error != null)
-        {
-            Error(snapshot.Sync.Error);
-            foreach (var violation in snapshot.Sync.Violations)
-            {
-                Error($"  {violation.Path}: {violation.Message}");
-            }
-        }
-        else if (snapshot.Sync.Succeeded)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(ImGuiColors.HealerGreen, "tenebris matches the game.");
-        }
     }
 
     /// <summary>
@@ -420,185 +374,20 @@ internal sealed class MainWindow : Window, IDisposable
     private void DrawComposition(Recruitment recruitment)
     {
         using var indent = ImRaii.PushIndent();
-        var view = this.tracker.Current is { } current && current.Recruitment.Id == recruitment.Id ? current : null;
-        using var table = ImRaii.Table("##composition", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
-        if (!table.Success)
-        {
-            return;
-        }
-
-        ImGui.TableSetupColumn("Slot", ImGuiTableColumnFlags.WidthFixed, 40 * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("Accepts");
-        ImGui.TableSetupColumn("State");
-        ImGui.TableHeadersRow();
-
-        foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
-        {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(Reconciler.Label(slot.Position));
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs));
-            ImGui.TableNextColumn();
-
-            var desired = view?.Result.Slots.FirstOrDefault(d => d.Position == slot.Position);
-            if (desired == null)
-            {
-                ImGui.TextUnformatted(slot.Accepted is { } a ? $"{a.Character.NameWithWorld} ({a.Job})" : "open");
-                continue;
-            }
-
-            var color = desired.Kind switch
-            {
-                SlotKind.Seated => ImGuiColors.HealerGreen,
-                SlotKind.Reserved => ImGuiColors.DalamudOrange,
-                _ => ImGuiColors.DalamudWhite,
-            };
-            ImGui.TextColored(color, desired.Describe());
-        }
+        this.panels.DrawSlotsTable(recruitment, compact: false);
     }
 
     private void DrawRegistrations(Recruitment recruitment, SessionSnapshot snapshot)
     {
-        var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
-        var pending = recruitment.Registrations.Where(r => r.IsPending).OrderBy(r => r.CreatedAt).ToList();
-        var waiting = pending.Where(r => r.IsWaitingWithoutSlot).ToList();
-        var withSlot = pending.Where(r => !r.IsWaitingWithoutSlot).ToList();
+        var pending = recruitment.Registrations.Count(r => r.IsPending);
         ImGui.Spacing();
-        if (!ImGui.CollapsingHeader($"Pending registrations ({pending.Count})###pending", ImGuiTreeNodeFlags.DefaultOpen))
+        if (!ImGui.CollapsingHeader($"Pending registrations ({pending})###pending", ImGuiTreeNodeFlags.DefaultOpen))
         {
             return;
         }
 
         using var indent = ImRaii.PushIndent();
-        if (snapshot.ActionError != null)
-        {
-            Error(snapshot.ActionError);
-        }
-
-        if (pending.Count == 0)
-        {
-            ImGui.TextDisabled("Nobody is waiting.");
-            return;
-        }
-
-        if (withSlot.Count > 0)
-        {
-            this.DrawPendingTable("##pending", recruitment, withSlot, snapshot, closed);
-        }
-
-        if (waiting.Count > 0)
-        {
-            ImGui.Spacing();
-            ImGui.TextUnformatted($"Waiting without a slot ({waiting.Count})");
-            ImGui.TextDisabled("A sync removed the slot they asked for. Accept into an open slot that takes their job, or decline.");
-            this.DrawPendingTable("##waiting", recruitment, waiting, snapshot, closed);
-        }
-    }
-
-    private void DrawPendingTable(string id, Recruitment recruitment, IReadOnlyList<Registration> registrations, SessionSnapshot snapshot, bool closed)
-    {
-        using var table = ImRaii.Table(id, 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
-        if (!table.Success)
-        {
-            return;
-        }
-
-        ImGui.TableSetupColumn("Character");
-        ImGui.TableSetupColumn("Slot / job", ImGuiTableColumnFlags.WidthFixed, 90 * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("Asked", ImGuiTableColumnFlags.WidthFixed, 90 * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, 200 * ImGuiHelpers.GlobalScale);
-
-        foreach (var registration in registrations)
-        {
-            using var rowId = ImRaii.PushId(registration.Id);
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(registration.Character.NameWithWorld);
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetTooltip($"tenebris user: {registration.User.DisplayName}");
-            }
-
-            ImGui.TableNextColumn();
-            var slotLabel = registration.Position is { } position ? Reconciler.Label(position) : "none";
-            ImGui.TextUnformatted($"{slotLabel} / {registration.Job}");
-            ImGui.TableNextColumn();
-            ImGui.TextDisabled(FormatAgo(registration.CreatedAt));
-            ImGui.TableNextColumn();
-
-            var busy = snapshot.BusyRegistrations.Contains(registration.Id);
-            if (registration.IsWaitingWithoutSlot)
-            {
-                this.DrawAcceptIntoSlot(recruitment, registration, busy || closed);
-            }
-            else
-            {
-                var slotTaken = recruitment.Slots.FirstOrDefault(s => s.Position == registration.Position)?.IsTaken == true;
-                using (ImRaii.Disabled(busy || closed || slotTaken))
-                {
-                    if (ImGui.SmallButton("Accept"))
-                    {
-                        this.session.Accept(registration);
-                    }
-                }
-
-                if (slotTaken && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                {
-                    ImGui.SetTooltip("That slot is taken.");
-                }
-            }
-
-            ImGui.SameLine();
-            using (ImRaii.Disabled(busy || closed))
-            {
-                if (ImGui.SmallButton("Decline"))
-                {
-                    this.session.Decline(registration);
-                }
-            }
-        }
-    }
-
-    /// <summary>For a registration waiting without a slot: pick an open slot that takes its job, then accept into it.</summary>
-    private void DrawAcceptIntoSlot(Recruitment recruitment, Registration registration, bool disabled)
-    {
-        var candidates = recruitment.Slots.Where(s => !s.IsTaken && s.Takes(registration.Job)).OrderBy(s => s.Position).ToList();
-        if (candidates.Count == 0)
-        {
-            ImGui.TextDisabled("no open slot takes " + registration.Job);
-            return;
-        }
-
-        if (!this.pickedSlots.TryGetValue(registration.Id, out var picked) || candidates.All(s => s.Position != picked))
-        {
-            picked = candidates[0].Position;
-        }
-
-        ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo("##slot", $"slot {Reconciler.Label(picked)}"))
-        {
-            if (combo.Success)
-            {
-                foreach (var slot in candidates)
-                {
-                    if (ImGui.Selectable($"slot {Reconciler.Label(slot.Position)}: {PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs)}", slot.Position == picked))
-                    {
-                        picked = slot.Position;
-                    }
-                }
-            }
-        }
-
-        this.pickedSlots[registration.Id] = picked;
-        ImGui.SameLine();
-        using (ImRaii.Disabled(disabled))
-        {
-            if (ImGui.SmallButton("Accept"))
-            {
-                this.session.Accept(registration, picked);
-            }
-        }
+        this.panels.DrawRegistrations(recruitment, snapshot);
     }
 
     // ---- Party Finder ----------------------------------------------------------------------------------------------
@@ -829,7 +618,7 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Dump the party's received listing"))
+        if (ImGui.Button("Dump the party's received listing and criteria"))
         {
             this.DumpCapturedListing();
         }
@@ -853,6 +642,13 @@ internal sealed class MainWindow : Window, IDisposable
     /// <summary>Logs the party's listing as last received while browsing the Party Finder, and what a member sync would send.</summary>
     private void DumpCapturedListing()
     {
+        var source = this.gameSync.Source();
+        this.callbackLogger.Add($"Sync source: {source.Kind}: {source.Reason}");
+        if (this.gameSync.CriteriaCheck() is { } criteria)
+        {
+            this.callbackLogger.Add($"Recruitment Criteria: {(criteria.Usable ? "usable" : "not usable")}: {criteria.Reason}");
+        }
+
         var captured = this.gameSync.CapturedForCurrentLeader() ?? this.listingCapture.LatestFromAnyMember;
         if (captured == null)
         {
@@ -861,14 +657,15 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         var now = DateTimeOffset.UtcNow;
-        this.callbackLogger.Add($"Received listing {captured.ListingId} by {captured.RecruiterNameWithWorld} (content id {captured.RecruiterContentId:X}), "
+        this.callbackLogger.Add($"{(captured.FromDetails ? "Listing details" : "Received listing")} {captured.ListingId} by {captured.RecruiterNameWithWorld} (content id {captured.RecruiterContentId:X}), "
                                 + $"{MemberSyncBuilder.FormatAge(captured.Age(now))} ago: {captured.SlotsFilled}/{captured.SlotsAvailable} filled, {captured.Parties} party");
         for (var i = 0; i < captured.Seats.Count; i++)
         {
             var seat = captured.Seats[i];
             this.callbackLogger.Add($"  seat {i + 1}{(i < captured.SlotsAvailable ? "" : " (beyond slots available)")}: "
                                     + $"job present {seat.JobPresentClassJobId} ({JobCatalog.CodeForClassJobId(seat.JobPresentClassJobId) ?? "-"}), "
-                                    + $"accepts {PartyFinderSlotMask.ToHex(seat.Mask)} {PartyFinderSlotMask.Describe(seat.Mask)}");
+                                    + $"accepts {PartyFinderSlotMask.ToHex(seat.Mask)} {PartyFinderSlotMask.Describe(seat.Mask)}"
+                                    + (captured.FromDetails ? $", member={seat.MemberContentId:X}" : ""));
         }
 
         var party = this.partyProvider.Capture();
@@ -928,35 +725,9 @@ internal sealed class MainWindow : Window, IDisposable
 
     // ---- Helpers ---------------------------------------------------------------------------------------------------
 
-    private static void Error(string message)
-    {
-        using (ImRaii.PushColor(ImGuiCol.Text, ImGuiColors.DalamudRed))
-        {
-            ImGui.TextWrapped(message);
-        }
-    }
+    private static void Error(string message) => UiText.Error(message);
 
-    private static void Warning(string message)
-    {
-        using (ImRaii.PushColor(ImGuiCol.Text, ImGuiColors.DalamudYellow))
-        {
-            ImGui.TextWrapped(message);
-        }
-    }
+    private static void Warning(string message) => UiText.Warning(message);
 
-    private static string FormatAgo(DateTimeOffset at)
-    {
-        var ago = DateTimeOffset.UtcNow - at;
-        if (ago < TimeSpan.FromMinutes(1))
-        {
-            return $"{Math.Max(0, (int)ago.TotalSeconds)} s ago";
-        }
-
-        if (ago < TimeSpan.FromHours(1))
-        {
-            return $"{(int)ago.TotalMinutes} min ago";
-        }
-
-        return ago < TimeSpan.FromDays(1) ? $"{(int)ago.TotalHours} h ago" : at.ToLocalTime().ToString("d MMM HH:mm");
-    }
+    private static string FormatAgo(DateTimeOffset at) => UiText.Ago(at);
 }

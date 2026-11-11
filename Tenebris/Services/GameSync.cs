@@ -12,9 +12,10 @@ namespace Tenebris.Services;
 /// the recruitment to match. Only ever on the player's click or <c>/tenebris sync</c>; never automatic. Framework thread.
 /// </summary>
 /// <remarks>
-/// Two sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
-/// recruitment data; or, for a member (typically a co-leader) when someone else leads the party, the party leader's
-/// listing as this client last received it while the player browsed the Party Finder (<see cref="ListingCapture"/>).
+/// Three sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
+/// recruitment data; or, for a member (typically a co-leader) when someone else leads the party, the party's
+/// Recruitment Criteria as this client last held them (<see cref="CriteriaWatcher"/>), else the party leader's listing
+/// as this client last received it while the player browsed the Party Finder (<see cref="ListingCapture"/>).
 /// </remarks>
 internal sealed class GameSync(
     TenebrisSession session,
@@ -22,6 +23,7 @@ internal sealed class GameSync(
     PartySnapshotProvider partyProvider,
     ListingReader listingReader,
     ListingCapture listingCapture,
+    CriteriaWatcher criteriaWatcher,
     NotificationService notifications)
 {
     /// <summary>Which source a sync would use right now, or why there's none.</summary>
@@ -45,13 +47,23 @@ internal sealed class GameSync(
             return new SyncSource(SyncSourceKind.None, "Log in to a character first.");
         }
 
+        var now = DateTimeOffset.UtcNow;
         return SyncSource.Choose(
             party.IsLocalPlayerLeader,
             GameUi.IsRecruiting(),
             party.IsInParty ? party.PartyLeader() : null,
+            this.CriteriaCheck(party, now),
             listingCapture.Latest,
-            DateTimeOffset.UtcNow);
+            now);
     }
+
+    /// <summary>For a member: whether the Recruitment Criteria this client holds can stand for the party; null if never seen.</summary>
+    public CriteriaCheck? CriteriaCheck() => this.CriteriaCheck(partyProvider.Capture(), DateTimeOffset.UtcNow);
+
+    private CriteriaCheck? CriteriaCheck(PartySnapshot party, DateTimeOffset now)
+        => party.IsInParty && !party.IsLocalPlayerLeader && criteriaWatcher.Current() is { } criteria
+            ? Core.Drafting.CriteriaCheck.Evaluate(criteria, party.ToSeatedMembers(), now)
+            : null;
 
     /// <summary>The party leader's listing as last received, when there is one from the current party leader.</summary>
     public CapturedListing? CapturedForCurrentLeader()
@@ -79,7 +91,16 @@ internal sealed class GameSync(
         var reserved = tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
 
         SyncDraft draft;
-        if (source.Kind == SyncSourceKind.OwnListing)
+        if (source.Kind == SyncSourceKind.Criteria)
+        {
+            if (criteriaWatcher.Current() is not { } criteria)
+            {
+                return "The Recruitment Criteria aren't available any more.";
+            }
+
+            draft = CriteriaSyncBuilder.Build(criteria, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow);
+        }
+        else if (source.Kind == SyncSourceKind.OwnListing)
         {
             if (listingReader.Read(out var error) is not { } read)
             {

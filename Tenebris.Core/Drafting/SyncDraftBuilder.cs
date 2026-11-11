@@ -30,6 +30,7 @@ public static class SyncDraftBuilder
     {
         var blockers = new List<string>();
         var seating = ListingSeating.Resolve(listing, party);
+        blockers.AddRange(ListingSeating.OwnListingProblems(seating, party));
         var seats = new List<SyncSeat>();
         foreach (var seat in seating.Seats)
         {

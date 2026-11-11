@@ -48,6 +48,7 @@ public static class RecruitmentDraftBuilder
 
         var seating = ListingSeating.Resolve(listing, party);
         warnings.AddRange(seating.Warnings);
+        blockers.AddRange(ListingSeating.OwnListingProblems(seating, party));
 
         var leaderSeat = seating.Seats.FirstOrDefault(s => s.Member?.IsLocalPlayer == true);
         slots.Add(new DraftSlot(leaderSeat?.Index ?? 0, leaderJob != null ? [leaderJob] : [], [], true));

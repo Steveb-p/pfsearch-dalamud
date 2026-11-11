@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Tenebris.Core.Drafting;
 
@@ -10,6 +11,9 @@ public enum SyncSourceKind
     /// <summary>The local player is the party leader with their listing up: read it from the game's own recruitment data.</summary>
     OwnListing,
 
+    /// <summary>Someone else leads the party: use the party's Recruitment Criteria as this client last held them.</summary>
+    Criteria,
+
     /// <summary>Someone else leads the party: use their listing as this client last received it in the Party Finder.</summary>
     CapturedListing,
 }
@@ -18,12 +22,20 @@ public enum SyncSourceKind
 public sealed record SyncSource(SyncSourceKind Kind, string Reason)
 {
     /// <summary>
-    /// Which data a sync uses: the leader's own listing when they're the party leader with it up, else the party
-    /// leader's listing as last received while browsing the Party Finder, if it's fresh. Never triggers a refresh.
+    /// Which data a sync uses, in this order: the party leader's own listing (they're the party leader with it up);
+    /// the party's Recruitment Criteria when they're fresh and consistent; the party leader's listing as last received
+    /// while browsing the Party Finder, if fresh; else nothing, with what to do. Never triggers a refresh.
     /// </summary>
     /// <param name="partyLeader">The in-game party leader, or null when solo or unknown.</param>
-    /// <param name="captured">The last listing received from the current party leader, or null.</param>
-    public static SyncSource Choose(bool isLocalPlayerPartyLeader, bool ownListingUp, SeatedMember? partyLeader, CapturedListing? captured, DateTimeOffset now)
+    /// <param name="criteria">The Recruitment Criteria check, or null when the window hasn't been opened.</param>
+    /// <param name="captured">The last listing received from anyone in the party, or null.</param>
+    public static SyncSource Choose(
+        bool isLocalPlayerPartyLeader,
+        bool ownListingUp,
+        SeatedMember? partyLeader,
+        CriteriaCheck? criteria,
+        CapturedListing? captured,
+        DateTimeOffset now)
     {
         if (isLocalPlayerPartyLeader)
         {
@@ -37,16 +49,27 @@ public sealed record SyncSource(SyncSourceKind Kind, string Reason)
             return new SyncSource(SyncSourceKind.None, "You're not in a party.");
         }
 
-        if (captured == null || !captured.IsListingOf(partyLeader))
+        if (criteria is { Usable: true })
         {
-            return new SyncSource(SyncSourceKind.None,
-                $"{partyLeader.NameWithWorld} leads the party. Open the Party Finder and find their listing, so this client receives it, then sync.");
+            return new SyncSource(SyncSourceKind.Criteria, criteria.Reason);
         }
 
-        var age = MemberSyncBuilder.FormatAge(captured.Age(now));
-        return captured.IsFresh(now)
-            ? new SyncSource(SyncSourceKind.CapturedListing, $"Uses {partyLeader.NameWithWorld}'s listing as the Party Finder showed it {age} ago.")
-            : new SyncSource(SyncSourceKind.None,
-                $"{partyLeader.NameWithWorld}'s listing was last seen {age} ago. Open the Party Finder and find it again, then sync.");
+        var ownCaptured = captured != null && captured.IsListingOf(partyLeader) ? captured : null;
+        if (ownCaptured != null && ownCaptured.IsFresh(now))
+        {
+            return new SyncSource(SyncSourceKind.CapturedListing,
+                $"Uses {partyLeader.NameWithWorld}'s listing as the Party Finder showed it {MemberSyncBuilder.FormatAge(ownCaptured.Age(now))} ago.");
+        }
+
+        var why = new List<string>();
+        if (criteria is { Usable: false })
+        {
+            why.Add(criteria.Reason);
+        }
+
+        why.Add(ownCaptured == null
+            ? $"Open Recruitment Criteria for your party, or find {partyLeader.NameWithWorld}'s listing in the Party Finder, then sync."
+            : $"{partyLeader.NameWithWorld}'s listing was last seen {MemberSyncBuilder.FormatAge(ownCaptured.Age(now))} ago. Open the Party Finder and find it again, or open Recruitment Criteria, then sync.");
+        return new SyncSource(SyncSourceKind.None, string.Join(" ", why));
     }
 }

@@ -49,6 +49,12 @@ public static class MemberSyncBuilder
             return new SyncDraft([], blockers, warnings);
         }
 
+        // A listing's details also say who sits where: when every filled seat names someone in the party, use that
+        // exactly instead of matching by job.
+        var byId = party.Where(m => m.ContentId != 0).GroupBy(m => m.ContentId).ToDictionary(g => g.Key, g => g.First());
+        var exact = filled.All(s => s.MemberContentId != 0 && byId.ContainsKey(s.MemberContentId))
+                    && filled.Select(s => s.MemberContentId).Distinct().Count() == filled.Count;
+
         var unassigned = party.ToList();
         var seats = new List<SyncSeat>();
         for (var i = 0; i < shown.Count; i++)
@@ -57,7 +63,7 @@ public static class MemberSyncBuilder
             if (seat.IsFilled)
             {
                 var job = JobCatalog.CodeForClassJobId(seat.JobPresentClassJobId);
-                var member = PickMember(unassigned, job, firstSeat: i == 0);
+                var member = exact ? byId[seat.MemberContentId] : PickMember(unassigned, job, firstSeat: i == 0);
                 if (member == null)
                 {
                     blockers.Add($"Seat {i + 1} shows someone on {job ?? $"job {seat.JobPresentClassJobId}"}, but {(i == 0 ? "the party leader isn't" : "nobody else in your party is")} on that job. "

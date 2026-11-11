@@ -92,16 +92,31 @@ public class SyncDraftBuilderTests
     }
 
     [Fact]
-    public void WithoutSeatingThePartySitsInTheFirstSeatsLeaderFirst()
+    public void WithoutSeatingOnlyThePartyLeaderIsPlacedAndNobodyElseIsGuessed()
     {
         var listing = Listing(new ListingSeat(0, Mask("PLD"), 0), new ListingSeat(1, Mask("SAM"), 0), new ListingSeat(2, Mask("WHM"), 0));
 
-        var draft = SyncDraftBuilder.Build(listing, [Random, Leader], 0);
+        var solo = SyncDraftBuilder.Build(listing, [Leader], 0);
+        Assert.True(solo.CanSend);
+        Assert.Equal("Tessa Ulmo", solo.Seats[0].Occupant!.Name);
+        Assert.Contains(solo.Warnings, w => w.Contains("taking seat 1 as the party leader's"));
 
-        Assert.Equal("Tessa Ulmo", draft.Seats[0].Occupant!.Name);
-        Assert.Equal("Random Player", draft.Seats[1].Occupant!.Name);
-        Assert.Equal(["WHM"], draft.Seats[2].Open);
-        Assert.Contains(draft.Warnings, w => w.Contains("doesn't say who sits where"));
+        var withRandom = SyncDraftBuilder.Build(listing, [Random, Leader], 0);
+        Assert.False(withRandom.CanSend);
+        Assert.Contains(withRandom.Blockers, b => b.Contains("Random Player@Cerberus isn't seated"));
+    }
+
+    [Fact]
+    public void TheOwnerPathRefusesListingDataThatIsntTheLocalPlayers()
+    {
+        // The local player is a member now; seat 1 still holds them from when they led (the log's 22:35 dump).
+        var me = Leader with { IsPartyLeader = false };
+        var partyLeader = Random with { IsPartyLeader = true };
+
+        var draft = SyncDraftBuilder.Build(OwnersListing(), [me, partyLeader], 0);
+
+        Assert.False(draft.CanSend);
+        Assert.Contains(draft.Blockers, b => b.Contains("You're not the party leader"));
     }
 
     [Fact]

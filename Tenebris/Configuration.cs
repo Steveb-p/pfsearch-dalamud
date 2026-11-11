@@ -41,6 +41,9 @@ public sealed class Configuration : IPluginConfiguration
     // Version 2 configs may still carry an "Origin" (who was seated when the plugin opened a recruitment from the
     // listing). tenebris records them as occupants now; Dalamud's loader skips the unknown property.
 
+    /// <summary>Show a compact Tenebris panel beside the game's Party Finder window while it's open.</summary>
+    public bool ShowNextToPartyFinder { get; set; } = true;
+
     public bool NotifyToast { get; set; } = true;
 
     public bool NotifyChat { get; set; } = true;

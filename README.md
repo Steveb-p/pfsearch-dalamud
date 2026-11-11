@@ -66,6 +66,13 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
   for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.
 - **Update tenebris from the game** (or `/tenebris sync`): see below.
+- **Slots** show the game's own icons: a role icon when a slot takes every level-capped job of a role (all four
+  healers is the healer icon; every job is all three role icons), job icons for the rest, and the job icon of whoever
+  holds a slot next to their name. Hover an icon for its name.
+- **Beside the Party Finder**: while the game's Party Finder window is open, a compact Tenebris panel sits next to it
+  (on its right, or its left when there's no room) with the recruitment, its slots, pending registrations with
+  Accept/Decline, and the sync button with its source. It follows the window and goes when it closes; it only reads
+  where the window is. Turn it off with **Show next to the Party Finder** under Settings.
 - **Pending Party Finder changes**: what would change in the listing, slot by slot. Greyed entries are bookkeeping
   only (someone joined into an open slot; the game already seated them) and need no apply.
 - **Apply to Party Finder**: brings the listing in line. Two modes:
@@ -155,10 +162,21 @@ slot, and any reserved ones.
 
 #### Syncing as a party member (not the party leader)
 
-A co-leader who sits in the party while someone else leads it in game (and owns the listing) can sync too, from the
-party's listing as **their own client** last received it in the Party Finder.
+A co-leader who sits in the party while someone else leads it in game (and owns the listing) can sync too, from what
+**their own client** has seen of the party's listing. Two sources, used in this order:
 
-- Open the Party Finder and find your party's listing (the page that shows it is enough). The plugin keeps the most
+1. **The party's Recruitment Criteria.** Open the Party Finder and press its **Recruitment Criteria** button (as a
+   member it shows your party's criteria). The plugin reads them (`StoredRecruitmentInfo`, locally) while the window is
+   open, and keeps what they were when it last opened, refreshed or closed. It only uses them when they're your party's
+   (seat 1 is the party leader's content id), consistent (everyone in the party sits in exactly one seat, nobody else
+   does) and fresh (the window is open, or was within 5 minutes). Seats are matched to party members by content id,
+   exactly. If they're out of date (say, two people joined since), it names who isn't seated and tells you to reopen
+   Recruitment Criteria, or falls back to the listing below.
+2. **The party leader's listing as received** in the Party Finder: on a page of the list, or in the listing's details
+   (opening your party's listing). The details also say who sits in each seat (content ids), and then members are
+   placed by that, exactly, instead of by job:
+
+- Find your party's listing in the Party Finder (the page that shows it is enough). The plugin keeps the most
   recent listing whose recruiter is your current party leader, as Dalamud's `IPartyFinderGui.ReceiveListing` hands it
   over. It never refreshes or requests anything itself: only what arrives because you opened or browsed the window.
 - The Recruitment section shows how long ago the party's listing was seen. Older than 5 minutes, or never seen, and
@@ -167,8 +185,11 @@ party's listing as **their own client** last received it in the Party Finder.
   job: the party leader to seat 1, everyone else in seat order (in party order among members on the same job). If the
   listing and the party don't line up (a different number of people, or a job nobody is on), it refuses rather than
   guess. Open seats and the other checks are as for the leader's sync.
-- The button's tooltip says which source it will use: your own listing (party leader with the listing up) or the
-  party leader's listing as received. Applying to the listing stays with the party leader.
+- The button's tooltip and the line beside it say which source it will use and how old it is: your own listing
+  (party leader with the listing up), the Recruitment Criteria, or the party leader's listing as received. Applying
+  to the listing stays with the party leader.
+- Your own listing data is only used when you're the party leader and sit in its seat 1, with everyone in the party
+  seated in it: an old listing of yours (from before someone else led) is refused rather than read as the party's.
 
 ### How tenebris slots map to in-game seats
 
@@ -281,6 +302,23 @@ Check, roughly in this order:
 23. **Recruiter fields in a cross-world party**: the dump's recruiter name, home world and content id should be the
     party leader's, also when the party is cross-world (where the party comes from the cross-realm proxy). If the
     content id is 0, name + home world must match exactly.
+24. **Recruitment Criteria as a member**: with someone else leading, open Recruitment Criteria for your party and press
+    **Dump recruitment state** while it's open. Does opening it refresh `StoredRecruitmentInfo` with the current
+    seating (the party leader in seat 1, everyone seated)? The 22:35 dump in the first test session had the local
+    player in seat 1 and two members unseated, with the window not open: was that left over from an earlier open, or
+    from the client's own old listing (`OwnListingId` was 2)? Then press **Dump the party's received listing and
+    criteria**: it should say the criteria are usable.
+25. **Does `PostRefresh` fire** for `LookingForGroupCondition` when the criteria update while it's open (someone joins
+    or leaves, the leader edits the listing)? Turn on the event logger and watch for `PostRefresh` lines; the plugin
+    also re-reads the data on every setup, refresh and close.
+26. **The listing's details**: as a member, open your party's listing's details in the Party Finder and press **Dump
+    the party's received listing and criteria**. It should say "Listing details", with the age reset, the jobs per seat
+    and `member=` content ids for the people in it. Do the jobs and content ids line up with the party (the details
+    struct's `Jobs` and `MemberContentIds` are assumed to be per seat, like the list's)?
+27. **The panel beside the Party Finder**: it should sit flush against the Party Finder's right edge (or left, near the
+    screen's right edge), follow it when dragged, scale with the UI scale, and vanish when the window closes.
+28. **Icons**: role icons for full roles (e.g. a PLD/WAR/DRK/GNB slot shows the tank icon), job icons otherwise, and
+    the right names on hover.
 
 ## Troubleshooting
 

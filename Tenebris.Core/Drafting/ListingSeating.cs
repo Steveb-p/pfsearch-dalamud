@@ -28,7 +28,13 @@ public enum SeatKind
 
 public sealed record ResolvedSeat(int Index, SeatKind Kind, SeatedMember? Member, ulong Mask);
 
-public sealed record SeatingResult(IReadOnlyList<ResolvedSeat> Seats, IReadOnlyList<string> Warnings);
+/// <param name="Unseated">Party members no seat holds: the data predates them joining. Never guessed into a seat.</param>
+/// <param name="Strangers">Seats holding a content id that isn't in the party (someone who left, or another party's data).</param>
+public sealed record SeatingResult(
+    IReadOnlyList<ResolvedSeat> Seats,
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<SeatedMember> Unseated,
+    IReadOnlyList<int> Strangers);
 
 /// <summary>
 /// Who sits where in the leader's listing: party members by the content ids the listing records, the rest open or
@@ -58,30 +64,49 @@ public static class ListingSeating
             seats.Add(new ResolvedSeat(seat.Index, seat.Mask == PartyFinderSlotMask.Omitted ? SeatKind.Omitted : SeatKind.Open, null, seat.Mask));
         }
 
-        // Everyone in the party sits somewhere. Whoever the listing doesn't place yet (the seating not filled in, or
-        // lagging behind a join) takes the first seat no member holds, which is where the game seats them: the party
-        // leader first, then the others in order.
+        // Never guess who sits where. The one rule the game guarantees is that the party leader sits in seat 1, so when
+        // the data records no seating at all, seat 1 is the party leader's; anyone else it doesn't seat stays unseated.
         var seated = seats.Where(s => s.Member != null).Select(s => s.Member!).ToHashSet();
-        var missing = party.Where(m => !seated.Contains(m)).OrderByDescending(m => m.IsLocalPlayer).ToList();
-        if (missing.Count > 0)
+        var unseated = party.Where(m => !seated.Contains(m)).ToList();
+        var anySeating = listing.Seats.Any(s => s.MemberContentId != 0);
+        var leader = party.FirstOrDefault(m => m.IsPartyLeader) ?? party.FirstOrDefault(m => m.IsLocalPlayer);
+        if (!anySeating && leader != null && unseated.Contains(leader) && seats.Count > 0)
         {
-            warnings.Add(missing.Count == party.Count
-                ? $"The listing doesn't say who sits where; assuming the party sits in the first {party.Count} seat(s)."
-                : $"The listing doesn't seat {string.Join(", ", missing.Select(m => m.NameWithWorld))} yet; assuming the next seat(s).");
-            foreach (var member in missing)
-            {
-                var free = seats.FindIndex(s => s.Member == null);
-                if (free < 0)
-                {
-                    warnings.Add($"{member.NameWithWorld} has no seat left in the listing.");
-                    continue;
-                }
-
-                seats[free] = seats[free] with { Kind = SeatKind.Member, Member = member };
-            }
+            seats[0] = seats[0] with { Kind = SeatKind.Member, Member = leader };
+            unseated.Remove(leader);
+            warnings.Add("The listing doesn't record who sits where; taking seat 1 as the party leader's.");
         }
 
-        return new SeatingResult(seats, warnings);
+        var strangers = listing.Seats.Where(s => s.MemberContentId != 0 && !byId.ContainsKey(s.MemberContentId)).Select(s => s.Index).ToList();
+        return new SeatingResult(seats, warnings, unseated, strangers);
+    }
+
+    /// <summary>
+    /// Problems with reading this data as the local player's own listing: they must be the party leader, sit in seat 1,
+    /// and everyone in the party must have a seat in it.
+    /// </summary>
+    public static IReadOnlyList<string> OwnListingProblems(SeatingResult seating, IReadOnlyList<SeatedMember> party)
+    {
+        var problems = new List<string>();
+        var self = party.FirstOrDefault(m => m.IsLocalPlayer);
+        if (self != null && party.Any(m => m.IsPartyLeader) && !self.IsPartyLeader)
+        {
+            problems.Add("You're not the party leader, so this client's listing data isn't the party's listing.");
+        }
+
+        var first = seating.Seats.FirstOrDefault();
+        if (self != null && first?.Member is { } sitter && sitter != self)
+        {
+            problems.Add($"Seat 1 of this client's listing data is {sitter.NameWithWorld}'s, not yours: it isn't your current listing.");
+        }
+
+        if (seating.Unseated.Count > 0)
+        {
+            problems.Add($"{string.Join(", ", seating.Unseated.Select(m => m.NameWithWorld))} {(seating.Unseated.Count == 1 ? "isn't" : "aren't")} seated in the listing data yet: "
+                         + "it predates them joining. Open your listing (Recruitment Criteria) once, then try again.");
+        }
+
+        return problems;
     }
 
     /// <summary>A seated member as a tenebris occupant, or null (with why) when their job can't be a tenebris slot's.</summary>

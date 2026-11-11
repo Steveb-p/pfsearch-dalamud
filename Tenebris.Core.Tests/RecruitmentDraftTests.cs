@@ -119,7 +119,7 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
-    public void TheLeadersSeatIsFoundByContentId()
+    public void ListingDataWithSomeoneElseInSeatOneIsntYourListing()
     {
         var listing = Listing("",
             new ListingSeat(0, Mask("SAM"), MemberId),
@@ -128,10 +128,20 @@ public class RecruitmentDraftTests
 
         var draft = Build(listing);
 
-        Assert.Equal(1, draft.Slots[0].SeatIndex);
-        Assert.Equal([1, 2], draft.Slots.Select(s => s.SeatIndex));
-        Assert.Equal("Early Bird@Lich", Assert.Single(draft.Occupants).NameWithWorld);
-        Assert.Empty(draft.Warnings);
+        Assert.Contains(draft.Blockers, b => b.Contains("Seat 1 of this client's listing data is Early Bird@Lich's, not yours"));
+    }
+
+    [Fact]
+    public void AMemberWhoIsntThePartyLeaderCantDraftFromTheirOwnOldData()
+    {
+        // The log's case: the client still held its own earlier listing (the local player in seat 1), but someone else
+        // leads the party now.
+        var me = new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, IsLocalPlayer: true);
+        var partyLeader = Member with { IsPartyLeader = true };
+
+        var draft = Build(TypicalListing(), party: [me, partyLeader]);
+
+        Assert.Contains(draft.Blockers, b => b.Contains("You're not the party leader"));
     }
 
     [Fact]
@@ -143,7 +153,8 @@ public class RecruitmentDraftTests
 
         Assert.Equal(0, draft.Slots[0].SeatIndex);
         Assert.Equal(2, draft.Slots.Count);
-        Assert.Contains(draft.Warnings, w => w.Contains("assuming the party sits in the first 1 seat"));
+        Assert.Contains(draft.Warnings, w => w.Contains("taking seat 1 as the party leader's"));
+        Assert.Empty(draft.Blockers);
     }
 
     [Fact]
@@ -167,15 +178,14 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
-    public void AMemberTheListingDoesntSeatYetTakesTheNextSeat()
+    public void AMemberTheListingDoesntSeatYetIsNotGuessedIntoASeat()
     {
         var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask("SAM"), 0), new ListingSeat(2, Mask(TestData.Healers), 0));
 
         var draft = Build(listing, party: [new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, true), Member]);
 
-        Assert.Equal("Early Bird@Lich", Assert.Single(draft.Occupants).NameWithWorld);
-        Assert.Equal([0, 2], draft.Slots.Select(s => s.SeatIndex));
-        Assert.Contains(draft.Warnings, w => w.Contains("doesn't seat Early Bird@Lich"));
+        Assert.Empty(draft.Occupants);
+        Assert.Contains(draft.Blockers, b => b.Contains("Early Bird@Lich isn't seated in the listing data yet"));
     }
 
     [Fact]

@@ -6,7 +6,8 @@ namespace Tenebris.Core.Drafting;
 /// <summary>One seat of a listing as the Party Finder sends it to anyone browsing.</summary>
 /// <param name="Mask">The jobs it accepts (the listing's slot flags; same bits as <c>PartyFinderSlotMask</c>).</param>
 /// <param name="JobPresentClassJobId">ClassJob row id of whoever sits there, 0 when nobody does.</param>
-public sealed record CapturedSeat(ulong Mask, uint JobPresentClassJobId)
+/// <param name="MemberContentId">Content id of whoever sits there, when the data has it (a listing's details do; the list doesn't); else 0.</param>
+public sealed record CapturedSeat(ulong Mask, uint JobPresentClassJobId, ulong MemberContentId = 0)
 {
     public bool IsFilled => this.JobPresentClassJobId != 0;
 }
@@ -35,7 +36,8 @@ public sealed record CapturedListing(
     int SlotsAvailable,
     int SlotsFilled,
     int Parties,
-    DateTimeOffset SeenAt)
+    DateTimeOffset SeenAt,
+    bool FromDetails = false)
 {
     /// <summary>Older than this and the member sync refuses it: the party may well have changed since.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);

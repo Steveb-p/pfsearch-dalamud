@@ -166,57 +166,45 @@ public class MemberSyncBuilderTests
     }
 }
 
-public class SyncSourceTests
+
+public class ListingDetailsTests
 {
+    private const uint Pld = 19, Sam = 34;
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-11T20:00:00+00:00");
+
     private static readonly SeatedMember PartyLeader = new("Party Leader", "Twintania", "PLD", 0xAAAA, IsPartyLeader: true);
+    private static readonly SeatedMember Me = new("Co Leader", "Omega", "SAM", 0xBBBB, IsLocalPlayer: true);
+    private static readonly SeatedMember OtherSam = new("Other Sam", "Lich", "SAM", 0xCCCC);
 
-    private static CapturedListing Captured(DateTimeOffset seenAt, ulong recruiter = 0xAAAA)
-        => new(1, "Party Leader", "Twintania", recruiter, [], 0, 0, 1, seenAt);
+    private static CapturedListing Details(params CapturedSeat[] seats)
+        => new(1, "Party Leader", "Twintania", 0xAAAA, seats, seats.Length, seats.Count(s => s.IsFilled), 1, Now, FromDetails: true);
 
     [Fact]
-    public void ThePartyLeaderWithTheirListingUpUsesTheirOwnListing()
+    public void ContentIdsFromAListingsDetailsPlaceMembersExactly()
     {
-        var source = SyncSource.Choose(true, true, PartyLeader, Captured(Now), Now);
-        Assert.Equal(SyncSourceKind.OwnListing, source.Kind);
+        // Two SAMs: by job they'd go in party order (Other Sam first); the details say otherwise.
+        var listing = Details(
+            new CapturedSeat(PartyFinderSlotMask.ForJob("PLD"), Pld, 0xAAAA),
+            new CapturedSeat(PartyFinderSlotMask.ForJob("SAM"), Sam, 0xBBBB),
+            new CapturedSeat(PartyFinderSlotMask.ForJob("SAM"), Sam, 0xCCCC));
+
+        var draft = MemberSyncBuilder.Build(listing, [PartyLeader, OtherSam, Me], 0, Now);
+
+        Assert.True(draft.CanSend);
+        Assert.Equal("Co Leader", draft.Seats[1].Occupant!.Name);
+        Assert.Equal("Other Sam", draft.Seats[2].Occupant!.Name);
     }
 
     [Fact]
-    public void ThePartyLeaderWithoutAListingCantSync()
+    public void WithoutUsableContentIdsItFallsBackToJobs()
     {
-        var source = SyncSource.Choose(true, false, PartyLeader, null, Now);
-        Assert.Equal(SyncSourceKind.None, source.Kind);
-        Assert.Contains("listing up first", source.Reason);
-    }
+        var listing = Details(
+            new CapturedSeat(PartyFinderSlotMask.ForJob("PLD"), Pld, 0xAAAA),
+            new CapturedSeat(PartyFinderSlotMask.ForJob("SAM"), Sam, 0xDDDD)); // not in the party
 
-    [Fact]
-    public void AMemberWithAFreshCapturedListingUsesIt()
-    {
-        var source = SyncSource.Choose(false, false, PartyLeader, Captured(Now.AddMinutes(-2)), Now);
-        Assert.Equal(SyncSourceKind.CapturedListing, source.Kind);
-        Assert.Contains("Party Leader@Twintania's listing", source.Reason);
-        Assert.Contains("2 min ago", source.Reason);
-    }
+        var draft = MemberSyncBuilder.Build(listing, [PartyLeader, Me], 0, Now);
 
-    [Fact]
-    public void AMemberWithAStaleListingIsToldToLookAgain()
-    {
-        var source = SyncSource.Choose(false, false, PartyLeader, Captured(Now.AddMinutes(-7)), Now);
-        Assert.Equal(SyncSourceKind.None, source.Kind);
-        Assert.Contains("last seen 7 min ago", source.Reason);
-        Assert.Contains("Open the Party Finder", source.Reason);
+        Assert.True(draft.CanSend);
+        Assert.Equal("Co Leader", draft.Seats[1].Occupant!.Name);
     }
-
-    [Fact]
-    public void AMemberWithoutTheirLeadersListingIsToldToFindIt()
-    {
-        Assert.Equal(SyncSourceKind.None, SyncSource.Choose(false, false, PartyLeader, null, Now).Kind);
-        var someoneElses = SyncSource.Choose(false, false, PartyLeader, Captured(Now, recruiter: 0xEEEE), Now);
-        Assert.Equal(SyncSourceKind.None, someoneElses.Kind);
-        Assert.Contains("find their listing", someoneElses.Reason);
-    }
-
-    [Fact]
-    public void WithoutAPartyThereIsNothingToSync()
-        => Assert.Equal(SyncSourceKind.None, SyncSource.Choose(false, false, null, Captured(Now), Now).Kind);
 }
