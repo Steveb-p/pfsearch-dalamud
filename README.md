@@ -69,10 +69,13 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 - **Slots** show the game's own icons: a role icon when a slot takes every level-capped job of a role (all four
   healers is the healer icon; every job is all three role icons), job icons for the rest, and the job icon of whoever
   holds a slot next to their name. Hover an icon for its name.
-- **Beside the Party Finder**: while the game's Party Finder window is open, a compact Tenebris panel sits next to it
-  (on its right, or its left when there's no room) with the recruitment, its slots, pending registrations with
-  Accept/Decline, and the sync button with its source. It follows the window and goes when it closes; it only reads
-  where the window is. Turn it off with **Show next to the Party Finder** under Settings.
+- **Beside your party's Party Finder windows**: while **Recruitment Criteria** is open (you editing yours, or a member
+  viewing the party's), or the details of **your party's own listing** (the current party leader's; another party's
+  listing doesn't count), a compact Tenebris panel sits next to that window (on its right, or its left when there's
+  no room) with the recruitment, its slots, pending registrations with Accept/Decline, and the sync button with its
+  source. The list on its own gets no panel. With both open it goes with the one opened last. It follows the window
+  and goes when it closes; it only reads where the windows are and which listing the details show. Turn it off with
+  **Show next to my party's Party Finder windows** under Settings.
 - **Pending Party Finder changes**: what would change in the listing, slot by slot. Greyed entries are bookkeeping
   only (someone joined into an open slot; the game already seated them) and need no apply.
 - **Apply to Party Finder**: brings the listing in line. Two modes:
@@ -315,8 +318,10 @@ Check, roughly in this order:
     the party's received listing and criteria**. It should say "Listing details", with the age reset, the jobs per seat
     and `member=` content ids for the people in it. Do the jobs and content ids line up with the party (the details
     struct's `Jobs` and `MemberContentIds` are assumed to be per seat, like the list's)?
-27. **The panel beside the Party Finder**: it should sit flush against the Party Finder's right edge (or left, near the
-    screen's right edge), follow it when dragged, scale with the UI scale, and vanish when the window closes.
+27. **The panel beside your party's Party Finder windows**: it should appear with Recruitment Criteria (as leader and
+    as a member) and with your party's listing's details, not with another party's details or the list alone. It
+    should sit flush against that window's right edge (or left, near the screen's right edge), follow it when dragged,
+    scale with the UI scale, switch to whichever of the two you opened last, and vanish when that window closes.
 28. **Icons**: role icons for full roles (e.g. a PLD/WAR/DRK/GNB slot shows the tank icon), job icons otherwise, and
     the right names on hover.
 

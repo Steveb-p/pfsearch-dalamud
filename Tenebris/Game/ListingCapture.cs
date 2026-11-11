@@ -95,6 +95,19 @@ internal sealed unsafe class ListingCapture : IDisposable
         this.addonLifecycle.UnregisterListener(this.OnDetailEvent);
     }
 
+    /// <summary>Whether the listing details the game holds are the current party leader's listing (yours, when you lead). Framework thread.</summary>
+    public bool DetailsShowPartyLeadersListing()
+    {
+        var agent = AgentLookingForGroup.Instance();
+        if (agent == null || agent->LastViewedListing.LeaderContentId == 0)
+        {
+            return false;
+        }
+
+        var leader = this.partyProvider.Capture().PartyLeader();
+        return leader != null && leader.ContentId == agent->LastViewedListing.LeaderContentId;
+    }
+
     private void OnDetailEvent(AddonEvent type, AddonArgs args) => this.CaptureFromDetails(forceParty: true);
 
     /// <summary>Takes the listing the details window shows (or last showed), if it's the party leader's.</summary>

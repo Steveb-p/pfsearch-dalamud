@@ -195,7 +195,7 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         var companion = this.config.ShowNextToPartyFinder;
-        if (ImGui.Checkbox("Show next to the Party Finder", ref companion))
+        if (ImGui.Checkbox("Show next to my party's Party Finder windows", ref companion))
         {
             this.config.ShowNextToPartyFinder = companion;
             this.saveConfig();
@@ -203,7 +203,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("A compact Tenebris panel beside the game's Party Finder window while it's open.");
+            ImGui.SetTooltip("A compact Tenebris panel beside Recruitment Criteria, or your party's listing's details, while either is open.");
         }
 
         ImGui.Spacing();

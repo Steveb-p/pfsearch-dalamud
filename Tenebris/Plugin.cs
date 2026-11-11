@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderApplier applier;
     private readonly PfCallbackLogger callbackLogger;
     private readonly MainWindow mainWindow;
+    private readonly PartyFinderCompanionWindow companionWindow;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
     private readonly ListingCapture listingCapture;
@@ -105,11 +106,12 @@ public sealed class Plugin : IDalamudPlugin
             panels);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
-        this.windowSystem.AddWindow(new PartyFinderCompanionWindow(this.config, this.session, panels, gameGui, () =>
+        this.companionWindow = new PartyFinderCompanionWindow(this.config, this.session, panels, gameGui, addonLifecycle, this.listingCapture, () =>
         {
             this.mainWindow.IsOpen = true;
             this.mainWindow.BringToFront();
-        }));
+        });
+        this.windowSystem.AddWindow(this.companionWindow);
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
@@ -134,6 +136,7 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.RemoveAllWindows();
         this.mainWindow.Dispose();
         this.callbackLogger.Dispose();
+        this.companionWindow.Dispose();
         this.listingCapture.Dispose();
         this.criteriaWatcher.Dispose();
         this.applier.Dispose();
