@@ -8,43 +8,59 @@ using Tenebris.Game;
 namespace Tenebris.Services;
 
 /// <summary>
-/// "Update tenebris from the game": reads the live listing and the party (locally) and sends them to tenebris, which
-/// reshapes the recruitment to match. Only ever on the leader's click or <c>/tenebris sync</c>; never automatic.
-/// Framework thread.
+/// "Update tenebris from the game": sends the party's listing and the party (read locally) to tenebris, which reshapes
+/// the recruitment to match. Only ever on the player's click or <c>/tenebris sync</c>; never automatic. Framework thread.
 /// </summary>
+/// <remarks>
+/// Two sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
+/// recruitment data; or, for a member (typically a co-leader) when someone else leads the party, the party leader's
+/// listing as this client last received it while the player browsed the Party Finder (<see cref="ListingCapture"/>).
+/// </remarks>
 internal sealed class GameSync(
     TenebrisSession session,
     ListingTracker tracker,
     PartySnapshotProvider partyProvider,
     ListingReader listingReader,
+    ListingCapture listingCapture,
     NotificationService notifications)
 {
-    /// <summary>Why a sync can't be started right now, or null when it can.</summary>
-    public string? Unavailable()
+    /// <summary>Which source a sync would use right now, or why there's none.</summary>
+    public SyncSource Source()
     {
         var (state, recruitment) = session.GetRecruitment();
         if (state != RecruitmentState.Open || recruitment == null)
         {
-            return state == RecruitmentState.NoneOpen ? "You have no open recruitment on tenebris." : "tenebris hasn't answered yet.";
+            return new SyncSource(SyncSourceKind.None,
+                state == RecruitmentState.NoneOpen ? "You have no open recruitment on tenebris." : "tenebris hasn't answered yet.");
         }
 
         if (recruitment.IsClosedAt(DateTimeOffset.UtcNow))
         {
-            return "The recruitment is closed.";
+            return new SyncSource(SyncSourceKind.None, "The recruitment is closed.");
         }
 
         var party = partyProvider.Capture();
         if (!party.IsLoggedIn)
         {
-            return "Log in to a character first.";
+            return new SyncSource(SyncSourceKind.None, "Log in to a character first.");
         }
 
-        if (!party.IsLocalPlayerLeader)
-        {
-            return "Only the party leader, who owns the listing, can update tenebris from it.";
-        }
+        return SyncSource.Choose(
+            party.IsLocalPlayerLeader,
+            GameUi.IsRecruiting(),
+            party.IsInParty ? party.PartyLeader() : null,
+            listingCapture.Latest,
+            DateTimeOffset.UtcNow);
+    }
 
-        return GameUi.IsRecruiting() ? null : "Put your Party Finder listing up first.";
+    /// <summary>The party leader's listing as last received, when there is one from the current party leader.</summary>
+    public CapturedListing? CapturedForCurrentLeader()
+    {
+        var party = partyProvider.Capture();
+        return party.IsInParty && !party.IsLocalPlayerLeader && party.PartyLeader() is { } leader && listingCapture.Latest is { } latest
+               && latest.IsListingOf(leader)
+            ? latest
+            : null;
     }
 
     /// <summary>Starts a sync, or says why it can't (blockers included).</summary>
@@ -52,20 +68,36 @@ internal sealed class GameSync(
     /// <returns>Why nothing was sent, or null when the request went out.</returns>
     public string? Start(bool fromCommand)
     {
-        if (this.Unavailable() is { } why)
+        var source = this.Source();
+        if (source.Kind == SyncSourceKind.None)
         {
-            return why;
-        }
-
-        if (listingReader.Read(out var error) is not { } read)
-        {
-            return error;
+            return source.Reason;
         }
 
         var party = partyProvider.Capture();
         tracker.Update(force: true);
         var reserved = tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
-        var draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved);
+
+        SyncDraft draft;
+        if (source.Kind == SyncSourceKind.OwnListing)
+        {
+            if (listingReader.Read(out var error) is not { } read)
+            {
+                return error;
+            }
+
+            draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved);
+        }
+        else
+        {
+            if (listingCapture.Latest is not { } captured)
+            {
+                return "The party's listing isn't available any more.";
+            }
+
+            draft = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow);
+        }
+
         if (!draft.CanSend)
         {
             return string.Join(" ", draft.Blockers);

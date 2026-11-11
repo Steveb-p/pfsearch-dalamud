@@ -34,6 +34,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
+    private readonly ListingCapture listingCapture;
     private readonly IChatGui chatGui;
 
     public Plugin(
@@ -49,7 +50,8 @@ public sealed class Plugin : IDalamudPlugin
         INotificationManager notificationManager,
         IAddonLifecycle addonLifecycle,
         IGameInteropProvider gameInterop,
-        IDataManager dataManager)
+        IDataManager dataManager,
+        IPartyFinderGui partyFinderGui)
     {
         this.pluginInterface = pluginInterface;
         this.commandManager = commandManager;
@@ -79,7 +81,8 @@ public sealed class Plugin : IDalamudPlugin
 
         var listingReader = new ListingReader(dataManager);
         this.chatGui = chatGui;
-        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.notifications);
+        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, log);
+        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.notifications);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session);
         this.mainWindow = new MainWindow(
             this.config,
@@ -93,7 +96,8 @@ public sealed class Plugin : IDalamudPlugin
             partyProvider,
             listingReader,
             this.openRecruitmentWindow,
-            this.gameSync);
+            this.gameSync,
+            this.listingCapture);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
 
@@ -120,6 +124,7 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.RemoveAllWindows();
         this.mainWindow.Dispose();
         this.callbackLogger.Dispose();
+        this.listingCapture.Dispose();
         this.applier.Dispose();
         this.session.Dispose();
     }

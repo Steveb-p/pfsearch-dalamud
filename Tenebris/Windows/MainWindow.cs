@@ -34,6 +34,7 @@ internal sealed class MainWindow : Window, IDisposable
     private string? openFromListingError;
     private string? syncError;
     private readonly GameSync gameSync;
+    private readonly ListingCapture listingCapture;
     private readonly Dictionary<int, int> pickedSlots = [];
 
     public MainWindow(
@@ -48,7 +49,8 @@ internal sealed class MainWindow : Window, IDisposable
         PartySnapshotProvider partyProvider,
         ListingReader listingReader,
         OpenRecruitmentWindow openRecruitmentWindow,
-        GameSync gameSync)
+        GameSync gameSync,
+        ListingCapture listingCapture)
         : base("Tenebris###TenebrisMain")
     {
         this.config = config;
@@ -63,6 +65,7 @@ internal sealed class MainWindow : Window, IDisposable
         this.listingReader = listingReader;
         this.openRecruitmentWindow = openRecruitmentWindow;
         this.gameSync = gameSync;
+        this.listingCapture = listingCapture;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -305,7 +308,8 @@ internal sealed class MainWindow : Window, IDisposable
     /// <summary>"Update tenebris from the game": tenebris reshapes the recruitment to the listing as it is. Manual only.</summary>
     private void DrawSync(SessionSnapshot snapshot)
     {
-        var unavailable = this.gameSync.Unavailable();
+        var source = this.gameSync.Source();
+        var unavailable = source.Kind == SyncSourceKind.None ? source.Reason : null;
         using (ImRaii.Disabled(unavailable != null || snapshot.Sync.Busy))
         {
             if (ImGui.Button(snapshot.Sync.Busy ? "Updating tenebris…" : "Update tenebris from the game"))
@@ -318,7 +322,27 @@ internal sealed class MainWindow : Window, IDisposable
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             ImGui.SetTooltip(unavailable
-                             ?? "Send your listing's seats and party as they are in game; tenebris reshapes the recruitment to match. Also: /tenebris sync");
+                             ?? "Send the listing's seats and the party as they are in game; tenebris reshapes the recruitment to match.\n"
+                             + source.Reason + "\nAlso: /tenebris sync");
+        }
+
+        if (this.gameSync.CapturedForCurrentLeader() is { } captured)
+        {
+            ImGui.SameLine();
+            var age = MemberSyncBuilder.FormatAge(captured.Age(DateTimeOffset.UtcNow));
+            if (captured.IsFresh(DateTimeOffset.UtcNow))
+            {
+                ImGui.TextDisabled($"party's listing seen {age} ago");
+            }
+            else
+            {
+                ImGui.TextColored(ImGuiColors.DalamudOrange, $"party's listing seen {age} ago: open the Party Finder to see it again");
+            }
+        }
+        else if (unavailable != null)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled(unavailable);
         }
 
         if (this.syncError != null)
@@ -805,6 +829,12 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         ImGui.SameLine();
+        if (ImGui.Button("Dump the party's received listing"))
+        {
+            this.DumpCapturedListing();
+        }
+
+        ImGui.SameLine();
         if (ImGui.Button("Clear"))
         {
             this.callbackLogger.Clear();
@@ -817,6 +847,37 @@ internal sealed class MainWindow : Window, IDisposable
             {
                 ImGui.TextUnformatted(entry);
             }
+        }
+    }
+
+    /// <summary>Logs the party's listing as last received while browsing the Party Finder, and what a member sync would send.</summary>
+    private void DumpCapturedListing()
+    {
+        var captured = this.gameSync.CapturedForCurrentLeader() ?? this.listingCapture.LatestFromAnyMember;
+        if (captured == null)
+        {
+            this.callbackLogger.Add("No listing from anyone in your party received yet. Open the Party Finder and find it.");
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        this.callbackLogger.Add($"Received listing {captured.ListingId} by {captured.RecruiterNameWithWorld} (content id {captured.RecruiterContentId:X}), "
+                                + $"{MemberSyncBuilder.FormatAge(captured.Age(now))} ago: {captured.SlotsFilled}/{captured.SlotsAvailable} filled, {captured.Parties} party");
+        for (var i = 0; i < captured.Seats.Count; i++)
+        {
+            var seat = captured.Seats[i];
+            this.callbackLogger.Add($"  seat {i + 1}{(i < captured.SlotsAvailable ? "" : " (beyond slots available)")}: "
+                                    + $"job present {seat.JobPresentClassJobId} ({JobCatalog.CodeForClassJobId(seat.JobPresentClassJobId) ?? "-"}), "
+                                    + $"accepts {PartyFinderSlotMask.ToHex(seat.Mask)} {PartyFinderSlotMask.Describe(seat.Mask)}");
+        }
+
+        var party = this.partyProvider.Capture();
+        var reserved = this.tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
+        var sync = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, now);
+        this.callbackLogger.Add("Member sync would send: " + string.Join(", ", sync.Seats.Select(s => s.Occupant is { } o ? $"{o.NameWithWorld} ({o.Job})" : "open " + string.Join("/", s.Open!))));
+        foreach (var line in sync.Blockers.Concat(sync.Warnings))
+        {
+            this.callbackLogger.Add("  " + line);
         }
     }
 

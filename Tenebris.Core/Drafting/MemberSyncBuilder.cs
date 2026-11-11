@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
+
+namespace Tenebris.Core.Drafting;
+
+/// <summary>
+/// Builds the sync body for a party member who isn't the party leader, from the party's listing as this client last
+/// received it while browsing the Party Finder, plus the party list. Same body as the leader's sync.
+/// </summary>
+/// <remarks>
+/// The listing only says which job sits in each filled seat, so filled seats are matched to party members by job:
+/// the party leader to seat 1 (the game always seats them there), everyone else in seat order, in party order among
+/// members on the same job. If the listing and the party don't line up (a different number of people, or a job
+/// nobody in the party is on), the listing is out of date and nothing is guessed.
+/// </remarks>
+public static class MemberSyncBuilder
+{
+    /// <param name="party">Everyone in the party in party order, with the party leader marked.</param>
+    /// <param name="reservedSlots">Slots tenebris will keep on top of the seats (accepted members not in the party).</param>
+    public static SyncDraft Build(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now)
+    {
+        var blockers = new List<string>();
+        var warnings = new List<string>();
+
+        if (!listing.IsFresh(now))
+        {
+            blockers.Add($"Your party's listing was last seen {FormatAge(listing.Age(now))} ago. Open the Party Finder and find it again first.");
+        }
+
+        if (listing.Parties > 1)
+        {
+            blockers.Add("That's an alliance listing; only normal parties can be synced.");
+        }
+
+        var shown = listing.ShownSeats();
+        var filled = shown.Where(s => s.IsFilled).ToList();
+        if (filled.Count != listing.SlotsFilled)
+        {
+            warnings.Add($"The listing says {listing.SlotsFilled} seat(s) are filled but shows {filled.Count}.");
+        }
+
+        if (filled.Count != party.Count)
+        {
+            blockers.Add($"The listing shows {filled.Count} people in the party, but your party has {party.Count}. "
+                         + "It's out of date: open the Party Finder and find your party's listing again.");
+            return new SyncDraft([], blockers, warnings);
+        }
+
+        var unassigned = party.ToList();
+        var seats = new List<SyncSeat>();
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var seat = shown[i];
+            if (seat.IsFilled)
+            {
+                var job = JobCatalog.CodeForClassJobId(seat.JobPresentClassJobId);
+                var member = PickMember(unassigned, job, firstSeat: i == 0);
+                if (member == null)
+                {
+                    blockers.Add($"Seat {i + 1} shows someone on {job ?? $"job {seat.JobPresentClassJobId}"}, but {(i == 0 ? "the party leader isn't" : "nobody else in your party is")} on that job. "
+                                 + "The listing is out of date (or someone changed job): open the Party Finder and find your party's listing again.");
+                    continue;
+                }
+
+                unassigned.Remove(member);
+                if (ListingSeating.ToOccupant(member, out var problem) is { } occupant)
+                {
+                    seats.Add(SyncSeat.Seated(occupant));
+                }
+                else
+                {
+                    blockers.Add(problem);
+                }
+
+                continue;
+            }
+
+            if (seat.Mask == PartyFinderSlotMask.Omitted)
+            {
+                continue;
+            }
+
+            var (jobs, dropped) = RecruitmentDraftBuilder.SplitJobs(seat.Mask);
+            if (jobs.Count == 0)
+            {
+                blockers.Add(RecruitmentDraftBuilder.NoJobMessage(i, dropped));
+                continue;
+            }
+
+            seats.Add(SyncSeat.OpenFor(jobs));
+        }
+
+        var total = shown.Count(s => s.IsFilled || s.Mask != PartyFinderSlotMask.Omitted) + reservedSlots;
+        if (total > RecruitmentDraftBuilder.MaxSlots)
+        {
+            blockers.Add($"The listing's {total - reservedSlots} seat(s) plus {reservedSlots} slot(s) reserved for accepted members who aren't in the party make {total}; "
+                         + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most.");
+        }
+
+        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, warnings);
+    }
+
+    /// <summary>
+    /// Seat 1 is the party leader's, so it only matches them (when the party leader is known). Every other seat takes
+    /// the first unassigned member on its job, in party order.
+    /// </summary>
+    private static SeatedMember? PickMember(List<SeatedMember> unassigned, string? job, bool firstSeat)
+    {
+        bool OnJob(SeatedMember m) => string.Equals(m.JobCode, job, StringComparison.OrdinalIgnoreCase);
+
+        var leader = unassigned.FirstOrDefault(m => m.IsPartyLeader);
+        if (firstSeat && leader != null)
+        {
+            return OnJob(leader) ? leader : null;
+        }
+
+        return unassigned.FirstOrDefault(m => !m.IsPartyLeader && OnJob(m));
+    }
+
+    public static string FormatAge(TimeSpan age)
+        => age < TimeSpan.FromMinutes(1) ? $"{Math.Max(0, (int)age.TotalSeconds)} s"
+            : age < TimeSpan.FromHours(1) ? $"{(int)age.TotalMinutes} min"
+            : $"{(int)age.TotalHours} h";
+}

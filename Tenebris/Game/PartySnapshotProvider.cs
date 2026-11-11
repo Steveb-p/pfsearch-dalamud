@@ -11,19 +11,29 @@ namespace Tenebris.Game;
 
 /// <param name="Members">The party in party-list order (the order the game seats them in), the local player included; just the local player when solo.</param>
 /// <param name="ContentIds">Content id of each entry of <paramref name="Members"/>, 0 where unknown.</param>
+/// <param name="LeaderIndex">Index in <paramref name="Members"/> of the in-game party leader, or -1 when unknown.</param>
 internal sealed record PartySnapshot(
     bool IsLoggedIn,
     IReadOnlyList<PartyMember> Members,
     IReadOnlyList<ulong> ContentIds,
     bool IsLocalPlayerLeader,
     bool IsCrossRealm,
-    ulong LocalContentId)
+    ulong LocalContentId,
+    int LeaderIndex = -1)
 {
     public static PartySnapshot LoggedOut { get; } = new(false, [], [], false, false, 0);
 
+    /// <summary>In a party with someone else (not solo).</summary>
+    public bool IsInParty => this.Members.Count > 1;
+
     /// <summary>The party with content ids, for working out who sits where in the listing.</summary>
     public IReadOnlyList<SeatedMember> ToSeatedMembers()
-        => this.Members.Select((m, i) => new SeatedMember(m.Name, m.World, m.JobCode, i < this.ContentIds.Count ? this.ContentIds[i] : 0, m.IsLocalPlayer)).ToList();
+        => this.Members.Select((m, i) => new SeatedMember(
+            m.Name, m.World, m.JobCode, i < this.ContentIds.Count ? this.ContentIds[i] : 0, m.IsLocalPlayer, i == this.LeaderIndex)).ToList();
+
+    /// <summary>The in-game party leader, or null when unknown.</summary>
+    public SeatedMember? PartyLeader()
+        => this.LeaderIndex >= 0 && this.LeaderIndex < this.Members.Count ? this.ToSeatedMembers()[this.LeaderIndex] : null;
 }
 
 /// <summary>
@@ -54,9 +64,15 @@ internal sealed unsafe class PartySnapshotProvider(IPartyList partyList, IPlayer
             {
                 var groupIndex = proxy->LocalPlayerGroupIndex < proxy->GroupCount ? proxy->LocalPlayerGroupIndex : 0;
                 var group = proxy->CrossRealmGroups[groupIndex];
+                var crossLeader = -1;
                 for (var i = 0; i < group.GroupMemberCount; i++)
                 {
                     var m = group.GroupMembers[i];
+                    if (m.IsPartyLeader)
+                    {
+                        crossLeader = members.Count;
+                    }
+
                     members.Add(new PartyMember(
                         m.NameString,
                         this.WorldName((uint)m.HomeWorld),
@@ -67,7 +83,7 @@ internal sealed unsafe class PartySnapshotProvider(IPartyList partyList, IPlayer
 
                 if (members.Count > 0)
                 {
-                    return new PartySnapshot(true, members, contentIds, InfoProxyCrossRealm.IsLocalPlayerPartyLeader(), true, localContentId);
+                    return new PartySnapshot(true, members, contentIds, InfoProxyCrossRealm.IsLocalPlayerPartyLeader(), true, localContentId, crossLeader);
                 }
             }
         }
@@ -75,6 +91,7 @@ internal sealed unsafe class PartySnapshotProvider(IPartyList partyList, IPlayer
         if (partyList.Length > 0)
         {
             var leaderContentId = 0UL;
+            var leaderIndex = -1;
             for (var i = 0; i < partyList.Length; i++)
             {
                 var m = partyList[i];
@@ -92,10 +109,11 @@ internal sealed unsafe class PartySnapshotProvider(IPartyList partyList, IPlayer
                 if (i == partyList.PartyLeaderIndex)
                 {
                     leaderContentId = m.ContentId;
+                    leaderIndex = members.Count - 1;
                 }
             }
 
-            return new PartySnapshot(true, members, contentIds, leaderContentId == localContentId, false, localContentId);
+            return new PartySnapshot(true, members, contentIds, leaderContentId == localContentId, false, localContentId, leaderIndex);
         }
 
         members.Add(new PartyMember(
@@ -104,7 +122,7 @@ internal sealed unsafe class PartySnapshotProvider(IPartyList partyList, IPlayer
             JobCatalog.CodeForClassJobId(playerState.ClassJob.RowId),
             true));
         contentIds.Add(localContentId);
-        return new PartySnapshot(true, members, contentIds, true, false, localContentId);
+        return new PartySnapshot(true, members, contentIds, true, false, localContentId, 0);
     }
 
     private string WorldName(uint worldId)

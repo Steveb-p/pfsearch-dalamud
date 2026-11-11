@@ -153,6 +153,23 @@ slot, and any reserved ones.
 - Between syncs, an occupant who has left the party leaves a stale slot: the plugin treats it as open with that slot's
   jobs and suggests a sync.
 
+#### Syncing as a party member (not the party leader)
+
+A co-leader who sits in the party while someone else leads it in game (and owns the listing) can sync too, from the
+party's listing as **their own client** last received it in the Party Finder.
+
+- Open the Party Finder and find your party's listing (the page that shows it is enough). The plugin keeps the most
+  recent listing whose recruiter is your current party leader, as Dalamud's `IPartyFinderGui.ReceiveListing` hands it
+  over. It never refreshes or requests anything itself: only what arrives because you opened or browsed the window.
+- The Recruitment section shows how long ago the party's listing was seen. Older than 5 minutes, or never seen, and
+  the button (and `/tenebris sync`) tells you to open the Party Finder and find it again; stale data isn't sent.
+- The listing says which job sits in each filled seat but not who, so filled seats are matched to party members by
+  job: the party leader to seat 1, everyone else in seat order (in party order among members on the same job). If the
+  listing and the party don't line up (a different number of people, or a job nobody is on), it refuses rather than
+  guess. Open seats and the other checks are as for the leader's sync.
+- The button's tooltip says which source it will use: your own listing (party leader with the listing up) or the
+  party leader's listing as received. Applying to the listing stays with the party leader.
+
 ### How tenebris slots map to in-game seats
 
 A tenebris `position` identifies and orders a slot; it isn't the in-game seat number, because the game decides who
@@ -252,6 +269,18 @@ Check, roughly in this order:
     game**, and compare the recruitment on tenebris with the listing: one slot per seated member (their current job)
     in seat order, one open slot per open seat with the same jobs, omitted seats gone, plus any reserved slots. The
     Pending Party Finder changes should then be empty. Try `/tenebris sync` too, with and without the listing up.
+20. **The party's listing arrives**: as a party member (not the leader), open the Party Finder, find your party's
+    listing, then press **Dump the party's received listing**. Note which windows and pages deliver it (the list page
+    it's on; whether opening its details counts; the Data Center vs World tabs), and that the age resets when you look.
+21. **Omitted seats in a received listing**: with the leader's listing omitting some seats, the dump should show them
+    beyond "slots available" (or with no job and no mask). The member sync assumes the first `TotalSlots` seats are
+    the shown ones.
+22. **`JobsPresent` lines up with the party**: the dump's "job present" per seat should match who sits there (seat 1
+    the party leader's job), and the filled count the party size. Have someone change job and check the listing
+    updates (the sync refuses until it does).
+23. **Recruiter fields in a cross-world party**: the dump's recruiter name, home world and content id should be the
+    party leader's, also when the party is cross-world (where the party comes from the cross-realm proxy). If the
+    content id is 0, name + home world must match exactly.
 
 ## Troubleshooting
 
