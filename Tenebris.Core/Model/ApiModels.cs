@@ -67,6 +67,10 @@ public sealed record Registration
 public sealed record Slot
 {
     public int Position { get; init; }
+
+    /// <summary>The slot's party position (<c>MT</c> … <c>R2</c>, see <c>Positions</c>), or null.</summary>
+    public string? Label { get; init; }
+
     public IReadOnlyList<string> AcceptedJobs { get; init; } = [];
     public Registration? Accepted { get; init; }
 
@@ -186,15 +190,24 @@ public sealed record CreateRecruitmentRequest
 
     public int LeaderCharacterId { get; init; }
 
-    /// <summary>The jobs each slot takes, in order.</summary>
-    public IReadOnlyList<IReadOnlyList<string>> Slots { get; init; } = [];
+    /// <summary>The slots in order: the jobs each takes, and its position label.</summary>
+    public IReadOnlyList<SlotRequest> Slots { get; init; } = [];
 
     public int LeaderPosition { get; init; }
 
     public string LeaderJob { get; init; } = "";
 
     /// <summary>The other members already in the party; each gets a slot of its own after <see cref="Slots"/>.</summary>
-    public IReadOnlyList<Occupant> Occupants { get; init; } = [];
+    public IReadOnlyList<OccupantRequest> Occupants { get; init; } = [];
+}
+
+/// <summary>A slot to open: the jobs it takes, and its position (or null).</summary>
+public sealed record SlotRequest(IReadOnlyList<string> Jobs, string? Label = null);
+
+/// <summary>A member already in the party: their slot takes just their job, with them in it, and an optional position.</summary>
+public sealed record OccupantRequest(string Name, string World, string Job, string? Label = null)
+{
+    public static OccupantRequest Of(Occupant occupant, string? label) => new(occupant.Name, occupant.World, occupant.Job, label);
 }
 
 /// <summary>The body of <c>POST /api/plugin/recruitment/sync</c>: the listing's seats in game order, omitted ones left out.</summary>
@@ -211,6 +224,14 @@ public sealed record SyncSeat
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Open { get; init; }
+
+    /// <summary>The position the slot this seat ends up as takes, or null to leave it as it is.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Label { get; init; }
+
+    /// <summary>The jobs the seat stands for: the occupant's, or the open seat's.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Jobs => this.Occupant != null ? [this.Occupant.Job] : this.Open ?? [];
 
     public static SyncSeat Seated(Occupant occupant) => new() { Occupant = occupant };
 

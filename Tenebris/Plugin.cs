@@ -82,13 +82,16 @@ public sealed class Plugin : IDalamudPlugin
             context => this.tracker.MarkApplied(context.Recruitment, context.Result.Slots));
         this.callbackLogger = new PfCallbackLogger(addonLifecycle, gameInterop, log);
 
-        var listingReader = new ListingReader(dataManager);
+        var gameData = new GameLookups(dataManager);
+        var listingReader = new ListingReader(gameData);
         this.chatGui = chatGui;
-        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, dataManager, log);
+        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
         this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
         this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
-        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session);
-        var panels = new RecruitmentPanels(this.session, this.tracker, this.gameSync, new JobIconRenderer(textureProvider, dataManager));
+        var icons = new JobIconRenderer(textureProvider, dataManager);
+        var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
+        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons);
+        var panels = new RecruitmentPanels(this.session, this.tracker, this.gameSync, icons);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -103,7 +106,8 @@ public sealed class Plugin : IDalamudPlugin
             this.openRecruitmentWindow,
             this.gameSync,
             this.listingCapture,
-            panels);
+            panels,
+            draftFactory);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
         this.companionWindow = new PartyFinderCompanionWindow(this.config, this.session, panels, gameGui, addonLifecycle, this.listingCapture, () =>

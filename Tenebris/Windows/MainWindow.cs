@@ -35,6 +35,7 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly GameSync gameSync;
     private readonly ListingCapture listingCapture;
     private readonly RecruitmentPanels panels;
+    private readonly DraftFactory draftFactory;
 
     public MainWindow(
         Configuration config,
@@ -50,7 +51,8 @@ internal sealed class MainWindow : Window, IDisposable
         OpenRecruitmentWindow openRecruitmentWindow,
         GameSync gameSync,
         ListingCapture listingCapture,
-        RecruitmentPanels panels)
+        RecruitmentPanels panels,
+        DraftFactory draftFactory)
         : base("Tenebris###TenebrisMain")
     {
         this.config = config;
@@ -67,6 +69,7 @@ internal sealed class MainWindow : Window, IDisposable
         this.gameSync = gameSync;
         this.listingCapture = listingCapture;
         this.panels = panels;
+        this.draftFactory = draftFactory;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -117,6 +120,23 @@ internal sealed class MainWindow : Window, IDisposable
         if (ImGui.IsItemDeactivatedAfterEdit())
         {
             this.SettingsChanged();
+        }
+
+        var website = this.config.WebsiteUrl;
+        ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputTextWithHint("Website URL", "same as the tenebris URL", ref website, 256))
+        {
+            this.config.WebsiteUrl = website;
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            this.saveConfig();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Where your browser is signed in to tenebris, for the links the plugin opens. Leave empty to use the tenebris URL.");
         }
 
         var token = this.config.Token;
@@ -254,16 +274,26 @@ internal sealed class MainWindow : Window, IDisposable
                 return null;
 
             case RecruitmentState.NoneOpen:
-                var openUrl = connection.BaseUrl.TrimEnd('/') + "/recruitments/new";
+                var openUrl = this.config.GetWebsiteUrl() + "/recruitments/new";
                 ImGui.TextUnformatted("You have no open recruitment.");
                 ImGui.TextDisabled($"Open one on tenebris once your Party Finder listing is up: {openUrl}");
+                var draftSource = this.draftFactory.Source();
                 if (ImGui.Button("Open a recruitment on tenebris"))
                 {
-                    Util.OpenLink(openUrl);
+                    // Prefilled from the game when a draft can be made; the plain form otherwise.
+                    var draft = draftSource.Kind != SyncSourceKind.None ? this.draftFactory.Build(out _) : null;
+                    Util.OpenLink(draft is { Blockers.Count: 0 } ? PrefillLink.Build(this.config.GetWebsiteUrl(), draft.ToPrefill()) : openUrl);
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip(draftSource.Kind != SyncSourceKind.None
+                        ? "Opens the form on the website, filled in from the game: " + draftSource.Reason
+                        : "Opens the form on the website. (Filled in from the game when your party's listing is readable: " + draftSource.Reason + ")");
                 }
 
                 ImGui.SameLine();
-                this.DrawOpenFromListing();
+                this.DrawOpenFromListing(draftSource);
                 return null;
         }
 
@@ -322,10 +352,10 @@ internal sealed class MainWindow : Window, IDisposable
     /// "Open from my listing": reads the live listing and the party (locally, nothing is sent) and opens the preview.
     /// Only the preview's own button sends anything.
     /// </summary>
-    private void DrawOpenFromListing()
+    private void DrawOpenFromListing(SyncSource source)
     {
-        var listingUp = GameUi.IsRecruiting();
-        using (ImRaii.Disabled(!listingUp))
+        var available = source.Kind != SyncSourceKind.None;
+        using (ImRaii.Disabled(!available))
         {
             if (ImGui.Button("Open from my listing"))
             {
@@ -335,9 +365,9 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(listingUp
-                ? "Draft a recruitment from the Party Finder listing you have up. You'll check it before anything is sent."
-                : "Put your Party Finder listing up first.");
+            ImGui.SetTooltip(available
+                ? "Draft a recruitment from your party's Party Finder listing, to check here before anything is sent.\n" + source.Reason
+                : source.Reason);
         }
 
         if (this.openFromListingError != null)
@@ -349,25 +379,12 @@ internal sealed class MainWindow : Window, IDisposable
     /// <returns>Why no draft could be made, or null when the preview opened.</returns>
     private string? DraftFromListing()
     {
-        var party = this.partyProvider.Capture();
-        var self = party.Members.FirstOrDefault(m => m.IsLocalPlayer);
-        if (!party.IsLoggedIn || self == null)
-        {
-            return "Log in to a character first.";
-        }
-
-        if (!party.IsLocalPlayerLeader)
-        {
-            return "Only the party leader can open a recruitment from the listing.";
-        }
-
-        if (this.listingReader.Read(out var error) is not { } read)
+        if (this.draftFactory.Build(out var error) is not { } draft)
         {
             return error;
         }
 
-        var draft = RecruitmentDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), read.Duty);
-        this.openRecruitmentWindow.Show(read, draft);
+        this.openRecruitmentWindow.Show(draft);
         return null;
     }
 
@@ -681,32 +698,24 @@ internal sealed class MainWindow : Window, IDisposable
     /// <summary>Logs what "Open from my listing" would draft, without opening anything or sending anything.</summary>
     private void DumpDraft()
     {
-        var party = this.partyProvider.Capture();
-        var self = party.Members.FirstOrDefault(m => m.IsLocalPlayer);
-        if (this.listingReader.Read(out var error) is not { } read || self == null)
+        if (this.draftFactory.Build(out var error) is not { } draft)
         {
-            this.callbackLogger.Add("Draft: " + (self == null ? "not logged in" : error));
+            this.callbackLogger.Add("Draft: " + error);
             return;
         }
 
-        var draft = RecruitmentDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), read.Duty);
-        this.callbackLogger.Add($"Draft: duty type {read.DutyType}, id {read.DutyId} → {read.Duty.Explanation}");
-        this.callbackLogger.Add($"Draft: title \"{draft.Title}\", comment \"{read.Listing.Comment.Replace("\n", " / ")}\"");
-        foreach (var seat in read.Listing.Seats)
-        {
-            this.callbackLogger.Add($"  seat {seat.Index + 1}: {PartyFinderSlotMask.ToHex(seat.Mask)} {PartyFinderSlotMask.Describe(seat.Mask)} member={seat.MemberContentId:X}");
-        }
-
+        this.callbackLogger.Add($"Draft from {draft.Source}: title \"{draft.Title}\", duty: {draft.Duty.Explanation}");
+        this.callbackLogger.Add($"  notes \"{draft.Notes.Replace("\n", " / ")}\"");
         for (var i = 0; i < draft.Slots.Count; i++)
         {
             var slot = draft.Slots[i];
-            this.callbackLogger.Add($"  slot {i + 1} (seat {slot.SeatIndex + 1}{(slot.IsLeader ? ", you" : "")}): {PartyFinderSlotMask.DescribeCodes(slot.Jobs)}"
+            this.callbackLogger.Add($"  slot {i + 1} {draft.SlotLabel(i) ?? "-"}{(slot.IsLeader ? " (you)" : "")}: {PartyFinderSlotMask.DescribeCodes(slot.Jobs)}"
                                     + (slot.DroppedJobs.Count > 0 ? $" (dropped {string.Join("/", slot.DroppedJobs)})" : ""));
         }
 
-        foreach (var occupant in draft.Occupants)
+        for (var i = 0; i < draft.Occupants.Count; i++)
         {
-            this.callbackLogger.Add($"  occupant {occupant.NameWithWorld} ({occupant.Job})");
+            this.callbackLogger.Add($"  occupant {draft.OccupantLabel(i) ?? "-"} {draft.Occupants[i].NameWithWorld} ({draft.Occupants[i].Job})");
         }
 
         foreach (var line in draft.Blockers.Concat(draft.Warnings))
@@ -714,13 +723,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.callbackLogger.Add("  " + line);
         }
 
-        var reserved = this.tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
-        var sync = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved);
-        this.callbackLogger.Add("Sync would send: " + string.Join(", ", sync.Seats.Select(s => s.Occupant is { } o ? $"{o.NameWithWorld} ({o.Job})" : "open " + string.Join("/", s.Open!))));
-        foreach (var line in sync.Blockers.Concat(sync.Warnings))
-        {
-            this.callbackLogger.Add("  " + line);
-        }
+        this.callbackLogger.Add("Prefilled link: " + PrefillLink.Build(this.config.GetWebsiteUrl(), draft.ToPrefill()));
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------------------

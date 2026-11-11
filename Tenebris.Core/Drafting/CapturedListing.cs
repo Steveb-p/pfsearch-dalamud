@@ -39,6 +39,15 @@ public sealed record CapturedListing(
     DateTimeOffset SeenAt,
     bool FromDetails = false)
 {
+    /// <summary>The listing's comment (description), as plain text.</summary>
+    public string Comment { get; init; } = "";
+
+    /// <summary>The listing's duty, as tenebris keys it.</summary>
+    public ResolvedDuty Duty { get; init; } = ResolvedDuty.None("The listing has no specific duty.");
+
+    /// <summary>The duty's party size (8 for a full party), when known; positions are only guessed for 8.</summary>
+    public int? PartySize { get; init; }
+
     /// <summary>Older than this and the member sync refuses it: the party may well have changed since.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
 

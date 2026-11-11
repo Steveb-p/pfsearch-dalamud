@@ -19,13 +19,13 @@ public class CreateRecruitmentApiTests
         LeaderCharacterId = 3,
         Slots =
         [
-            ["PLD", "WAR", "DRK", "GNB"],
-            ["WHM", "SCH", "AST", "SGE"],
-            ["MNK", "DRG", "NIN", "SAM", "RPR", "VPR"],
+            new SlotRequest(["PLD", "WAR", "DRK", "GNB"], "MT"),
+            new SlotRequest(["WHM", "SCH", "AST", "SGE"]),
+            new SlotRequest(["MNK", "DRG", "NIN", "SAM", "RPR", "VPR"], "M1"),
         ],
         LeaderPosition = 0,
         LeaderJob = "PLD",
-        Occupants = [new Occupant("Random Player", "Cerberus", "SAM")],
+        Occupants = [new OccupantRequest("Random Player", "Cerberus", "SAM", "M2")],
     };
 
     private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
@@ -64,15 +64,21 @@ public class CreateRecruitmentApiTests
         Assert.Equal("Bring P3 strats from the raidplan.", root.GetProperty("notes").GetString());
         Assert.Equal("2026-11-09T19:00:00+00:00", root.GetProperty("earliestStart").GetString());
         Assert.Equal(3, root.GetProperty("leaderCharacterId").GetInt32());
-        Assert.Equal(["PLD", "WAR", "DRK", "GNB"], root.GetProperty("slots")[0].EnumerateArray().Select(j => j.GetString()));
-        Assert.Equal(3, root.GetProperty("slots").GetArrayLength());
+        var slots = root.GetProperty("slots");
+        Assert.Equal(3, slots.GetArrayLength());
+        Assert.Equal(["PLD", "WAR", "DRK", "GNB"], slots[0].GetProperty("jobs").EnumerateArray().Select(j => j.GetString()));
+        Assert.Equal("MT", slots[0].GetProperty("label").GetString());
+        Assert.Equal(JsonValueKind.Null, slots[1].GetProperty("label").ValueKind); // "label": null, as in the example
+        Assert.Equal("M1", slots[2].GetProperty("label").GetString());
+        Assert.Equal(2, slots[0].EnumerateObject().Count());
         Assert.Equal(0, root.GetProperty("leaderPosition").GetInt32());
         Assert.Equal("PLD", root.GetProperty("leaderJob").GetString());
         var occupant = Assert.Single(root.GetProperty("occupants").EnumerateArray().ToList());
         Assert.Equal("Random Player", occupant.GetProperty("name").GetString());
         Assert.Equal("Cerberus", occupant.GetProperty("world").GetString());
         Assert.Equal("SAM", occupant.GetProperty("job").GetString());
-        Assert.Equal(3, occupant.EnumerateObject().Count());
+        Assert.Equal("M2", occupant.GetProperty("label").GetString());
+        Assert.Equal(4, occupant.EnumerateObject().Count());
         Assert.Equal(9, root.EnumerateObject().Count());
     }
 

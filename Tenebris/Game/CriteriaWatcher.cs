@@ -56,5 +56,7 @@ internal sealed class CriteriaWatcher : IDisposable
     }
 
     private CriteriaSnapshot? Read(DateTimeOffset now, bool windowOpen)
-        => this.listingReader.Read(out _) is { } read ? new CriteriaSnapshot(read.Listing.Seats, now, windowOpen) : null;
+        => this.listingReader.Read(out _) is { } read
+            ? new CriteriaSnapshot(read.Listing.Seats, now, windowOpen, read.Duty, read.Listing.Comment)
+            : null;
 }

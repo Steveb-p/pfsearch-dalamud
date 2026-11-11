@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Drafting;
@@ -11,8 +12,9 @@ namespace Tenebris.Core.Drafting;
 public sealed record DraftSlot(int SeatIndex, IReadOnlyList<string> Jobs, IReadOnlyList<string> DroppedJobs, bool IsLeader);
 
 /// <summary>
-/// A recruitment drafted from the leader's live listing, before it's sent. The slots, duty and leader come from the
-/// game and are fixed; the title, notes and earliest start are prefilled and the leader can edit them.
+/// A recruitment drafted from what this client has of the party's listing, before it's sent: the leader's own listing,
+/// or for a member the party's Recruitment Criteria or the party leader's listing. The slots, duty and leader come
+/// from the game and are fixed; the title, notes, earliest start and positions are prefilled and can be edited.
 /// </summary>
 public sealed class RecruitmentDraft
 {
@@ -28,7 +30,9 @@ public sealed class RecruitmentDraft
         IReadOnlyList<string> blockers,
         IReadOnlyList<string> warnings,
         string title,
-        string notes)
+        string notes,
+        int? partySize = null,
+        string source = "")
     {
         this.Slots = slots;
         this.Occupants = occupants;
@@ -39,6 +43,48 @@ public sealed class RecruitmentDraft
         this.Warnings = warnings;
         this.Title = title;
         this.Notes = notes;
+        this.Source = source;
+
+        // Positions: guessed over the slots, then the occupants, in the order they're sent (8-seat parties only).
+        var guessed = Positions.Guess(slots.Select(s => s.Jobs).Concat(occupants.Select(o => (IReadOnlyList<string>)[o.Job])).ToList(), partySize);
+        this.labels = guessed.ToArray();
+    }
+
+    private readonly string?[] labels;
+
+    /// <summary>Where the draft was read from, for the preview.</summary>
+    public string Source { get; }
+
+    /// <summary>The position of slot <paramref name="index"/> (in <see cref="Slots"/>), or null.</summary>
+    public string? SlotLabel(int index) => this.labels[index];
+
+    /// <summary>The position of occupant <paramref name="index"/> (in <see cref="Occupants"/>), or null.</summary>
+    public string? OccupantLabel(int index) => this.labels[this.Slots.Count + index];
+
+    /// <summary>Sets a slot's position; refuses one another slot or occupant already has.</summary>
+    public bool TrySetSlotLabel(int index, string? label) => this.TrySetLabel(index, label);
+
+    /// <summary>Sets an occupant's position; refuses one another slot or occupant already has.</summary>
+    public bool TrySetOccupantLabel(int index, string? label) => this.TrySetLabel(this.Slots.Count + index, label);
+
+    /// <summary>Whether a position is free for the slot or occupant at <paramref name="labelIndex"/> (null always is).</summary>
+    public bool IsLabelFree(string? label, int labelIndex)
+        => label == null || !this.labels.Where((l, i) => i != labelIndex && l == label).Any();
+
+    private bool TrySetLabel(int labelIndex, string? label)
+    {
+        if (label != null && !Positions.IsPosition(label))
+        {
+            return false;
+        }
+
+        if (!this.IsLabelFree(label, labelIndex))
+        {
+            return false;
+        }
+
+        this.labels[labelIndex] = label;
+        return true;
     }
 
     /// <summary>The leader's slot first, then the listing's open seats in order.</summary>
@@ -105,6 +151,12 @@ public sealed class RecruitmentDraft
             problems.Add($"The notes are {this.Notes.Length} characters long; {NotesMaxLength} at most.");
         }
 
+        var given = this.labels.Where(l => l != null).ToList();
+        if (given.Count != given.Distinct().Count())
+        {
+            problems.Add("Each position can be given to one slot only.");
+        }
+
         if (this.EarliestStart is { } earliest && earliest <= now)
         {
             problems.Add("The earliest start has to be in the future.");
@@ -130,10 +182,32 @@ public sealed class RecruitmentDraft
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
             LeaderCharacterId = this.FindLeaderCharacter(claimedCharacters)!.Id,
-            Slots = this.Slots.Select(s => (IReadOnlyList<string>)s.Jobs.ToList()).ToList(),
+            Slots = this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i))).ToList(),
             LeaderPosition = this.LeaderPosition,
             LeaderJob = this.LeaderJob!,
-            Occupants = this.Occupants.ToList(),
+            Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// What the website's <c>/recruitments/new?draft=</c> form is prefilled with: the request body, but with the
+    /// leader's character by name and home world (the form picks it when it's one of the signed-in member's). Sent even
+    /// with problems: the form leaves out what doesn't hold up, and validates what's submitted.
+    /// </summary>
+    public RecruitmentPrefill ToPrefill()
+    {
+        var notes = this.Notes.Trim();
+        return new RecruitmentPrefill
+        {
+            Title = this.Title.Trim(),
+            DutyExternalId = this.Duty.ContentFinderConditionId,
+            Notes = notes.Length == 0 ? null : notes,
+            EarliestStart = this.EarliestStart,
+            LeaderCharacter = new PrefillCharacter(this.Leader.Name, this.Leader.World),
+            Slots = this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i))).ToList(),
+            LeaderPosition = this.LeaderPosition,
+            LeaderJob = this.LeaderJob,
+            Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),
         };
     }
 }

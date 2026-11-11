@@ -22,6 +22,11 @@ public static class MemberSyncBuilder
     /// <param name="reservedSlots">Slots tenebris will keep on top of the seats (accepted members not in the party).</param>
     public static SyncDraft Build(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now)
     {
+        return BuildSeats(listing, party, reservedSlots, now).WithGuessedLabels(listing.PartySize);
+    }
+
+    private static SyncDraft BuildSeats(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now)
+    {
         var blockers = new List<string>();
         var warnings = new List<string>();
 

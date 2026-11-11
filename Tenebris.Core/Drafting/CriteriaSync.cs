@@ -9,9 +9,11 @@ namespace Tenebris.Core.Drafting;
 /// The party's Recruitment Criteria as this client last held them (<c>AgentLookingForGroup.StoredRecruitmentInfo</c>):
 /// a party member who isn't the party leader gets them when they open the Recruitment Criteria window for their party.
 /// </summary>
-/// <param name="Seats">The seats as stored: mask and the content id of whoever sits there.</param>
+/// <param name="Seats">The seats as stored (<c>NumberOfSlotsInMainParty</c> of them): mask and the content id of whoever sits there.</param>
 /// <param name="SeenAt">When the window last showed them: now while it's open, else its last setup, refresh or close.</param>
-public sealed record CriteriaSnapshot(IReadOnlyList<ListingSeat> Seats, DateTimeOffset SeenAt, bool WindowOpen)
+/// <param name="Duty">The criteria's duty, as tenebris keys it.</param>
+/// <param name="Comment">The criteria's comment, as plain text.</param>
+public sealed record CriteriaSnapshot(IReadOnlyList<ListingSeat> Seats, DateTimeOffset SeenAt, bool WindowOpen, ResolvedDuty? Duty = null, string Comment = "")
 {
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
 
@@ -136,6 +138,6 @@ public static class CriteriaSyncBuilder
                          + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most.");
         }
 
-        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, []);
+        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, []).WithGuessedLabels(criteria.Seats.Count);
     }
 }

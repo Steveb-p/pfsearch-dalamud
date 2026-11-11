@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Drafting;
@@ -7,6 +8,13 @@ namespace Tenebris.Core.Drafting;
 /// <summary>The listing's seats as a sync body, or why it can't be sent.</summary>
 public sealed record SyncDraft(IReadOnlyList<SyncSeat> Seats, IReadOnlyList<string> Blockers, IReadOnlyList<string> Warnings)
 {
+    /// <summary>The seats with guessed positions (<see cref="Positions.Guess"/>, over the seats in game order; 8-seat parties only).</summary>
+    public SyncDraft WithGuessedLabels(int? partySize)
+    {
+        var labels = Positions.Guess(this.Seats.Select(s => s.Jobs).ToList(), partySize);
+        return this with { Seats = this.Seats.Select((s, i) => s with { Label = labels[i] }).ToList() };
+    }
+
     public bool CanSend => this.Blockers.Count == 0;
 
     public SyncRequest ToRequest() => this.CanSend
@@ -26,7 +34,8 @@ public static class SyncDraftBuilder
     /// Slots tenebris will keep on top of the seats: accepted members who aren't in the party (the reconciler's
     /// reserved slots). Only for the 8-slot check; tenebris decides.
     /// </param>
-    public static SyncDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, int reservedSlots)
+    /// <param name="partySize">The listing's seat count (<c>NumberOfSlotsInMainParty</c>), for guessing positions; defaults to the seats given.</param>
+    public static SyncDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, int reservedSlots, int? partySize = null)
     {
         var blockers = new List<string>();
         var seating = ListingSeating.Resolve(listing, party);
@@ -75,6 +84,6 @@ public static class SyncDraftBuilder
                          + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most. Omit seats in the listing, or release a reservation.");
         }
 
-        return new SyncDraft(seats, blockers, seating.Warnings);
+        return new SyncDraft(seats, blockers, seating.Warnings).WithGuessedLabels(partySize ?? listing.Seats.Count);
     }
 }

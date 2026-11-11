@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Tenebris.Core.Jobs;
@@ -15,7 +16,8 @@ public static class RecruitmentDraftBuilder
     public const int MaxSlots = 8;
 
     /// <param name="party">Everyone in the party, the local player (the leader) included, in party order.</param>
-    public static RecruitmentDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, ResolvedDuty duty)
+    /// <param name="partySize">The listing's seat count, for guessing positions; defaults to the seats given.</param>
+    public static RecruitmentDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, int? partySize = null)
     {
         var blockers = new List<string>();
         var warnings = new List<string>();
@@ -91,7 +93,77 @@ public static class RecruitmentDraftBuilder
             warnings.Add("The listing has no open seats, so the recruitment would hold only your own slot and those already in.");
         }
 
-        return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings, PrefillTitle(duty, listing.Comment), PrefillNotes(listing.Comment));
+        return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
+            PrefillTitle(duty, listing.Comment), PrefillNotes(listing.Comment), partySize ?? listing.Seats.Count, "your own listing");
+    }
+
+    /// <summary>
+    /// Drafts a recruitment for a party member who isn't the party leader, from the seats one of the member sources
+    /// gave (the party's Recruitment Criteria, or the party leader's listing): the local player's own seat becomes the
+    /// leader slot, with their current job; every other seated member, the party leader included, an occupant; open
+    /// seats become slots, in order.
+    /// </summary>
+    /// <param name="seats">The seats as the sync builders made them (game order, omitted seats left out).</param>
+    /// <param name="source">Where they came from, for the preview.</param>
+    public static RecruitmentDraft FromSeats(SyncDraft seats, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, string comment, int? partySize, string source)
+    {
+        var blockers = seats.Blockers.ToList();
+        var warnings = seats.Warnings.ToList();
+        var slots = new List<DraftSlot>();
+        var occupants = new List<Occupant>();
+
+        var self = party.FirstOrDefault(m => m.IsLocalPlayer);
+        var leader = self == null ? new DraftLeader("", "", null, 0) : new DraftLeader(self.Name, self.World, self.JobCode, self.ContentId);
+        string? leaderJob = null;
+        if (self == null)
+        {
+            blockers.Add("Log in to a character first.");
+        }
+        else if (JobCatalog.TryGetByCode(self.JobCode, out var job) && job.IsTenebrisJob)
+        {
+            leaderJob = job.Code;
+        }
+        else
+        {
+            blockers.Add($"You're on {self.JobCode ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first.");
+        }
+
+        var ownSeat = self == null
+            ? -1
+            : seats.Seats.ToList().FindIndex(s => s.Occupant is { } o
+                                                && string.Equals(o.Name, self.Name, StringComparison.OrdinalIgnoreCase)
+                                                && string.Equals(o.World, self.World, StringComparison.OrdinalIgnoreCase));
+        if (ownSeat < 0 && seats.Seats.Count > 0)
+        {
+            blockers.Add("Your own seat isn't in that data.");
+        }
+
+        slots.Add(new DraftSlot(Math.Max(ownSeat, 0), leaderJob != null ? [leaderJob] : [], [], true));
+        for (var i = 0; i < seats.Seats.Count; i++)
+        {
+            var seat = seats.Seats[i];
+            if (i == ownSeat)
+            {
+                continue;
+            }
+
+            if (seat.Occupant is { } occupant)
+            {
+                occupants.Add(occupant);
+            }
+            else if (seat.Open is { } jobs)
+            {
+                slots.Add(new DraftSlot(i, jobs, [], false));
+            }
+        }
+
+        if (slots.Count + occupants.Count > MaxSlots)
+        {
+            blockers.Add($"That makes {slots.Count + occupants.Count} slots; a recruitment holds {MaxSlots} at most.");
+        }
+
+        return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
+            PrefillTitle(duty, comment), PrefillNotes(comment), partySize, source);
     }
 
     /// <summary>The seat's tenebris jobs (in tenebris order), and everything else it takes.</summary>

@@ -6,7 +6,6 @@ using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Gui.PartyFinder.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using Lumina.Excel.Sheets;
 using Tenebris.Core.Drafting;
 
 namespace Tenebris.Game;
@@ -36,7 +35,7 @@ internal sealed unsafe class ListingCapture : IDisposable
     private readonly IPluginLog log;
     private readonly IAddonLifecycle addonLifecycle;
     private readonly IGameGui gameGui;
-    private readonly IDataManager dataManager;
+    private readonly GameLookups gameData;
     private readonly object gate = new();
 
     private CapturedListing? latest;
@@ -50,14 +49,14 @@ internal sealed unsafe class ListingCapture : IDisposable
         PartySnapshotProvider partyProvider,
         IAddonLifecycle addonLifecycle,
         IGameGui gameGui,
-        IDataManager dataManager,
+        GameLookups gameData,
         IPluginLog log)
     {
         this.partyFinderGui = partyFinderGui;
         this.partyProvider = partyProvider;
         this.addonLifecycle = addonLifecycle;
         this.gameGui = gameGui;
-        this.dataManager = dataManager;
+        this.gameData = gameData;
         this.log = log;
         this.partyFinderGui.ReceiveListing += this.OnReceiveListing;
         addonLifecycle.RegisterListener(AddonEvent.PostSetup, DetailAddon, this.OnDetailEvent);
@@ -139,17 +138,23 @@ internal sealed unsafe class ListingCapture : IDisposable
                 seats.Add(new CapturedSeat(d->SlotFlags[i], d->Jobs[i], d->MemberContentIds[i]));
             }
 
+            var dutyType = GameLookups.DutyTypeOf(d->Category);
             var captured = new CapturedListing(
                 d->ListingId,
                 d->LeaderString,
-                this.dataManager.GetExcelSheet<World>().GetRowOrDefault(d->HomeWorld)?.Name.ExtractText() ?? "",
+                this.gameData.WorldName(d->HomeWorld),
                 d->LeaderContentId,
                 seats,
                 d->TotalSlots,
                 d->SlotsFilled,
                 d->NumberOfParties,
                 DateTimeOffset.UtcNow,
-                FromDetails: true);
+                FromDetails: true)
+            {
+                Comment = GameLookups.Comment(d->Comment),
+                Duty = this.gameData.Duty(dutyType, d->DutyId),
+                PartySize = this.gameData.PartySize(dutyType, d->DutyId),
+            };
             this.Keep(captured);
         }
         catch (Exception e)
@@ -217,7 +222,12 @@ internal sealed unsafe class ListingCapture : IDisposable
                 listing.SlotsAvailable,
                 listing.SlotsFilled,
                 listing.Parties,
-                DateTimeOffset.UtcNow));
+                DateTimeOffset.UtcNow)
+            {
+                Comment = listing.Description.TextValue,
+                Duty = this.gameData.Duty((byte)listing.DutyType, listing.RawDuty),
+                PartySize = this.gameData.PartySize((byte)listing.DutyType, listing.RawDuty),
+            });
         }
         catch (Exception e)
         {

@@ -10,30 +10,31 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
-using Tenebris.Game;
 using Tenebris.Services;
 
 namespace Tenebris.Windows;
 
 /// <summary>
-/// Preview of a recruitment drafted from the leader's live listing. The leader checks the slots and edits the title,
-/// notes and earliest start; its "Open recruitment" button is the only thing that sends anything to tenebris.
+/// Preview of a recruitment drafted from the party's listing as this client has it (your own, or for a member the
+/// party's Recruitment Criteria or the party leader's listing). The leader checks the slots and edits the title,
+/// notes, earliest start and positions; its "Open recruitment" button is the only thing that sends anything.
 /// </summary>
 internal sealed class OpenRecruitmentWindow : Window
 {
     private readonly Configuration config;
     private readonly TenebrisSession session;
+    private readonly JobIconRenderer icons;
 
     private RecruitmentDraft? draft;
-    private ListingRead? read;
     private bool hasEarliestStart;
     private string earliestStartText = "";
 
-    public OpenRecruitmentWindow(Configuration config, TenebrisSession session)
+    public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons)
         : base("Open a tenebris recruitment from your listing###TenebrisOpenRecruitment")
     {
         this.config = config;
         this.session = session;
+        this.icons = icons;
         this.SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(480, 380),
@@ -41,9 +42,8 @@ internal sealed class OpenRecruitmentWindow : Window
         };
     }
 
-    public void Show(ListingRead listingRead, RecruitmentDraft newDraft)
+    public void Show(RecruitmentDraft newDraft)
     {
-        this.read = listingRead;
         this.draft = newDraft;
         this.hasEarliestStart = false;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
@@ -54,7 +54,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
     public override void Draw()
     {
-        if (this.draft is not { } d || this.read is not { } r)
+        if (this.draft is not { } d)
         {
             ImGui.TextDisabled("Nothing drafted. Use \"Open from my listing\" in the Tenebris window.");
             return;
@@ -83,7 +83,7 @@ internal sealed class OpenRecruitmentWindow : Window
             d.Title = title;
         }
 
-        ImGui.TextDisabled("Title (prefilled from the duty, or the comment's first line)");
+        ImGui.TextDisabled($"Title (prefilled from the duty, or the comment's first line). Read from {d.Source}.");
 
         // Duty
         ImGui.Spacing();
@@ -105,7 +105,7 @@ internal sealed class OpenRecruitmentWindow : Window
             Colored(ImGuiColors.DalamudOrange, $"{d.Leader.NameWithWorld} isn't claimed on your tenebris account. Claim it there, then press \"Check again\".");
             if (ImGui.SmallButton("Open tenebris"))
             {
-                Util.OpenLink(this.config.GetConnection().BaseUrl);
+                Util.OpenLink(this.config.GetWebsiteUrl());
             }
 
             ImGui.SameLine();
@@ -115,22 +115,27 @@ internal sealed class OpenRecruitmentWindow : Window
             }
         }
 
-        // Slots
+        // Slots, then the occupants (each a slot of their own on tenebris, taken by them), with positions.
         ImGui.Spacing();
-        using (var table = ImRaii.Table("##draftslots", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+        using (var table = ImRaii.Table("##draftslots", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
         {
             if (table.Success)
             {
-                ImGui.TableSetupColumn("Slot", ImGuiTableColumnFlags.WidthFixed, 40 * ImGuiHelpers.GlobalScale);
+                ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 22 * ImGuiHelpers.GlobalScale);
+                ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, 70 * ImGuiHelpers.GlobalScale);
                 ImGui.TableSetupColumn("Takes");
-                ImGui.TableSetupColumn("From", ImGuiTableColumnFlags.WidthFixed, 150 * ImGuiHelpers.GlobalScale);
+                ImGui.TableSetupColumn("Who", ImGuiTableColumnFlags.WidthFixed, 170 * ImGuiHelpers.GlobalScale);
                 ImGui.TableHeadersRow();
                 for (var i = 0; i < d.Slots.Count; i++)
                 {
                     var slot = d.Slots[i];
+                    using var id = ImRaii.PushId($"slot{i}");
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
+                    ImGui.AlignTextToFramePadding();
                     ImGui.TextUnformatted((i + 1).ToString());
+                    ImGui.TableNextColumn();
+                    this.DrawLabelCombo(d, d.SlotLabel(i), i, label => d.TrySetSlotLabel(i, label));
                     ImGui.TableNextColumn();
                     if (slot.Jobs.Count == 0)
                     {
@@ -138,7 +143,7 @@ internal sealed class OpenRecruitmentWindow : Window
                     }
                     else
                     {
-                        ImGui.TextUnformatted(PartyFinderSlotMask.DescribeCodes(slot.Jobs));
+                        this.icons.DrawJobs(slot.Jobs);
                     }
 
                     if (slot.DroppedJobs.Count > 0)
@@ -147,21 +152,31 @@ internal sealed class OpenRecruitmentWindow : Window
                     }
 
                     ImGui.TableNextColumn();
-                    ImGui.TextDisabled(slot.IsLeader ? $"seat {slot.SeatIndex + 1} (you)" : $"open seat {slot.SeatIndex + 1}");
+                    ImGui.TextDisabled(slot.IsLeader ? "you" : "open");
+                }
+
+                for (var i = 0; i < d.Occupants.Count; i++)
+                {
+                    var occupant = d.Occupants[i];
+                    var labelIndex = d.Slots.Count + i;
+                    using var id = ImRaii.PushId($"occupant{i}");
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextUnformatted((labelIndex + 1).ToString());
+                    ImGui.TableNextColumn();
+                    this.DrawLabelCombo(d, d.OccupantLabel(i), labelIndex, label => d.TrySetOccupantLabel(i, label));
+                    ImGui.TableNextColumn();
+                    this.icons.DrawJob(occupant.Job);
+                    ImGui.TableNextColumn();
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextUnformatted(occupant.NameWithWorld);
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip("Already in the party: a slot of their own, taken by them.");
+                    }
                 }
             }
-        }
-
-        if (d.Occupants.Count > 0)
-        {
-            ImGui.TextUnformatted("Already in the party, each in a slot of their own: "
-                                  + string.Join(", ", d.Occupants.Select(o => $"{o.NameWithWorld} ({o.Job})")));
-        }
-
-        var omitted = r.Listing.Seats.Count - d.Slots.Count - d.Occupants.Count;
-        if (omitted > 0)
-        {
-            ImGui.TextDisabled($"{omitted} omitted seat(s) left out.");
         }
 
         // Notes
@@ -237,6 +252,39 @@ internal sealed class OpenRecruitmentWindow : Window
             foreach (var violation in snapshot.Create.Violations)
             {
                 Colored(ImGuiColors.DalamudRed, $"  {violation.Path}: {violation.Message}");
+            }
+        }
+    }
+
+    /// <summary>A position combo: none, or one of the eight not given to another slot.</summary>
+    private void DrawLabelCombo(RecruitmentDraft d, string? current, int labelIndex, Func<string?, bool> set)
+    {
+        ImGui.SetNextItemWidth(64 * ImGuiHelpers.GlobalScale);
+        using var combo = ImRaii.Combo("##label", current ?? "-");
+        if (!combo.Success)
+        {
+            return;
+        }
+
+        if (ImGui.Selectable("-", current == null))
+        {
+            set(null);
+        }
+
+        foreach (var position in Positions.All)
+        {
+            var free = d.IsLabelFree(position, labelIndex);
+            using (ImRaii.Disabled(!free))
+            {
+                if (ImGui.Selectable(position + (free ? "" : " (taken)"), position == current) && free)
+                {
+                    set(position);
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip(string.Join("/", Positions.JobsOf(position)));
             }
         }
     }

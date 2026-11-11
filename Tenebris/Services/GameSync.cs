@@ -41,13 +41,17 @@ internal sealed class GameSync(
             return new SyncSource(SyncSourceKind.None, "The recruitment is closed.");
         }
 
-        var party = partyProvider.Capture();
+        return this.GameSource(partyProvider.Capture(), DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>Which game data a sync or a draft would read, whatever tenebris has open.</summary>
+    public SyncSource GameSource(PartySnapshot party, DateTimeOffset now)
+    {
         if (!party.IsLoggedIn)
         {
             return new SyncSource(SyncSourceKind.None, "Log in to a character first.");
         }
 
-        var now = DateTimeOffset.UtcNow;
         return SyncSource.Choose(
             party.IsLocalPlayerLeader,
             GameUi.IsRecruiting(),

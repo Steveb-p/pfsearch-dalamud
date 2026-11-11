@@ -55,6 +55,18 @@ internal sealed class RecruitmentPanels(
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(Reconciler.Label(slot.Position));
             ImGui.TableNextColumn();
+            if (slot.Label != null)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(ImGuiColors.DalamudViolet, slot.Label);
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip(Positions.IsPosition(slot.Label) ? $"Position {slot.Label}: {string.Join("/", Positions.JobsOf(slot.Label))}" : slot.Label);
+                }
+
+                ImGui.SameLine();
+            }
+
             icons.DrawJobs(slot.AcceptedJobs, iconSize);
             ImGui.TableNextColumn();
 

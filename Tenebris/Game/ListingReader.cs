@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using Lumina.Excel.Sheets;
-using Lumina.Text.ReadOnly;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Reconciliation;
 
@@ -21,7 +18,7 @@ internal sealed record ListingRead(ListingSnapshot Listing, byte DutyType, ushor
 /// such, e.g. its slot adjuster). It's also what the Recruitment Criteria window edits, so if it ever turns out to hold
 /// something else outside that window, open your listing's Edit window first.
 /// </remarks>
-internal sealed unsafe class ListingReader(IDataManager dataManager)
+internal sealed unsafe class ListingReader(GameLookups gameData)
 {
     public ListingRead? Read(out string error)
     {
@@ -54,26 +51,7 @@ internal sealed unsafe class ListingReader(IDataManager dataManager)
 
         var dutyType = *((byte*)info + PartyFinderUi.DutyTypeOffset);
         var dutyId = info->SelectedDutyId;
-        var duty = ListingDuty.Resolve(dutyType, dutyId, this.LookupDutyName);
-
         error = "";
-        return new ListingRead(new ListingSnapshot(seats, ReadComment(info)), dutyType, dutyId, duty);
-    }
-
-    /// <summary>The ContentFinderCondition row's name, only for the title and the preview; the id is sent as it is.</summary>
-    private string? LookupDutyName(uint rowId)
-        => dataManager.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(rowId)?.Name.ExtractText();
-
-    /// <summary>The comment is SeString bytes, not plain UTF-8: decode it as one so auto-translate payloads don't turn into garbage.</summary>
-    private static string ReadComment(AgentLookingForGroup.RecruitmentSub* info)
-    {
-        var bytes = info->Comment;
-        var length = bytes.IndexOf((byte)0);
-        if (length < 0)
-        {
-            length = bytes.Length;
-        }
-
-        return length == 0 ? "" : new ReadOnlySeStringSpan(bytes[..length]).ExtractText();
+        return new ListingRead(new ListingSnapshot(seats, GameLookups.Comment(info->Comment)), dutyType, dutyId, gameData.Duty(dutyType, dutyId));
     }
 }

@@ -30,6 +30,13 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Personal plugin token from the tenebris Settings page. Stored in plain text in the plugin config file.</summary>
     public string Token { get; set; } = "";
 
+    /// <summary>
+    /// Where the leader's browser reaches tenebris, for every link the plugin opens; empty means the API URL. They can
+    /// differ: the game (under Wine, say) may reach tenebris at http://localhost:8124 while the browser is signed in at
+    /// https://tenebris.example.
+    /// </summary>
+    public string WebsiteUrl { get; set; } = "";
+
     public int PollIntervalSeconds { get; set; } = DefaultPollIntervalSeconds;
 
     /// <summary>
@@ -66,4 +73,7 @@ public sealed class Configuration : IPluginConfiguration
         => Math.Clamp(this.PollIntervalSeconds, MinimumPollIntervalSeconds, MaximumPollIntervalSeconds);
 
     public TenebrisConnection GetConnection() => new(this.BaseUrl.Trim(), this.Token.Trim());
+
+    /// <summary>The website's base URL: <see cref="WebsiteUrl"/>, or the API URL when that's empty.</summary>
+    public string GetWebsiteUrl() => (string.IsNullOrWhiteSpace(this.WebsiteUrl) ? this.BaseUrl : this.WebsiteUrl).Trim().TrimEnd('/');
 }

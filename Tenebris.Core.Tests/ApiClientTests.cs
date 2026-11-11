@@ -96,7 +96,7 @@ public class ApiClientTests
           "coLeaders": [ { "id": 7, "displayName": "Someone" } ],
           "yourRole": "leader",
           "slots": [
-            { "position": 0, "acceptedJobs": ["PLD", "WAR", "DRK", "GNB"], "accepted": {{LeaderRegistration}} },
+            { "position": 0, "label": "MT", "acceptedJobs": ["PLD", "WAR", "DRK", "GNB"], "accepted": {{LeaderRegistration}} },
             { "position": 1, "acceptedJobs": ["WHM", "AST"], "accepted": {{HealerRegistration}} },
             { "position": 2, "acceptedJobs": ["BLM", "SMN", "RDM", "PCT"], "accepted": null }
           ],
@@ -146,6 +146,8 @@ public class ApiClientTests
         Assert.Equal(17, recruitment.Revision);
         Assert.Equal("Twintania", recruitment.Leader.Character.World);
         Assert.Equal(["WHM", "AST"], recruitment.Slots[1].AcceptedJobs);
+        Assert.Equal("MT", recruitment.Slots[0].Label);
+        Assert.Null(recruitment.Slots[1].Label); // left out, as in the contract's example
         Assert.Equal("Some One@Omega", recruitment.Slots[1].Accepted!.Character.NameWithWorld);
         Assert.Null(recruitment.Slots[2].Accepted);
         var pending = Assert.Single(recruitment.Registrations, r => r.IsPending);

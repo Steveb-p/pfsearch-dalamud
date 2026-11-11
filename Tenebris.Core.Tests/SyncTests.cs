@@ -120,12 +120,12 @@ public class SyncDraftBuilderTests
     }
 
     [Fact]
-    public void TheBodyHasTheContractsShape()
+    public void TheBodyHasTheContractsShapeWithGuessedPositions()
     {
         var json = JsonSerializer.Serialize(SyncDraftBuilder.Build(OwnersListing(), [Leader, Random], 0).ToRequest(), TenebrisJson.Options);
 
         Assert.Equal(
-            """{"seats":[{"occupant":{"name":"Tessa Ulmo","world":"Twintania","job":"PLD"}},{"occupant":{"name":"Random Player","world":"Cerberus","job":"SAM"}},{"open":["WHM","AST"]}]}""",
+            """{"seats":[{"occupant":{"name":"Tessa Ulmo","world":"Twintania","job":"PLD"},"label":"MT"},{"occupant":{"name":"Random Player","world":"Cerberus","job":"SAM"},"label":"M1"},{"open":["WHM","AST"],"label":"H1"}]}""",
             json);
     }
 }
@@ -249,5 +249,28 @@ public class SyncAndAcceptApiTests
         var waiting = Assert.Single(recruitment.Registrations);
         Assert.Null(waiting.Position);
         Assert.True(waiting.IsWaitingWithoutSlot);
+    }
+}
+
+public class SyncLabelTests
+{
+    private static readonly SyncDraft Seats = new(
+    [
+        SyncSeat.Seated(new Occupant("A", "W", "PLD")),
+        SyncSeat.Seated(new Occupant("B", "W", "SAM")),
+        SyncSeat.OpenFor(["WHM", "AST"]),
+        SyncSeat.OpenFor(TestData.Healers),
+    ], [], []);
+
+    [Fact]
+    public void SeatsGetGuessedPositionsInGameOrderForAnEightSeatParty()
+        => Assert.Equal(["MT", "M1", "H1", null], Seats.WithGuessedLabels(8).Seats.Select(s => s.Label));
+
+    [Fact]
+    public void OtherPartySizesSendNoLabels()
+    {
+        var labelled = Seats.WithGuessedLabels(4);
+        Assert.All(labelled.Seats, s => Assert.Null(s.Label));
+        Assert.DoesNotContain("label", System.Text.Json.JsonSerializer.Serialize(labelled.ToRequest(), Tenebris.Core.Api.TenebrisJson.Options));
     }
 }

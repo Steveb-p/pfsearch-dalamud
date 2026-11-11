@@ -46,7 +46,10 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 1. In tenebris, open **Settings** and create a **plugin token**. It's shown once; copy it.
 2. In game, type `/tenebris` (or open the plugin's settings from `/xlplugins`).
 3. Under **Settings**, enter the tenebris URL (e.g. `https://tenebris.example.com`) and paste the token. Press
-   **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to.
+   **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to. If your browser reaches
+   tenebris at another address than the game does (say the game, under Wine, uses `http://localhost:8124` while
+   you're signed in at `https://tenebris-server.wip`), set **Website URL** to the browser's: every link the plugin
+   opens uses it. Empty means the tenebris URL.
 4. Open your recruitment on tenebris, or straight from the game with **Open from my listing** (below). There's
    nothing to pick in the plugin: it polls `/api/plugin/recruitment`, which
    is always the one open recruitment you lead or co-lead, every 30 s (configurable, never more often than every 15 s). It sends
@@ -60,7 +63,9 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 - **Recruitment**: the open recruitment's title, duty, notes, earliest start (if any), when it closes by itself, and a
   **[Full]** badge when every slot is taken, by an accepted member or an occupant (it stays open: a withdrawal, a
   release or a sync can reopen a slot).
-  With none open, it says so, links to tenebris's page for opening one, and offers **Open from my listing**.
+  With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
+  is readable: **Open a recruitment on tenebris** (the website's form, prefilled; see below) and **Open from my
+  listing** (a preview here).
 - **Pending registrations**: Accept / Decline call tenebris and update the view immediately. If tenebris answers
   `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
   message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
@@ -120,18 +125,29 @@ member owns the listing tonight), the organiser adds that member as a **co-leade
 
 ### Opening a recruitment from your listing
 
-With no recruitment open and your Party Finder listing up, **Open from my listing** drafts one out of it. It reads,
-locally only, the listing's criteria (`AgentLookingForGroup.StoredRecruitmentInfo`: duty, each seat's jobs, comment),
-your party and your character. Nothing is sent to the game server, and nothing to tenebris until you confirm.
+With no recruitment open and a Party Finder listing up for your party, **Open from my listing** drafts one out of
+it, whether you're the party leader or a member. It reads, locally only, from the same sources a sync uses, in the
+same order: your own listing (`AgentLookingForGroup.StoredRecruitmentInfo`) when you're the party leader with it up;
+as a member, the party's Recruitment Criteria when they're fresh and consistent, else the party leader's listing as
+your client last received it (its details, or a page of the list). With none usable it says why, as the sync does.
+Nothing is sent to the game server, and nothing to tenebris until you confirm.
 
 - **Slots**: your own seat first, with your current job (you must be on a level-capped combat job), then every open
-  seat in order. Other members already in the party are sent as **occupants**: tenebris gives each a slot of its own,
-  taken by them. Omitted seats are left out. Each seat's jobs are mapped to tenebris job codes; base
-  classes, Blue Mage and anything else not level-capped are dropped, and a seat left with no job blocks the draft.
+  seat in order. Every other member already in the party (the party leader included, when that isn't you) is sent
+  as an **occupant**: tenebris gives each a slot of its own, taken by them. Omitted seats are left out. Each seat's
+  jobs are mapped to tenebris job codes; base classes, Blue Mage and anything else not level-capped are dropped, and
+  a seat left with no job blocks the draft.
+- **Positions**: for an 8-seat party, each slot (yours, the open ones, then the occupants) gets the first position not
+  used yet (MT, OT, H1, H2, M1, M2, R1, R2) whose jobs include all of the slot's: two tank slots are MT then OT, a
+  WHM is H1, a slot taking every healer gets none. Change any of them in the preview; a position can only be used
+  once. Syncs send guessed positions for the seats the same way. The slots tables show positions before the icons.
 - **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
   and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,
-  FATEs, treasure maps, ...) are sent without a duty. The duty's name, for the title, comes from the game's own sheets.
+  FATEs, treasure maps, ...) are sent without a duty. The duty's name, for the title, comes from the game's own
+  sheets. Each source carries a duty and a comment: the criteria and your own listing in `StoredRecruitmentInfo`;
+  a received listing as its duty, duty type and description; a listing's details as a duty id and category, from
+  which the duty type is inferred.
 - **Title** from the duty's name (or the comment's first line), **notes** from the comment, an optional **earliest
   start** in your local time. You can edit all three in the preview.
 - **You**: your logged-in character, matched by name and home world against your claimed tenebris characters. If it
@@ -140,6 +156,11 @@ your party and your character. Nothing is sent to the game server, and nothing t
 The preview's **Open recruitment** button is the only thing that sends (`POST /api/plugin/recruitments`). On success
 the plugin follows the new recruitment straight away and records your listing as already matching it. If you already
 have one open (`409`) it says so and shows that one; if tenebris refuses the body (`422`) it lists why.
+
+**Open a recruitment on tenebris** opens the website's form instead, prefilled with the same draft:
+`/recruitments/new?draft=<base64url of the JSON>`, with your character as name and home world (the form picks it
+when it's one of yours). You check and submit it there. When no draft can be made, it opens the empty form. Very
+long notes are shortened to keep the link under 2000 characters; nothing else is cut.
 
 ### Updating tenebris from the game (sync)
 
@@ -324,6 +345,12 @@ Check, roughly in this order:
     scale with the UI scale, switch to whichever of the two you opened last, and vanish when that window closes.
 28. **Icons**: role icons for full roles (e.g. a PLD/WAR/DRK/GNB slot shows the tank icon), job icons otherwise, and
     the right names on hover.
+29. **Which member source carries the duty and comment**: as a member, press **Dump listing as a recruitment draft**
+    with each source in turn: Recruitment Criteria open; the party's listing's details open; only the list page
+    seen. Note for each whether the title (duty) and notes (comment) come through, and whether the details' inferred
+    duty type matches what the list said (a raid should be `ContentFinderCondition`, a roulette none).
+30. **The prefilled form**: **Open a recruitment on tenebris** should open the website (at the Website URL) with the
+    title, duty, notes, slots and positions filled in and your character picked; the dump also logs the link.
 
 ## Troubleshooting
 
