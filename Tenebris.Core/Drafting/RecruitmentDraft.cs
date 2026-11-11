@@ -32,8 +32,12 @@ public sealed class RecruitmentDraft
         string title,
         string notes,
         int? partySize = null,
-        string source = "")
+        string source = "",
+        SeatJob? leaderSeatJob = null,
+        IReadOnlyList<SeatJob>? occupantSeatJobs = null)
     {
+        this.LeaderSeatJob = leaderSeatJob;
+        this.OccupantSeatJobs = occupantSeatJobs ?? [];
         this.Slots = slots;
         this.Occupants = occupants;
         this.Leader = leader;
@@ -51,6 +55,12 @@ public sealed class RecruitmentDraft
     }
 
     private readonly string?[] labels;
+
+    /// <summary>The job your slot takes and where it came from (your seat in the listing, or your current job).</summary>
+    public SeatJob? LeaderSeatJob { get; }
+
+    /// <summary>For each occupant, the job and where it came from.</summary>
+    public IReadOnlyList<SeatJob> OccupantSeatJobs { get; }
 
     /// <summary>Where the draft was read from, for the preview.</summary>
     public string Source { get; }

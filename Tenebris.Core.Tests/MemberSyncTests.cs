@@ -88,7 +88,29 @@ public class MemberSyncBuilderTests
 
         Assert.False(draft.CanSend);
         Assert.Empty(draft.Seats);
-        Assert.Contains(draft.Blockers, b => b.Contains("Seat 2 shows someone on BLM") && b.Contains("out of date"));
+        Assert.Contains(draft.Blockers, b => b.Contains("Seat 2 is registered as BLM, but nobody else in your party is on that job now") && b.Contains("out of date"));
+    }
+
+    [Fact]
+    public void AMemberWhoSwitchedJobSinceJoiningIsRefusedPointingAtTheSourcesThatPlaceByWho()
+    {
+        // No content ids in a received listing: seat 2 says SAM, and the only candidate is on DRG now.
+        var draft = MemberSyncBuilder.Build(OwnersListing(), [PartyLeader, Me with { JobCode = "DRG" }], 0, Now);
+
+        Assert.False(draft.CanSend);
+        Assert.Empty(draft.Seats);
+        var blocker = Assert.Single(draft.Blockers);
+        Assert.Contains("Seat 2 is registered as SAM", blocker);
+        Assert.Contains("switched job since joining", blocker);
+        Assert.Contains("Open Recruitment Criteria, or your party's listing's details", blocker);
+    }
+
+    [Fact]
+    public void APartyLeaderWhoSwitchedJobIsRefusedToo()
+    {
+        var draft = MemberSyncBuilder.Build(OwnersListing(), [PartyLeader with { JobCode = "WAR" }, Me], 0, Now);
+
+        Assert.Contains(draft.Blockers, b => b.Contains("Seat 1 is registered as PLD, but the party leader isn't on that job now"));
     }
 
     [Fact]
@@ -206,5 +228,20 @@ public class ListingDetailsTests
 
         Assert.True(draft.CanSend);
         Assert.Equal("Co Leader", draft.Seats[1].Occupant!.Name);
+    }
+
+    [Fact]
+    public void WithContentIdsAMemberWhoSwitchedJobKeepsTheJobTheirSeatRecords()
+    {
+        var listing = Details(
+            new CapturedSeat(PartyFinderSlotMask.ForJob("PLD"), Pld, 0xAAAA),
+            new CapturedSeat(PartyFinderSlotMask.ForJob("SAM"), Sam, 0xBBBB));
+
+        var draft = MemberSyncBuilder.Build(listing, [PartyLeader with { JobCode = "WAR" }, Me with { JobCode = "DRG" }], 0, Now);
+
+        Assert.True(draft.CanSend, string.Join(" ", draft.Blockers));
+        Assert.Equal(new Occupant("Party Leader", "Twintania", "PLD"), draft.Seats[0].Occupant);
+        Assert.Equal(new Occupant("Co Leader", "Omega", "SAM"), draft.Seats[1].Occupant);
+        Assert.Equal("registered SAM, now on DRG", draft.SeatJobs![1]!.Describe());
     }
 }

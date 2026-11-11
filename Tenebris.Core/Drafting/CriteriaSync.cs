@@ -100,13 +100,18 @@ public static class CriteriaSyncBuilder
         var blockers = new List<string>();
         var byId = party.Where(m => m.ContentId != 0).ToDictionary(m => m.ContentId);
         var seats = new List<SyncSeat>();
+        var seatJobs = new List<SeatJob?>();
         foreach (var seat in criteria.Seats.OrderBy(s => s.Index))
         {
             if (seat.MemberContentId != 0)
             {
-                if (ListingSeating.ToOccupant(byId[seat.MemberContentId], out var problem) is { } occupant)
+                // The occupied seat's mask is the job the member joined as: it wins over what they're on now.
+                var member = byId[seat.MemberContentId];
+                var seatJob = SeatJob.FromMask(member, seat.Mask);
+                if (seatJob.ToOccupant(member, out var problem) is { } occupant)
                 {
                     seats.Add(SyncSeat.Seated(occupant));
+                    seatJobs.Add(seatJob);
                 }
                 else
                 {
@@ -129,6 +134,7 @@ public static class CriteriaSyncBuilder
             }
 
             seats.Add(SyncSeat.OpenFor(jobs));
+            seatJobs.Add(null);
         }
 
         var total = criteria.Seats.Count(s => s.MemberContentId != 0 || s.Mask != Jobs.PartyFinderSlotMask.Omitted) + reservedSlots;
@@ -138,6 +144,6 @@ public static class CriteriaSyncBuilder
                          + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most.");
         }
 
-        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, []).WithGuessedLabels(criteria.Seats.Count);
+        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, [], blockers.Count == 0 ? seatJobs : []).WithGuessedLabels(criteria.Seats.Count);
     }
 }

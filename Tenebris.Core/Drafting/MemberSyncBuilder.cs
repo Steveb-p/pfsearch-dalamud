@@ -62,6 +62,7 @@ public static class MemberSyncBuilder
 
         var unassigned = party.ToList();
         var seats = new List<SyncSeat>();
+        var seatJobs = new List<SeatJob?>();
         for (var i = 0; i < shown.Count; i++)
         {
             var seat = shown[i];
@@ -71,15 +72,19 @@ public static class MemberSyncBuilder
                 var member = exact ? byId[seat.MemberContentId] : PickMember(unassigned, job, firstSeat: i == 0);
                 if (member == null)
                 {
-                    blockers.Add($"Seat {i + 1} shows someone on {job ?? $"job {seat.JobPresentClassJobId}"}, but {(i == 0 ? "the party leader isn't" : "nobody else in your party is")} on that job. "
-                                 + "The listing is out of date (or someone changed job): open the Party Finder and find your party's listing again.");
+                    // Without content ids, members are matched by the job they're on now, and one who switched since
+                    // joining matches nothing. Don't guess who it is.
+                    blockers.Add($"Seat {i + 1} is registered as {job ?? $"job {seat.JobPresentClassJobId}"}, but {(i == 0 ? "the party leader isn't" : "nobody else in your party is")} on that job now. "
+                                 + "Someone may have switched job since joining, or the listing is out of date. Open Recruitment Criteria, or your party's listing's details, which place members by who they are rather than by job.");
                     continue;
                 }
 
                 unassigned.Remove(member);
-                if (ListingSeating.ToOccupant(member, out var problem) is { } occupant)
+                var seatJob = SeatJob.FromClassJob(member, seat.JobPresentClassJobId);
+                if (seatJob.ToOccupant(member, out var problem) is { } occupant)
                 {
                     seats.Add(SyncSeat.Seated(occupant));
+                    seatJobs.Add(seatJob);
                 }
                 else
                 {
@@ -102,6 +107,7 @@ public static class MemberSyncBuilder
             }
 
             seats.Add(SyncSeat.OpenFor(jobs));
+            seatJobs.Add(null);
         }
 
         var total = shown.Count(s => s.IsFilled || s.Mask != PartyFinderSlotMask.Omitted) + reservedSlots;
@@ -111,7 +117,7 @@ public static class MemberSyncBuilder
                          + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most.");
         }
 
-        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, warnings);
+        return new SyncDraft(blockers.Count == 0 ? seats : [], blockers, warnings, blockers.Count == 0 ? seatJobs : []);
     }
 
     /// <summary>

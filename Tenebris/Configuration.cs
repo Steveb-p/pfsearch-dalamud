@@ -1,7 +1,7 @@
 using System;
 using Dalamud.Configuration;
 using Tenebris.Core.Api;
-using Tenebris.Core.Reconciliation;
+using Tenebris.Core.Ui;
 
 namespace Tenebris;
 
@@ -21,7 +21,7 @@ public sealed class Configuration : IPluginConfiguration
     public const int MinimumPollIntervalSeconds = 15;
     public const int MaximumPollIntervalSeconds = 600;
 
-    // 2: recruitments replaced runs; SelectedRunId is gone, LastApplied is keyed by recruitment id.
+    // 2: recruitments replaced runs; SelectedRunId is gone.
     public int Version { get; set; } = 2;
 
     /// <summary>tenebris base URL, e.g. https://tenebris.example.com</summary>
@@ -39,14 +39,9 @@ public sealed class Configuration : IPluginConfiguration
 
     public int PollIntervalSeconds { get; set; } = DefaultPollIntervalSeconds;
 
-    /// <summary>
-    /// The plugin's model of the live listing as of the last Apply; see <see cref="AppliedListingState"/>. Reset when
-    /// the open recruitment changes or goes away, since it describes that recruitment's listing.
-    /// </summary>
-    public AppliedListingState? LastApplied { get; set; }
-
     // Version 2 configs may still carry an "Origin" (who was seated when the plugin opened a recruitment from the
-    // listing). tenebris records them as occupants now; Dalamud's loader skips the unknown property.
+    // listing; tenebris records them as occupants now) or a "LastApplied" (the plugin's recorded listing state, replaced
+    // by reading the live listing). Dalamud's loader skips unknown properties.
 
     /// <summary>Show a compact Tenebris panel beside the party's own Party Finder windows (Recruitment Criteria, the party's listing's details).</summary>
     public bool ShowNextToPartyFinder { get; set; } = true;
@@ -75,5 +70,5 @@ public sealed class Configuration : IPluginConfiguration
     public TenebrisConnection GetConnection() => new(this.BaseUrl.Trim(), this.Token.Trim());
 
     /// <summary>The website's base URL: <see cref="WebsiteUrl"/>, or the API URL when that's empty.</summary>
-    public string GetWebsiteUrl() => (string.IsNullOrWhiteSpace(this.WebsiteUrl) ? this.BaseUrl : this.WebsiteUrl).Trim().TrimEnd('/');
+    public string GetWebsiteUrl() => WebsiteLinks.Base(this.WebsiteUrl, this.BaseUrl);
 }

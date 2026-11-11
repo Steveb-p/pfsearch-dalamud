@@ -22,6 +22,20 @@ internal sealed unsafe class ListingReader(GameLookups gameData)
 {
     public ListingRead? Read(out string error)
     {
+        if (this.ReadSeats(out error) is not { } listing)
+        {
+            return null;
+        }
+
+        var info = &AgentLookingForGroup.Instance()->StoredRecruitmentInfo;
+        var dutyType = *((byte*)info + PartyFinderUi.DutyTypeOffset);
+        var dutyId = info->SelectedDutyId;
+        return new ListingRead(listing, dutyType, dutyId, gameData.Duty(dutyType, dutyId));
+    }
+
+    /// <summary>The seats and comment only: cheap enough to read every update (no sheet lookups).</summary>
+    public ListingSnapshot? ReadSeats(out string error)
+    {
         var agent = AgentLookingForGroup.Instance();
         if (agent == null)
         {
@@ -49,9 +63,7 @@ internal sealed unsafe class ListingReader(GameLookups gameData)
             seats.Add(new ListingSeat(i, info->SlotFlags[i], info->MemberContentIds[i]));
         }
 
-        var dutyType = *((byte*)info + PartyFinderUi.DutyTypeOffset);
-        var dutyId = info->SelectedDutyId;
         error = "";
-        return new ListingRead(new ListingSnapshot(seats, GameLookups.Comment(info->Comment)), dutyType, dutyId, gameData.Duty(dutyType, dutyId));
+        return new ListingSnapshot(seats, GameLookups.Comment(info->Comment));
     }
 }

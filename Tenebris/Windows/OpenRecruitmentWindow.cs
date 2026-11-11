@@ -91,7 +91,8 @@ internal sealed class OpenRecruitmentWindow : Window
         ImGui.TextDisabled(d.Duty.Explanation);
 
         // Leader
-        ImGui.TextUnformatted($"You: {d.Leader.NameWithWorld}, slot 1 as {d.LeaderJob ?? "?"}");
+        // The job is your seat's in the listing (what you joined as) unless it records none; both shown when they differ.
+        ImGui.TextUnformatted($"You: {d.Leader.NameWithWorld}, slot 1: {d.LeaderSeatJob?.Describe() ?? "?"}");
         if (characters == null)
         {
             ImGui.TextDisabled(snapshot.MeBusy ? "Checking your tenebris characters…" : snapshot.MeError ?? "Your tenebris characters aren't loaded.");
@@ -168,6 +169,13 @@ internal sealed class OpenRecruitmentWindow : Window
                     this.DrawLabelCombo(d, d.OccupantLabel(i), labelIndex, label => d.TrySetOccupantLabel(i, label));
                     ImGui.TableNextColumn();
                     this.icons.DrawJob(occupant.Job);
+                    if (i < d.OccupantSeatJobs.Count)
+                    {
+                        ImGui.SameLine();
+                        ImGui.AlignTextToFramePadding();
+                        ImGui.TextDisabled(d.OccupantSeatJobs[i].Describe());
+                    }
+
                     ImGui.TableNextColumn();
                     ImGui.AlignTextToFramePadding();
                     ImGui.TextUnformatted(occupant.NameWithWorld);

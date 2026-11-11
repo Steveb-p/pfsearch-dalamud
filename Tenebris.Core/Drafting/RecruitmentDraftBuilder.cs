@@ -38,31 +38,27 @@ public static class RecruitmentDraftBuilder
             blockers.Add("Log in to a character first.");
         }
 
-        string? leaderJob = null;
-        if (JobCatalog.TryGetByCode(leader.JobCode, out var job) && job.IsTenebrisJob)
-        {
-            leaderJob = job.Code;
-        }
-        else if (self != null)
-        {
-            blockers.Add($"You're on {leader.JobCode ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first.");
-        }
-
         var seating = ListingSeating.Resolve(listing, party);
         warnings.AddRange(seating.Warnings);
         blockers.AddRange(ListingSeating.OwnListingProblems(seating, party));
 
+        // Your slot takes the job your seat records (what you posted the listing as), not what you're on now.
         var leaderSeat = seating.Seats.FirstOrDefault(s => s.Member?.IsLocalPlayer == true);
+        var leaderSeatJob = self == null ? null : leaderSeat != null ? SeatJob.FromMask(self, leaderSeat.Mask) : SeatJob.Current(self);
+        var leaderJob = LeaderJob(leaderSeatJob, blockers);
         slots.Add(new DraftSlot(leaderSeat?.Index ?? 0, leaderJob != null ? [leaderJob] : [], [], true));
 
+        var occupantJobs = new List<SeatJob>();
         foreach (var seat in seating.Seats.Where(s => s != leaderSeat))
         {
             switch (seat.Kind)
             {
                 case SeatKind.Member:
-                    if (ListingSeating.ToOccupant(seat.Member!, out var problem) is { } occupant)
+                    var seatJob = SeatJob.FromMask(seat.Member!, seat.Mask);
+                    if (seatJob.ToOccupant(seat.Member!, out var problem) is { } occupant)
                     {
                         occupants.Add(occupant);
+                        occupantJobs.Add(seatJob);
                     }
                     else
                     {
@@ -94,14 +90,34 @@ public static class RecruitmentDraftBuilder
         }
 
         return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
-            PrefillTitle(duty, listing.Comment), PrefillNotes(listing.Comment), partySize ?? listing.Seats.Count, "your own listing");
+            PrefillTitle(duty, listing.Comment), PrefillNotes(listing.Comment), partySize ?? listing.Seats.Count, "your own listing",
+            leaderSeatJob, occupantJobs);
+    }
+
+    /// <summary>The leader slot's job from the seat job, or null with a blocker saying why it can't be one.</summary>
+    private static string? LeaderJob(SeatJob? seatJob, List<string> blockers)
+    {
+        if (seatJob == null)
+        {
+            return null;
+        }
+
+        if (JobCatalog.TryGetByCode(seatJob.Job, out var job) && job.IsTenebrisJob)
+        {
+            return job.Code;
+        }
+
+        blockers.Add(seatJob.FromListing
+            ? $"Your seat is registered as {seatJob.Job}, which a tenebris slot can't take."
+            : $"You're on {seatJob.Job ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first.");
+        return null;
     }
 
     /// <summary>
     /// Drafts a recruitment for a party member who isn't the party leader, from the seats one of the member sources
     /// gave (the party's Recruitment Criteria, or the party leader's listing): the local player's own seat becomes the
-    /// leader slot, with their current job; every other seated member, the party leader included, an occupant; open
-    /// seats become slots, in order.
+    /// leader slot, with the job that seat records (their current job only when it records none); every other seated
+    /// member, the party leader included, an occupant with their seat's job; open seats become slots, in order.
     /// </summary>
     /// <param name="seats">The seats as the sync builders made them (game order, omitted seats left out).</param>
     /// <param name="source">Where they came from, for the preview.</param>
@@ -114,18 +130,9 @@ public static class RecruitmentDraftBuilder
 
         var self = party.FirstOrDefault(m => m.IsLocalPlayer);
         var leader = self == null ? new DraftLeader("", "", null, 0) : new DraftLeader(self.Name, self.World, self.JobCode, self.ContentId);
-        string? leaderJob = null;
         if (self == null)
         {
             blockers.Add("Log in to a character first.");
-        }
-        else if (JobCatalog.TryGetByCode(self.JobCode, out var job) && job.IsTenebrisJob)
-        {
-            leaderJob = job.Code;
-        }
-        else
-        {
-            blockers.Add($"You're on {self.JobCode ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first.");
         }
 
         var ownSeat = self == null
@@ -138,7 +145,13 @@ public static class RecruitmentDraftBuilder
             blockers.Add("Your own seat isn't in that data.");
         }
 
+        SeatJob? JobOfSeat(int index) => seats.SeatJobs is { } jobs && index >= 0 && index < jobs.Count ? jobs[index] : null;
+
+        // Your slot takes the job your seat records (what you joined as), not what you're on now.
+        var leaderSeatJob = self == null ? null : JobOfSeat(ownSeat) ?? SeatJob.Current(self);
+        var leaderJob = LeaderJob(leaderSeatJob, blockers);
         slots.Add(new DraftSlot(Math.Max(ownSeat, 0), leaderJob != null ? [leaderJob] : [], [], true));
+        var occupantJobs = new List<SeatJob>();
         for (var i = 0; i < seats.Seats.Count; i++)
         {
             var seat = seats.Seats[i];
@@ -150,6 +163,7 @@ public static class RecruitmentDraftBuilder
             if (seat.Occupant is { } occupant)
             {
                 occupants.Add(occupant);
+                occupantJobs.Add(JobOfSeat(i) ?? new SeatJob(occupant.Job, true, null));
             }
             else if (seat.Open is { } jobs)
             {
@@ -163,7 +177,7 @@ public static class RecruitmentDraftBuilder
         }
 
         return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
-            PrefillTitle(duty, comment), PrefillNotes(comment), partySize, source);
+            PrefillTitle(duty, comment), PrefillNotes(comment), partySize, source, leaderSeatJob, occupantJobs);
     }
 
     /// <summary>The seat's tenebris jobs (in tenebris order), and everything else it takes.</summary>

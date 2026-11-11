@@ -44,10 +44,26 @@ public class SyncDraftBuilderTests
     }
 
     [Fact]
-    public void OccupantsCarryTheirCurrentJobNotTheSeatsMask()
+    public void OccupantsCarryTheJobTheirSeatRecordsNotTheirCurrentJob()
     {
-        var draft = SyncDraftBuilder.Build(OwnersListing(), [Leader with { JobCode = "WAR" }, Random], 0);
-        Assert.Equal("WAR", draft.Seats[0].Occupant!.Job);
+        var draft = SyncDraftBuilder.Build(OwnersListing(), [Leader with { JobCode = "WAR" }, Random with { JobCode = "DRG" }], 0);
+
+        Assert.Equal("PLD", draft.Seats[0].Occupant!.Job);
+        Assert.Equal("SAM", draft.Seats[1].Occupant!.Job);
+        Assert.Equal("registered PLD, now on WAR", draft.SeatJobs![0]!.Describe());
+        Assert.Equal("SAM (listing)", (draft.SeatJobs![1]! with { CurrentJob = "SAM" }).Describe());
+        Assert.Null(draft.SeatJobs[2]);
+    }
+
+    [Fact]
+    public void AnOccupiedSeatTakingSeveralJobsFallsBackToTheMembersCurrentJob()
+    {
+        var listing = Listing(new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask(TestData.Melee), RandomId));
+
+        var draft = SyncDraftBuilder.Build(listing, [Leader, Random with { JobCode = "RPR" }], 0);
+
+        Assert.Equal("RPR", draft.Seats[1].Occupant!.Job);
+        Assert.Equal("RPR (current job)", draft.SeatJobs![1]!.Describe());
     }
 
     [Fact]
@@ -73,10 +89,22 @@ public class SyncDraftBuilderTests
     }
 
     [Fact]
-    public void AMemberOnAJobTenebrisCantTakeBlocksIt()
+    public void AMemberOnAJobTenebrisCantTakeBlocksItWhenTheirSeatNamesNoSingleJob()
+    {
+        var listing = Listing(new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask(TestData.Melee), RandomId));
+
+        var draft = SyncDraftBuilder.Build(listing, [Leader, Random with { JobCode = null }], 0);
+
+        Assert.Contains(draft.Blockers, b => b.Contains("Random Player@Cerberus is on a non-combat job"));
+    }
+
+    [Fact]
+    public void AMemberWhoSwitchedToANonCombatJobKeepsTheirSeatsJob()
     {
         var draft = SyncDraftBuilder.Build(OwnersListing(), [Leader, Random with { JobCode = null }], 0);
-        Assert.Contains(draft.Blockers, b => b.Contains("Random Player@Cerberus is on a non-combat job"));
+
+        Assert.True(draft.CanSend);
+        Assert.Equal("SAM", draft.Seats[1].Occupant!.Job);
     }
 
     [Fact]
@@ -228,7 +256,7 @@ public class SyncAndAcceptApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
             { "id": 12, "title": "FRU", "status": "open", "revision": 20,
-              "leader": { "user": { "id": 1, "displayName": "Paweł" }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
+              "leader": { "user": { "id": 1, "character": null }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
               "slots": [
                 { "position": 0, "acceptedJobs": ["PLD"], "accepted": null, "occupant": { "name": "Tessa Ulmo", "world": "Twintania", "job": "PLD" } },
                 { "position": 1, "acceptedJobs": ["SAM"], "accepted": null, "occupant": { "name": "Random Player", "world": "Cerberus", "job": "SAM" } },
@@ -236,7 +264,7 @@ public class SyncAndAcceptApiTests
               ],
               "registrations": [
                 { "id": 50, "position": null, "status": "pending", "job": "SCH",
-                  "user": { "id": 9, "displayName": "Late" }, "character": { "id": 20, "name": "Late Comer", "world": "Omega" },
+                  "user": { "id": 9, "character": { "id": 20, "name": "Late Comer", "world": "Omega" } }, "character": { "id": 20, "name": "Late Comer", "world": "Omega" },
                   "createdAt": "2026-11-11T18:00:00+00:00", "decidedAt": null }
               ] }
             """, "\"12-20\"");

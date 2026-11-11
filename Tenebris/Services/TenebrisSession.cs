@@ -71,9 +71,6 @@ internal sealed class TenebrisSession : IDisposable
     private CreateStatus create = CreateStatus.Idle;
     private CreateStatus sync = CreateStatus.Idle;
 
-    // A recruitment just opened from, or synced to, the live listing: the listing already matches it.
-    private int? listingMatchesRecruitmentId;
-
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private int knownPendingRecruitmentId;
     private HashSet<int>? knownPending;
@@ -161,20 +158,6 @@ internal sealed class TenebrisSession : IDisposable
         this.TestConnection();
     }
 
-    /// <summary>
-    /// The id of a recruitment just opened from the live listing or synced to it, once: the listing already matches
-    /// it, so the framework thread can record it as applied.
-    /// </summary>
-    public int? TakeListingMatch()
-    {
-        lock (this.gate)
-        {
-            var id = this.listingMatchesRecruitmentId;
-            this.listingMatchesRecruitmentId = null;
-            return id;
-        }
-    }
-
     public void ResetSyncStatus()
     {
         lock (this.gate)
@@ -225,7 +208,6 @@ internal sealed class TenebrisSession : IDisposable
                     this.SetRecruitment(result.Recruitment, notify: false);
                     this.error = null;
                     this.create = new CreateStatus(false, true, null, []);
-                    this.listingMatchesRecruitmentId = result.Recruitment.Id;
                 }
 
                 this.log.Information($"Opened recruitment #{result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
@@ -361,7 +343,6 @@ internal sealed class TenebrisSession : IDisposable
                     {
                         this.SetRecruitment(fresh.Recruitment, notify: false);
                         this.error = null;
-                        this.listingMatchesRecruitmentId = fresh.Recruitment.Id;
                         this.sync = new CreateStatus(false, true, null, []);
                     }
 
@@ -476,7 +457,7 @@ internal sealed class TenebrisSession : IDisposable
 
                 // 409: the registration or recruitment changed under us, or the recruitment closed (expiry included).
                 // 404: the registration is gone. 403: we may not lead or co-lead it any more (the poll then answers
-                // 204, which resets the recorded listing state). Either way our copy is stale: fetch the current state.
+                // 204). Either way our copy is stale: fetch the current state.
                 if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.NotFound or TenebrisErrorKind.Forbidden)
                 {
                     this.poller.ForgetETag();

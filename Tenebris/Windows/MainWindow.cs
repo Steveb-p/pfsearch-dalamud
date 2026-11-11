@@ -13,6 +13,7 @@ using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
+using Tenebris.Core.Ui;
 using Tenebris.Game;
 using Tenebris.Services;
 
@@ -192,7 +193,7 @@ internal sealed class MainWindow : Window, IDisposable
         }
         else if (snapshot.Me != null)
         {
-            ImGui.TextColored(ImGuiColors.HealerGreen, $"Connected as {snapshot.Me.User.DisplayName}");
+            ImGui.TextColored(ImGuiColors.HealerGreen, $"Connected as {snapshot.Me.User.Describe()}");
             if (snapshot.Me.Characters.Count > 0)
             {
                 ImGui.TextDisabled("Characters: " + string.Join(", ", snapshot.Me.Characters.Select(c => c.NameWithWorld)));
@@ -274,7 +275,7 @@ internal sealed class MainWindow : Window, IDisposable
                 return null;
 
             case RecruitmentState.NoneOpen:
-                var openUrl = this.config.GetWebsiteUrl() + "/recruitments/new";
+                var openUrl = WebsiteLinks.NewRecruitment(this.config.GetWebsiteUrl());
                 ImGui.TextUnformatted("You have no open recruitment.");
                 ImGui.TextDisabled($"Open one on tenebris once your Party Finder listing is up: {openUrl}");
                 var draftSource = this.draftFactory.Source();
@@ -312,6 +313,9 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.TextColored(ImGuiColors.DalamudRed, "[Closed]");
         }
 
+        ImGui.SameLine();
+        UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
+
         if (recruitment.Duty != null)
         {
             ImGui.TextDisabled(recruitment.Duty.Name);
@@ -330,7 +334,7 @@ internal sealed class MainWindow : Window, IDisposable
             }
         }
 
-        ImGui.TextUnformatted($"Led by {recruitment.Leader.User.DisplayName} ({recruitment.Leader.Character.NameWithWorld})");
+        ImGui.TextUnformatted($"Led by {recruitment.Leader.Character.NameWithWorld}");
         if (recruitment.IsCoLeader)
         {
             ImGui.SameLine();
@@ -339,7 +343,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (recruitment.CoLeaders.Count > 0)
         {
-            ImGui.TextDisabled("Co-leaders: " + string.Join(", ", recruitment.CoLeaders.Select(u => u.DisplayName)));
+            ImGui.TextDisabled("Co-leaders: " + string.Join(", ", recruitment.CoLeaders.Select(u => u.Describe())));
         }
 
         ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
@@ -412,7 +416,7 @@ internal sealed class MainWindow : Window, IDisposable
     private void DrawPartyFinder(Recruitment recruitment)
     {
         ImGui.Spacing();
-        if (!ImGui.CollapsingHeader("Pending Party Finder changes###pf", ImGuiTreeNodeFlags.DefaultOpen))
+        if (!ImGui.CollapsingHeader("Party Finder listing###pf", ImGuiTreeNodeFlags.DefaultOpen))
         {
             return;
         }
@@ -425,12 +429,10 @@ internal sealed class MainWindow : Window, IDisposable
             return;
         }
 
-        ImGui.TextUnformatted(view.ListingActive ? "Your Party Finder listing is up." : "You have no Party Finder listing up.");
+        ImGui.TextUnformatted(!view.IsOwner
+            ? $"{view.Party.PartyLeader()?.NameWithWorld ?? "The party leader"} leads the party and owns the listing; only they can change it."
+            : view.ListingActive ? "Your Party Finder listing is up." : "You have no Party Finder listing up.");
         ImGui.TextDisabled($"Party: {string.Join(", ", view.Party.Members.Select(m => $"{m.NameWithWorld} ({m.JobCode ?? "?"})"))}");
-        if (!view.Party.IsLocalPlayerLeader)
-        {
-            Warning("You're not the party leader, so you can't change the listing.");
-        }
 
         foreach (var warning in view.Result.Warnings)
         {
@@ -449,34 +451,19 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         ImGui.Spacing();
-        if (view.Changes.Count == 0)
+        DrawListingComparison(view);
+        if (!view.IsOwner)
         {
-            ImGui.TextColored(ImGuiColors.HealerGreen, "The listing matches the recruitment. Nothing to change.");
-        }
-        else
-        {
-            if (!view.ComparedToApplied)
-            {
-                ImGui.TextDisabled(view.ListingActive
-                    ? "Not applied by this plugin yet. Applying sets every slot as below:"
-                    : "Applying posts a listing with:");
-            }
-
-            foreach (var change in view.Changes)
-            {
-                if (change.RequiresApply)
-                {
-                    ImGui.BulletText(change.Description);
-                }
-                else
-                {
-                    ImGui.Bullet();
-                    ImGui.SameLine();
-                    ImGui.TextDisabled(change.Description + " (no listing change needed)");
-                }
-            }
+            // A member can't change the listing: no apply controls at all, only what to pass on.
+            return;
         }
 
+        this.DrawApplyControls(recruitment, view);
+    }
+
+    /// <summary>The owner's controls for changing the listing. Each only acts when pressed.</summary>
+    private void DrawApplyControls(Recruitment recruitment, ListingView view)
+    {
         ImGui.Spacing();
         var mode = this.config.ApplyMode;
         if (ImGui.RadioButton("Edit the listing in place", mode == ApplyMode.EditListing))
@@ -485,11 +472,21 @@ internal sealed class MainWindow : Window, IDisposable
             this.saveConfig();
         }
 
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Apply opens your listing, presses Edit, sets the seats and posts it again. The listing stays up throughout.");
+        }
+
         ImGui.SameLine();
         if (ImGui.RadioButton("End it, then post again", mode == ApplyMode.EndThenRepost))
         {
             this.config.ApplyMode = ApplyMode.EndThenRepost;
             this.saveConfig();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Apply ends your listing (confirming the game's prompt), then posts a new one with the seats set.");
         }
 
         var autoSubmit = this.config.AutoSubmit;
@@ -501,11 +498,12 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Off: the plugin writes the slots and leaves the Recruitment Criteria window open for you to check and submit.");
+            ImGui.SetTooltip("On: Apply submits the listing for you.\nOff: it sets the seats and stops with the Recruitment Criteria window open, for you to check and press Recruit Members.");
         }
 
-        var canApply = !this.applier.IsBusy && view.Party.IsLocalPlayerLeader && !recruitment.IsClosedAt(DateTimeOffset.UtcNow)
-                       && (view.NeedsApply || !view.ListingActive);
+        // With no listing up, when it differs, or when it couldn't be read to tell.
+        var canApply = !this.applier.IsBusy && !recruitment.IsClosedAt(DateTimeOffset.UtcNow)
+                       && (view.NeedsApply || !view.ListingActive || view.Comparison is { Compared: false });
         using (ImRaii.Disabled(!canApply))
         {
             if (ImGui.Button("Apply to Party Finder"))
@@ -516,32 +514,10 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Opens the game's Party Finder windows and sets the slots as listed, as you would by hand. Only runs when you press it.");
-        }
-
-        ImGui.SameLine();
-        if (ImGui.Button("Mark as applied"))
-        {
-            this.tracker.MarkApplied(recruitment, view.Result.Slots);
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("You set the listing up by hand: record the current state as what the listing looks like.");
-        }
-
-        if (this.config.LastApplied != null)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Forget"))
-            {
-                this.tracker.ForgetApplied();
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetTooltip($"Forget the recorded listing state (applied {this.config.LastApplied.AppliedAt.ToLocalTime():HH:mm}).");
-            }
+            ImGui.SetTooltip("Opens the game's Party Finder windows and sets the seats to match the recruitment, as you would by hand. Only runs when you press it."
+                             + (canApply || this.applier.IsBusy ? ""
+                                 : recruitment.IsClosedAt(DateTimeOffset.UtcNow) ? "\nThe recruitment is closed."
+                                 : "\nNothing to apply: the listing matches."));
         }
 
         if (this.applier.IsBusy)
@@ -551,9 +527,62 @@ internal sealed class MainWindow : Window, IDisposable
             {
                 this.applier.Cancel();
             }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Stops applying where it is. Anything not yet submitted stays unposted.");
+            }
         }
 
         this.DrawApplyStatus();
+    }
+
+    /// <summary>How the party's listing compares with the recruitment: the owner's to change, or a member's to pass on.</summary>
+    private static void DrawListingComparison(ListingView view)
+    {
+        if (view.IsOwner && !view.ListingActive)
+        {
+            ImGui.TextDisabled("Applying posts a listing with:");
+            foreach (var change in view.Changes)
+            {
+                ImGui.BulletText(change.Description);
+            }
+
+            return;
+        }
+
+        if (view.Source != null)
+        {
+            ImGui.TextDisabled($"Compared with {view.Source}.");
+        }
+
+        if (view.IsOwner && view.CriteriaWindowOpen)
+        {
+            ImGui.TextDisabled("Recruitment Criteria is open: this compares what's in that window, which isn't posted until you press Recruit Members.");
+        }
+
+        if (view.Comparison is not { Compared: true } comparison)
+        {
+            Warning(view.Comparison?.Problem ?? "The listing couldn't be compared.");
+            return;
+        }
+
+        if (comparison.Matches)
+        {
+            ImGui.TextColored(ImGuiColors.HealerGreen, view.IsOwner ? "The listing matches the recruitment. Nothing to change." : "The listing matches the recruitment.");
+            return;
+        }
+
+        ImGui.TextUnformatted(view.IsOwner ? "The listing differs from the recruitment:" : "The listing differs from the recruitment. Only the party leader can change it:");
+        foreach (var change in view.Changes)
+        {
+            ImGui.BulletText(change.Description);
+        }
+
+        if (comparison.ExpectedOmitted != comparison.ActualOmitted)
+        {
+            ImGui.TextDisabled($"Omitted seats: {comparison.ActualOmitted} in the listing, {comparison.ExpectedOmitted} needed.");
+        }
     }
 
     private void DrawApplyStatus()

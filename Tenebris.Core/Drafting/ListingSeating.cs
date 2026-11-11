@@ -108,17 +108,4 @@ public static class ListingSeating
 
         return problems;
     }
-
-    /// <summary>A seated member as a tenebris occupant, or null (with why) when their job can't be a tenebris slot's.</summary>
-    public static Occupant? ToOccupant(SeatedMember member, out string problem)
-    {
-        if (JobCatalog.TryGetByCode(member.JobCode, out var job) && job.IsTenebrisJob)
-        {
-            problem = "";
-            return new Occupant(member.Name, member.World, job.Code);
-        }
-
-        problem = $"{member.NameWithWorld} is on {member.JobCode ?? "a non-combat job"}, which a tenebris slot can't take. Ask them to switch to a level-capped combat job, then try again.";
-        return null;
-    }
 }

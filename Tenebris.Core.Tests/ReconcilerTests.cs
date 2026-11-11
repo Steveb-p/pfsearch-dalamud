@@ -226,7 +226,7 @@ public class OccupantTests
         var waiting = new Registration
         {
             Id = 99, Position = null, Status = RegistrationStatus.Pending, Job = "WHM",
-            Character = Char(40, "Waiting One"), User = new User { Id = 40, DisplayName = "W" },
+            Character = Char(40, "Waiting One"), User = new User { Id = 40, Character = Char(40, "Waiting One") },
         };
         var recruitment = OpenRecruitment();
         var withWaiting = recruitment with { Registrations = [.. recruitment.Registrations, waiting] };
@@ -236,18 +236,24 @@ public class OccupantTests
 
         Assert.True(waiting.IsWaitingWithoutSlot);
         Assert.Equal(before.Slots, after.Slots);
-        Assert.Empty(ListingDiff.Compute(after.Slots, AppliedListingState.FromDesired(12, 17, before.Slots, DateTimeOffset.UnixEpoch), 12));
     }
 
     [Fact]
     public void TheOccupantLeavingAsksToReopenTheirSeatInTheListing()
     {
-        var recruitment = WithOccupant(RandomSam);
-        var applied = AppliedListingState.FromDesired(12, 17, Reconciler.Compute(recruitment, [LeaderInParty(), RandomSamInParty]).Slots, DateTimeOffset.UnixEpoch);
+        // Their slot (SAM) is open again; the seat they left is omitted in the listing.
+        var desired = Reconciler.Compute(WithOccupant(RandomSam), [LeaderInParty()]).Slots;
+        IReadOnlyList<LiveSeat> listing =
+        [
+            new(PartyFinderSlotMask.ForJob("PLD"), true),
+            .. new[] { Tanks, PureHealers, new[] { "SCH", "SGE" }, Melee, Ranged, Casters }.Select(jobs => new LiveSeat(PartyFinderSlotMask.ForJobs(jobs), false)),
+            new(PartyFinderSlotMask.Omitted, false),
+        ];
 
-        var change = Assert.Single(ListingDiff.Compute(Reconciler.Compute(recruitment, [LeaderInParty()]).Slots, applied, 12));
+        var change = Assert.Single(ListingDiff.Compare(desired, listing, 1).ForOwner());
 
-        Assert.Equal(ChangeKind.MemberLeft, change.Kind);
+        Assert.Equal(ChangeKind.SeatToOpen, change.Kind);
+        Assert.Equal("Slot 5: open for SAM, but the listing omits that seat", change.Description);
         Assert.True(change.RequiresApply);
     }
 

@@ -67,7 +67,11 @@ public sealed class Plugin : IDalamudPlugin
         this.session = new TenebrisSession(this.config, log, this.notifications, version);
 
         var partyProvider = new PartySnapshotProvider(partyList, playerState, dataManager);
-        this.tracker = new ListingTracker(this.config, this.SaveConfig, this.session, partyProvider, this.notifications, log);
+        var gameData = new GameLookups(dataManager);
+        var listingReader = new ListingReader(gameData);
+        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
+        this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
+        this.tracker = new ListingTracker(this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, this.notifications);
         this.applier = new PartyFinderApplier(
             framework,
             gameGui,
@@ -79,14 +83,10 @@ public sealed class Plugin : IDalamudPlugin
                 this.tracker.Update(force: true);
                 return this.tracker.Current is { } view ? new ApplyContext(view.Recruitment, view.Party, view.Result) : null;
             },
-            context => this.tracker.MarkApplied(context.Recruitment, context.Result.Slots));
+            _ => this.tracker.Update(force: true));
         this.callbackLogger = new PfCallbackLogger(addonLifecycle, gameInterop, log);
 
-        var gameData = new GameLookups(dataManager);
-        var listingReader = new ListingReader(gameData);
         this.chatGui = chatGui;
-        this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
-        this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
         this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);

@@ -6,6 +6,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using Dalamud.Utility;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
@@ -266,10 +267,6 @@ internal sealed class RecruitmentPanels(
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(registration.Character.NameWithWorld);
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetTooltip($"tenebris user: {registration.User.DisplayName}");
-            }
 
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(registration.Position is { } position ? Reconciler.Label(position) : "none");
@@ -362,6 +359,20 @@ internal sealed class RecruitmentPanels(
 internal static class UiText
 {
     public static void Error(string message) => Wrapped(ImGuiColors.DalamudRed, message);
+
+    /// <summary>A small button that opens a tenebris page in the browser, with the URL as its tooltip.</summary>
+    public static void OpenInBrowserButton(string url)
+    {
+        if (ImGui.SmallButton("Open in browser"))
+        {
+            Util.OpenLink(url);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Opens this recruitment on the tenebris website:\n" + url);
+        }
+    }
 
     public static void Warning(string message) => Wrapped(ImGuiColors.DalamudYellow, message);
 

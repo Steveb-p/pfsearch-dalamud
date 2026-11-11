@@ -48,6 +48,53 @@ public class MemberDraftTests
     }
 
     [Fact]
+    public void TheOwnersCaseRegisteredAsSageNowOnWhiteMageGetsASageLeaderSlotAtH2()
+    {
+        // Clarissa joined as SGE and switched to WHM; Morwen joined as VPR and is on RPR now.
+        IReadOnlyList<SeatedMember> party = [Morwen with { JobCode = "RPR" }, Clarissa with { JobCode = "WHM" }, Corinna];
+
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), party, 0, Now), party, Dancing, "", 8, "x");
+
+        Assert.Empty(draft.Blockers);
+        Assert.Equal(["SGE"], draft.Slots[0].Jobs);
+        Assert.Equal("SGE", draft.LeaderJob);
+        Assert.Equal("H2", draft.SlotLabel(0));
+        Assert.Equal("registered SGE, now on WHM", draft.LeaderSeatJob!.Describe());
+        Assert.Equal(new Occupant("Morwen Ka'lir", "Twintania", "VPR"), draft.Occupants[0]);
+        Assert.Equal("registered VPR, now on RPR", draft.OccupantSeatJobs[0].Describe());
+        Assert.Equal("SAM (listing)", draft.OccupantSeatJobs[1].Describe());
+    }
+
+    [Fact]
+    public void WhenYourSeatTakesSeveralJobsYourCurrentJobIsUsed()
+    {
+        var criteria = Criteria() with { Seats = Criteria().Seats.Select(s => s.Index == 1 ? s with { Mask = Mask("WHM", "SGE") } : s).ToList() };
+        IReadOnlyList<SeatedMember> party = [Morwen, Clarissa with { JobCode = "WHM" }, Corinna];
+
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(criteria, party, 0, Now), party, Dancing, "", 8, "x");
+
+        Assert.Equal(["WHM"], draft.Slots[0].Jobs);
+        Assert.Equal("WHM (current job)", draft.LeaderSeatJob!.Describe());
+    }
+
+    [Fact]
+    public void ADetailedListingGivesTheSeatJobsToo()
+    {
+        var listing = new CapturedListing(1, "Morwen Ka'lir", "Twintania", 0x10,
+        [
+            new CapturedSeat(Mask("VPR"), 41, 0x10), new CapturedSeat(Mask("SGE"), 40, 0x20), new CapturedSeat(Mask("SAM"), 34, 0x30),
+            new CapturedSeat(Mask("WHM", "AST"), 0),
+        ], 4, 3, 1, Now, FromDetails: true) { Duty = Dancing, PartySize = 8 };
+        IReadOnlyList<SeatedMember> party = [Morwen, Clarissa with { JobCode = "WHM" }, Corinna];
+
+        var draft = RecruitmentDraftBuilder.FromSeats(MemberSyncBuilder.Build(listing, party, 0, Now), party, listing.Duty, "", listing.PartySize, "x");
+
+        Assert.Empty(draft.Blockers);
+        Assert.Equal("SGE", draft.LeaderJob);
+        Assert.Equal("registered SGE, now on WHM", draft.LeaderSeatJob!.Describe());
+    }
+
+    [Fact]
     public void TitleDutyAndNotesComeFromTheSource()
     {
         var draft = FromCriteria();

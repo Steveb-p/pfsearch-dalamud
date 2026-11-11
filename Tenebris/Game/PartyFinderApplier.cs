@@ -187,7 +187,7 @@ internal sealed class PartyFinderApplier : IDisposable
             {
                 this.Finish(ApplyState.NeedsLeader,
                     (write.NeedsReview ? "No duty is selected in the Recruitment Criteria window. " : "")
-                    + "The slots are written: check the window and press Recruit Members yourself, then press \"Mark as applied\" here.");
+                    + "The slots are written: check the window and press Recruit Members yourself; the plugin compares the listing with the recruitment once it's up.");
                 return;
             }
 
@@ -467,7 +467,7 @@ internal sealed class PartyFinderApplier : IDisposable
                 case 2:
                     // Typically "cannot carry out the selected objective with this party composition". Not ours to answer.
                     this.Finish(ApplyState.NeedsLeader,
-                        $"The game asks: \"{outcome.Text}\" Answer it in-game. If the listing goes up, press \"Mark as applied\".");
+                        $"The game asks: \"{outcome.Text}\" Answer it in-game; once the listing is up, the plugin compares it with the recruitment.");
                     return;
             }
 

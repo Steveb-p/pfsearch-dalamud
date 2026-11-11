@@ -8,10 +8,18 @@ namespace Tenebris.Core.Model;
 // Shapes from docs/plugin-api.md in the tenebris repository (the "recruitment" revision). Property names are camelCase on the wire;
 // TenebrisJson.Options maps them. Collections default to empty so a missing array never surfaces as null.
 
+/// <summary>
+/// A tenebris user, shown only by a character, never by their Discord name: <see cref="Character"/> is the one they
+/// claimed first, or null when they have none.
+/// </summary>
 public sealed record User
 {
     public int Id { get; init; }
-    public string DisplayName { get; init; } = "";
+
+    public Character? Character { get; init; }
+
+    /// <summary>"Name@World" of their first-claimed character, or "a member" when they have none.</summary>
+    public string Describe() => this.Character?.NameWithWorld ?? "a member";
 }
 
 public sealed record Character

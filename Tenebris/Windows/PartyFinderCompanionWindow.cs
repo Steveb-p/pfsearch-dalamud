@@ -167,5 +167,13 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         {
             this.openMainWindow();
         }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Opens the plugin's Tenebris window.");
+        }
+
+        ImGui.SameLine();
+        UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
     }
 }

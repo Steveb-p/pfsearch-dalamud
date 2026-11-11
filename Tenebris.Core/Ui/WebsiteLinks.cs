@@ -1,0 +1,15 @@
+namespace Tenebris.Core.Ui;
+
+/// <summary>The tenebris website pages the plugin opens in the browser.</summary>
+public static class WebsiteLinks
+{
+    /// <summary>The website's base URL, without a trailing slash: the Website URL setting, or the API URL when that's empty.</summary>
+    public static string Base(string? websiteUrl, string? apiUrl)
+        => (string.IsNullOrWhiteSpace(websiteUrl) ? apiUrl ?? "" : websiteUrl).Trim().TrimEnd('/');
+
+    /// <summary>The form that opens a new recruitment.</summary>
+    public static string NewRecruitment(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/recruitments/new";
+
+    /// <summary>A recruitment's own page.</summary>
+    public static string Recruitment(string websiteBase, int id) => websiteBase.Trim().TrimEnd('/') + "/recruitments/" + id;
+}

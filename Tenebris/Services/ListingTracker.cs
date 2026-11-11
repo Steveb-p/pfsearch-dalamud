@@ -3,139 +3,134 @@ using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Plugin.Services;
+using Tenebris.Core.Drafting;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
 using Tenebris.Game;
 
 namespace Tenebris.Services;
 
-/// <param name="ListingActive">Whether the leader's Party Finder listing is up right now.</param>
-/// <param name="ComparedToApplied">Whether <see cref="Changes"/> is a diff against the last applied state (false: everything is listed as not applied yet).</param>
+/// <param name="IsOwner">The local player leads the party: the listing is theirs (up or not), and only they can change it.</param>
+/// <param name="ListingActive">For the owner: their listing is up right now.</param>
+/// <param name="Comparison">The listing compared with the recruitment; null when the owner has no listing up.</param>
+/// <param name="Changes">What differs (the owner's wording, or what a member asks the party leader); every slot when no listing is up.</param>
+/// <param name="Source">For a member: what the comparison read, and how old it is.</param>
+/// <param name="CriteriaWindowOpen">Recruitment Criteria is open: for the owner, the comparison reads what's in that window, not posted yet.</param>
 internal sealed record ListingView(
     Recruitment Recruitment,
     PartySnapshot Party,
     ReconcileResult Result,
-    IReadOnlyList<PendingChange> Changes,
+    bool IsOwner,
     bool ListingActive,
-    bool ComparedToApplied)
+    ListingComparison? Comparison,
+    IReadOnlyList<PendingChange> Changes,
+    string? Source,
+    bool CriteriaWindowOpen)
 {
-    public bool NeedsApply => this.Changes.Any(c => c.RequiresApply);
+    public bool NeedsApply => this.IsOwner && this.Changes.Any(c => c.RequiresApply);
 }
 
 /// <summary>
-/// Recomputes, about once a second on the framework thread, what the listing should look like (reconciler) and what
-/// differs from the last applied state (diff). Reading the party is local; nothing is sent to the game server.
+/// Recomputes, about once a second on the framework thread, what the listing should look like (reconciler) and how
+/// the party's listing compares with it: the owner's live listing, read from the game, or for a member the freshest
+/// data their client holds (Recruitment Criteria, the listing's details, or the list). All local; nothing is sent to
+/// the game server.
 /// </summary>
 internal sealed class ListingTracker(
-    Configuration config,
-    Action saveConfig,
     TenebrisSession session,
     PartySnapshotProvider partyProvider,
-    NotificationService notifications,
-    IPluginLog log)
+    ListingReader listingReader,
+    CriteriaWatcher criteriaWatcher,
+    ListingCapture listingCapture,
+    IGameGui gameGui,
+    NotificationService notifications)
 {
     private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(1);
 
     private DateTime nextUpdate = DateTime.MinValue;
     private HashSet<string> notifiedChangeKeys = [];
     private int notifiedRecruitmentId;
+    private bool memberNotified;
 
     public ListingView? Current { get; private set; }
 
     public void Update(bool force = false)
     {
-        var now = DateTime.UtcNow;
-        if (!force && now < this.nextUpdate)
+        var utcNow = DateTime.UtcNow;
+        if (!force && utcNow < this.nextUpdate)
         {
             return;
         }
 
-        this.nextUpdate = now + UpdateInterval;
+        this.nextUpdate = utcNow + UpdateInterval;
 
         var (state, recruitment) = session.GetRecruitment();
-        var listingMatch = session.TakeListingMatch();
-
-        // The applied state describes one recruitment's listing. When tenebris says another one is open now, or none
-        // is (closed, expired), it no longer describes anything: drop it rather than diff a new one against it.
-        if (config.LastApplied is { } stale
-            && stale.IsStale(state == RecruitmentState.NoneOpen, state == RecruitmentState.Open ? recruitment?.Id : null))
-        {
-            log.Information(state == RecruitmentState.NoneOpen
-                ? $"Recruitment #{stale.RecruitmentId} is no longer open; forgetting its applied listing state."
-                : $"Recruitment #{recruitment!.Id} replaced #{stale.RecruitmentId}; forgetting the old applied listing state.");
-            config.LastApplied = null;
-            saveConfig();
-        }
-
         var party = partyProvider.Capture();
         if (state != RecruitmentState.Open || recruitment == null || !party.IsLoggedIn)
         {
             // Nothing open: nothing to keep the listing in line with, so no "change needed" notifications either.
             this.Current = null;
             this.notifiedChangeKeys = [];
+            this.memberNotified = false;
             return;
         }
 
-        var listingActive = GameUi.IsRecruiting();
-        var result = Reconciler.Compute(recruitment, party.Members);
-        if (listingMatch == recruitment.Id && listingActive)
-        {
-            // Just opened from, or synced to, this very listing: it already looks like the recruitment.
-            log.Information($"Recruitment #{recruitment.Id} was just made from the live listing; recording the listing as matching it.");
-            config.LastApplied = AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, result.Slots, DateTimeOffset.UtcNow);
-            saveConfig();
-        }
-
-        var applied = listingActive ? config.LastApplied : null;
-        var changes = ListingDiff.Compute(result.Slots, applied, recruitment.Id);
-        var compared = applied != null && applied.RecruitmentId == recruitment.Id;
-
-        if (compared && ListingDiff.CanAcknowledgeWithoutApply(changes))
-        {
-            // Someone joined into an open slot, or a reservation moved while the slot stays omitted: the listing is
-            // already right, so take this as the new model of it instead of nagging.
-            log.Information("Listing still matches; recording: " + string.Join("; ", changes.Select(c => c.Description)));
-            config.LastApplied = AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, result.Slots, config.LastApplied!.AppliedAt);
-            saveConfig();
-            changes = [];
-        }
-
-        this.Current = new ListingView(recruitment, party, result, changes, listingActive, compared);
-        this.NotifyAboutNewChanges(recruitment, changes, listingActive && compared);
-    }
-
-    /// <summary>Records the current desired state as what the listing now looks like (after Apply, or by hand).</summary>
-    public void MarkApplied(Recruitment recruitment, IReadOnlyList<DesiredSlot> slots)
-    {
-        config.LastApplied = AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, slots, DateTimeOffset.UtcNow);
-        saveConfig();
-        this.notifiedChangeKeys.Clear();
-        this.Update(force: true);
-    }
-
-    public void ForgetApplied()
-    {
-        config.LastApplied = null;
-        saveConfig();
-        this.notifiedChangeKeys.Clear();
-        this.Update(force: true);
-    }
-
-    private void NotifyAboutNewChanges(Recruitment recruitment, IReadOnlyList<PendingChange> changes, bool listingTracked)
-    {
         if (this.notifiedRecruitmentId != recruitment.Id)
         {
             this.notifiedRecruitmentId = recruitment.Id;
             this.notifiedChangeKeys = [];
+            this.memberNotified = false;
         }
 
-        // Only nag about a live listing the plugin has applied before; without one there's nothing to keep in line.
-        if (!listingTracked)
+        var result = Reconciler.Compute(recruitment, party.Members);
+        var criteriaOpen = GameUi.IsAddonOpen(gameGui, PartyFinderUi.ConditionAddon);
+        if (party.IsLocalPlayerLeader)
         {
+            this.Current = this.OwnerView(recruitment, party, result, criteriaOpen);
+            this.NotifyOwner(this.Current);
+        }
+        else
+        {
+            this.Current = this.MemberView(recruitment, party, result, criteriaOpen, DateTimeOffset.UtcNow);
+            this.NotifyMember(this.Current);
+        }
+    }
+
+    private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)
+    {
+        if (!GameUi.IsRecruiting())
+        {
+            return new ListingView(recruitment, party, result, true, false, null, ListingDiff.WithoutListing(result.Slots), null, criteriaOpen);
+        }
+
+        var comparison = listingReader.ReadSeats(out var error) is { } listing
+            ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
+            : ListingComparison.NotCompared(error);
+        return new ListingView(recruitment, party, result, true, true, comparison, comparison.ForOwner(), null, criteriaOpen);
+    }
+
+    /// <summary>The party's listing as the freshest usable source shows it: Recruitment Criteria, then the listing (details or list).</summary>
+    private ListingView MemberView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen, DateTimeOffset now)
+    {
+        var source = MemberListingSource.Choose(criteriaWatcher.Current(), listingCapture.Latest, party.ToSeatedMembers(), now);
+        var comparison = source.Seats != null
+            ? ListingDiff.Compare(result.Slots, source.Seats, party.Members.Count)
+            : ListingComparison.NotCompared(source.Problem ?? "");
+        return new ListingView(recruitment, party, result, false, false, comparison, comparison.ForMember(), source.Description, criteriaOpen);
+    }
+
+    private static HashSet<ulong> PartyIds(PartySnapshot party) => party.ContentIds.Where(id => id != 0).ToHashSet();
+
+    /// <summary>"Party Finder change needed" for each new difference, while the owner's listing is up and not being edited.</summary>
+    private void NotifyOwner(ListingView view)
+    {
+        if (!view.ListingActive || view.Comparison is not { Compared: true } || view.CriteriaWindowOpen)
+        {
+            // Not up, unreadable, or mid-edit in Recruitment Criteria (the masks there aren't posted yet): keep quiet.
             return;
         }
 
-        var required = changes.Where(c => c.RequiresApply).ToList();
+        var required = view.Changes.Where(c => c.RequiresApply).ToList();
         var fresh = required.Where(c => !this.notifiedChangeKeys.Contains(c.Key)).ToList();
         this.notifiedChangeKeys = required.Select(c => c.Key).ToHashSet();
         if (fresh.Count == 0)
@@ -147,5 +142,31 @@ internal sealed class ListingTracker(
             "Party Finder change needed",
             string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /tenebris and press Apply to Party Finder.",
             NotificationType.Warning);
+    }
+
+    /// <summary>For a member: once when the party's listing starts differing, worded to pass on to the party leader.</summary>
+    private void NotifyMember(ListingView view)
+    {
+        if (view.Comparison is not { Compared: true } comparison)
+        {
+            return;
+        }
+
+        if (comparison.Matches)
+        {
+            this.memberNotified = false;
+            return;
+        }
+
+        if (this.memberNotified)
+        {
+            return;
+        }
+
+        this.memberNotified = true;
+        notifications.Enqueue(
+            "Party listing differs from the recruitment",
+            string.Join("\n", view.Changes.Select(c => c.Description)) + "\nOnly the party leader can change the listing.",
+            NotificationType.Info);
     }
 }

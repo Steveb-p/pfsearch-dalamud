@@ -56,21 +56,21 @@ public class ApiClientTests
 {
     private const string LeaderRegistration = """
         { "id": 40, "position": 0, "status": "accepted", "job": "PLD",
-          "user": { "id": 1, "displayName": "Paweł" },
+          "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
           "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" },
           "createdAt": "2026-11-03T17:40:00+00:00", "decidedAt": "2026-11-03T17:40:00+00:00" }
         """;
 
     private const string HealerRegistration = """
         { "id": 41, "position": 1, "status": "accepted", "job": "WHM",
-          "user": { "id": 7, "displayName": "Someone" },
+          "user": { "id": 7, "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" } },
           "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" },
           "createdAt": "2026-11-03T18:02:11+00:00", "decidedAt": "2026-11-03T18:05:00+00:00" }
         """;
 
     private const string PendingRegistration = """
         { "id": 42, "position": 2, "status": "pending", "job": "BLM",
-          "user": { "id": 8, "displayName": "Another" },
+          "user": { "id": 8, "character": { "id": 10, "name": "Other Person", "world": "Lich", "lodestoneId": "11223344" } },
           "character": { "id": 10, "name": "Other Person", "world": "Lich", "lodestoneId": "11223344" },
           "createdAt": "2026-11-03T18:10:00+00:00", "decidedAt": null }
         """;
@@ -90,10 +90,10 @@ public class ApiClientTests
           "closedAt": null,
           "revision": 17,
           "leader": {
-            "user": { "id": 1, "displayName": "Paweł" },
+            "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
             "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" }
           },
-          "coLeaders": [ { "id": 7, "displayName": "Someone" } ],
+          "coLeaders": [ { "id": 7, "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" } } ],
           "yourRole": "leader",
           "slots": [
             { "position": 0, "label": "MT", "acceptedJobs": ["PLD", "WAR", "DRK", "GNB"], "accepted": {{LeaderRegistration}} },
@@ -109,9 +109,9 @@ public class ApiClientTests
         { "id": 13, "title": "Savage reclears", "duty": null, "notes": null, "earliestStart": null,
           "status": "open", "full": true, "openedAt": "2026-11-03T21:00:00+00:00", "closesAt": "2026-11-04T09:00:00+00:00",
           "closedAt": null, "revision": 2,
-          "leader": { "user": { "id": 1, "displayName": "Paweł" },
+          "leader": { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
                       "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
-          "coLeaders": [ { "id": 7, "displayName": "Someone" }, { "id": 8, "displayName": "Another" } ],
+          "coLeaders": [ { "id": 7, "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" } }, { "id": 8, "character": null } ],
           "yourRole": "coLeader",
           "slots": [], "registrations": [] }
         """;
@@ -166,10 +166,10 @@ public class ApiClientTests
         var led = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
         var coLed = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
 
-        Assert.Equal("Someone", Assert.Single(led.CoLeaders).DisplayName);
+        Assert.Equal("Some One@Omega", Assert.Single(led.CoLeaders).Describe());
         Assert.Equal(RecruitmentRole.Leader, led.YourRole);
         Assert.False(led.IsCoLeader);
-        Assert.Equal(["Someone", "Another"], coLed.CoLeaders.Select(u => u.DisplayName)); // in the order they were added
+        Assert.Equal(["Some One@Omega", "a member"], coLed.CoLeaders.Select(u => u.Describe())); // in the order they were added; no character: "a member"
         Assert.True(coLed.IsCoLeader);
     }
 
@@ -178,7 +178,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
             { "id": 14, "title": "Old server", "status": "open", "revision": 1,
-              "leader": { "user": { "id": 1, "displayName": "Paweł" }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
+              "leader": { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
               "slots": [], "registrations": [] }
             """);
 
@@ -252,7 +252,7 @@ public class ApiClientTests
     [Fact]
     public async Task BaseUrlPathPrefixIsKept()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, """{ "user": { "id": 1, "displayName": "Paweł" }, "characters": [] }""");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """{ "user": { "id": 1, "character": null }, "characters": [] }""");
 
         await Client(handler).GetMeAsync(Connection with { BaseUrl = "https://example.com/tenebris/" }, CancellationToken.None);
 
@@ -263,13 +263,13 @@ public class ApiClientTests
     public async Task MeParsesTheContractExample()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
-            { "user": { "id": 1, "displayName": "Paweł" },
+            { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
               "characters": [ { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } ] }
             """);
 
         var me = await Client(handler).GetMeAsync(Connection, CancellationToken.None);
 
-        Assert.Equal("Paweł", me.User.DisplayName);
+        Assert.Equal("Tessa Ulmo@Twintania", me.User.Describe());
         Assert.Equal("Tessa Ulmo@Twintania", Assert.Single(me.Characters).NameWithWorld);
     }
 

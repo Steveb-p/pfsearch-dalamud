@@ -43,16 +43,56 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
-    public void TheLeaderComesFirstWithTheirCurrentJob()
+    public void TheLeaderComesFirstWithTheJobTheirSeatRecords()
     {
-        var draft = Build(TypicalListing(), leader: Leader with { JobCode = "WAR" });
+        var draft = Build(TypicalListing());
 
         var first = draft.Slots[0];
         Assert.True(first.IsLeader);
         Assert.Equal(0, first.SeatIndex);
-        Assert.Equal(["WAR"], first.Jobs);
-        Assert.Equal("WAR", draft.LeaderJob);
+        Assert.Equal(["PLD"], first.Jobs);
+        Assert.Equal("PLD", draft.LeaderJob);
         Assert.Equal(0, draft.LeaderPosition);
+        Assert.Equal("PLD (listing)", draft.LeaderSeatJob!.Describe());
+        Assert.Empty(draft.Blockers);
+    }
+
+    [Fact]
+    public void TheOwnersCaseALeaderRegisteredAsSageButNowOnWhiteMageGetsASageSlot()
+    {
+        var listing = Listing("",
+            new ListingSeat(0, Mask("SGE"), LeaderId),
+            new ListingSeat(1, Mask("WHM", "AST"), 0),
+            new ListingSeat(2, Mask(TestData.Tanks), 0),
+            new ListingSeat(3, Mask(TestData.Tanks), 0),
+            new ListingSeat(4, Mask(TestData.Melee), 0),
+            new ListingSeat(5, Mask(TestData.Melee), 0),
+            new ListingSeat(6, Mask(TestData.Ranged), 0),
+            new ListingSeat(7, Mask(TestData.Casters), 0));
+
+        var draft = Build(listing, leader: Leader with { JobCode = "WHM" });
+
+        Assert.Equal(["SGE"], draft.Slots[0].Jobs);
+        Assert.Equal("SGE", draft.LeaderJob);
+        Assert.Equal("H2", draft.SlotLabel(0));
+        Assert.Equal("H1", draft.SlotLabel(1));
+        Assert.Equal("registered SGE, now on WHM", draft.LeaderSeatJob!.Describe());
+        Assert.Empty(draft.Blockers);
+        Assert.Equal("SGE", draft.ToPrefill().LeaderJob);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhenTheLeadersSeatDoesntNameOneJobTheirCurrentJobIsUsed(bool seatRecordsNothing)
+    {
+        var mask = seatRecordsNothing ? PartyFinderSlotMask.Omitted : Mask(TestData.Tanks);
+        var listing = Listing("", new ListingSeat(0, mask, LeaderId), new ListingSeat(1, Mask(TestData.Healers), 0));
+
+        var draft = Build(listing, leader: Leader with { JobCode = "WAR" });
+
+        Assert.Equal(["WAR"], draft.Slots[0].Jobs);
+        Assert.Equal("WAR (current job)", draft.LeaderSeatJob!.Describe());
         Assert.Empty(draft.Blockers);
     }
 
@@ -110,12 +150,35 @@ public class RecruitmentDraftTests
     [InlineData("CRP")]
     [InlineData("BLU")]
     [InlineData("GLA")]
-    public void ALeaderOnAJobTenebrisCantTakeBlocksTheDraft(string? job)
+    public void ALeaderOnAJobTenebrisCantTakeBlocksTheDraftWhenTheirSeatNamesNoSingleJob(string? job)
     {
-        var draft = Build(TypicalListing(), leader: Leader with { JobCode = job is "CRP" ? null : job });
+        var listing = Listing("", new ListingSeat(0, Mask(TestData.Tanks), LeaderId), new ListingSeat(1, Mask(TestData.Healers), 0));
+
+        var draft = Build(listing, leader: Leader with { JobCode = job is "CRP" ? null : job });
 
         Assert.Null(draft.LeaderJob);
         Assert.Contains(draft.Blockers, b => b.Contains("Switch to a level-capped combat job"));
+    }
+
+    [Fact]
+    public void ALeaderOnAJobTenebrisCantTakeIsFineWhenTheirSeatRecordsOne()
+    {
+        var draft = Build(TypicalListing(), leader: Leader with { JobCode = "BLU" });
+
+        Assert.Equal("PLD", draft.LeaderJob);
+        Assert.Equal("registered PLD, now on BLU", draft.LeaderSeatJob!.Describe());
+        Assert.Empty(draft.Blockers);
+    }
+
+    [Fact]
+    public void ASeatRegisteredAsAJobTenebrisCantTakeBlocksTheDraft()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("BLU"), LeaderId), new ListingSeat(1, Mask(TestData.Healers), 0));
+
+        var draft = Build(listing, leader: Leader with { JobCode = "BLU" });
+
+        Assert.Null(draft.LeaderJob);
+        Assert.Contains(draft.Blockers, b => b.Contains("Your seat is registered as BLU"));
     }
 
     [Fact]
@@ -189,13 +252,37 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
-    public void AnOccupantOnAJobTenebrisCantTakeBlocksTheDraft()
+    public void AnOccupantKeepsTheJobTheirSeatRecordsAfterSwitching()
     {
+        var nowOnDragoon = Member with { JobCode = "DRG" };
+        var draft = Build(TypicalListing(), party: [new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, true), nowOnDragoon]);
+
+        Assert.Equal([new Occupant("Early Bird", "Lich", "SAM")], draft.Occupants);
+        Assert.Equal("registered SAM, now on DRG", draft.OccupantSeatJobs[0].Describe());
+        Assert.Empty(draft.Blockers);
+    }
+
+    [Fact]
+    public void AnOccupantOnAJobTenebrisCantTakeBlocksTheDraftWhenTheirSeatNamesNoSingleJob()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask(TestData.Melee), MemberId));
         var blueMage = Member with { JobCode = "BLU" };
-        var draft = Build(TypicalListing(), party: [new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, true), blueMage]);
+
+        var draft = Build(listing, party: [new SeatedMember(Leader.Name, Leader.World, "PLD", LeaderId, true), blueMage]);
 
         Assert.Empty(draft.Occupants);
         Assert.Contains(draft.Blockers, b => b.Contains("Early Bird@Lich is on BLU"));
+    }
+
+    [Fact]
+    public void AnOccupantInASeatWithSeveralJobsGetsTheirCurrentJob()
+    {
+        var listing = Listing("", new ListingSeat(0, Mask("PLD"), LeaderId), new ListingSeat(1, Mask(TestData.Melee), MemberId));
+
+        var draft = Build(listing);
+
+        Assert.Equal([new Occupant("Early Bird", "Lich", "SAM")], draft.Occupants);
+        Assert.Equal("SAM (current job)", draft.OccupantSeatJobs[0].Describe());
     }
 
     [Fact]

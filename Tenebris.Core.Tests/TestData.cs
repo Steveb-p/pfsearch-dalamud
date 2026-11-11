@@ -26,7 +26,7 @@ internal static class TestData
             Position = position,
             Status = RegistrationStatus.Accepted,
             Job = job,
-            User = new User { Id = 100 + id, DisplayName = character.Name },
+            User = new User { Id = 100 + id, Character = character },
             Character = character,
             CreatedAt = DateTimeOffset.Parse("2026-10-31T18:00:00+00:00"),
             DecidedAt = DateTimeOffset.Parse("2026-10-31T18:05:00+00:00"),
@@ -63,7 +63,7 @@ internal static class TestData
             Revision = 17,
             OpenedAt = DateTimeOffset.Parse("2026-11-03T17:40:00+00:00"),
             ClosesAt = DateTimeOffset.Parse("2026-11-04T07:00:00+00:00"),
-            Leader = new RecruitmentLeader { User = new User { Id = 1, DisplayName = "Paweł" }, Character = Leader },
+            Leader = new RecruitmentLeader { User = new User { Id = 1, Character = Leader }, Character = Leader },
             Slots = slots,
             Registrations = slots.Where(s => s.Accepted != null).Select(s => s.Accepted!).ToList(),
         };

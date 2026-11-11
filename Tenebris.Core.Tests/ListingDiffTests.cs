@@ -1,217 +1,293 @@
+using Tenebris.Core.Drafting;
+using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
 using static Tenebris.Core.Tests.TestData;
 
 namespace Tenebris.Core.Tests;
 
+/// <summary>
+/// The party's listing compared with the recruitment. The owner's screenshot: Clarissa (SGE, leading) and Corinna
+/// (SAM) seated; open seats for two tanks, WHM/AST, melee, ranged and casters. The recruitment opened from it.
+/// </summary>
 public class ListingDiffTests
 {
-    private static readonly Character Healer = Char(9, "Some One");
-    private static readonly DateTimeOffset AppliedAt = DateTimeOffset.Parse("2026-10-31T19:00:00+00:00");
+    private static readonly Character Clarissa = Char(3, "Clarissa Fenwood", "Twintania");
+    private static readonly Occupant Corinna = new("Corinna Wexley", "Louisoix", "SAM");
+    private static readonly Character Tank = Char(20, "Late Tank", "Omega");
 
-    private static IReadOnlyList<DesiredSlot> Desired(Recruitment recruitment, params PartyMember[] party)
-        => Reconciler.Compute(recruitment, party).Slots;
+    private static readonly IReadOnlyList<PartyMember> Party =
+        [new(Clarissa.Name, Clarissa.World, "SGE", IsLocalPlayer: true), new(Corinna.Name, Corinna.World, "SAM")];
 
-    private static AppliedListingState Applied(Recruitment recruitment, params PartyMember[] party)
-        => AppliedListingState.FromDesired(recruitment.Id, recruitment.Revision, Desired(recruitment, party), AppliedAt);
+    private static ulong Mask(params string[] codes) => PartyFinderSlotMask.ForJobs(codes);
+
+    /// <summary>As opened from the listing: Clarissa's slot, the six open seats, then Corinna as an occupant.</summary>
+    private static Recruitment OwnersRecruitment(params Slot[] overrides)
+    {
+        var slots = new List<Slot>
+        {
+            TakenSlot(0, ["SGE"], Accepted(1, 0, Clarissa, "SGE")),
+            OpenSlot(1, Tanks),
+            OpenSlot(2, Tanks),
+            OpenSlot(3, PureHealers),
+            OpenSlot(4, Melee),
+            OpenSlot(5, Ranged),
+            OpenSlot(6, Casters),
+            new() { Position = 7, AcceptedJobs = ["SAM"], Occupant = Corinna },
+        };
+        foreach (var slot in overrides)
+        {
+            slots[slots.FindIndex(s => s.Position == slot.Position)] = slot;
+        }
+
+        return OpenRecruitment() with
+        {
+            Leader = new RecruitmentLeader { User = new User { Id = 1, Character = Clarissa }, Character = Clarissa },
+            Slots = slots,
+            Registrations = slots.Where(s => s.Accepted != null).Select(s => s.Accepted!).ToList(),
+        };
+    }
+
+    private static IReadOnlyList<DesiredSlot> Desired(Recruitment? recruitment = null)
+        => Reconciler.Compute(recruitment ?? OwnersRecruitment(), Party).Slots;
+
+    private static LiveSeat Taken(string job) => new(PartyFinderSlotMask.ForJob(job), true);
+
+    private static LiveSeat Open(params string[] jobs) => new(Mask(jobs), false);
+
+    private static readonly LiveSeat Omitted = new(PartyFinderSlotMask.Omitted, false);
+
+    /// <summary>The screenshot's listing, seat for seat.</summary>
+    private static IReadOnlyList<LiveSeat> OwnersListing()
+        => [Taken("SGE"), Taken("SAM"), Open(Tanks), Open(Tanks), Open(PureHealers), Open(Melee), Open(Ranged), Open(Casters)];
 
     [Fact]
-    public void WithoutAnAppliedStateEverySlotIsPending()
+    public void TheOwnersListingMatchesTheRecruitmentOpenedFromIt()
     {
-        var changes = ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty()), null, 12);
+        var comparison = ListingDiff.Compare(Desired(), OwnersListing(), 2);
+
+        Assert.True(comparison.Matches, string.Join("; ", comparison.ForOwner().Select(c => c.Description)) + comparison.Problem);
+        Assert.Empty(comparison.ForOwner());
+        Assert.Equal(0, comparison.ExpectedOmitted);
+        Assert.Equal(0, comparison.ActualOmitted);
+    }
+
+    [Fact]
+    public void OpenSeatsInAnotherOrderStillMatch()
+    {
+        IReadOnlyList<LiveSeat> reordered = [Taken("SGE"), Taken("SAM"), Open(Casters), Open(Tanks), Open(Melee), Open(PureHealers), Open(Tanks), Open(Ranged)];
+
+        Assert.True(ListingDiff.Compare(Desired(), reordered, 2).Matches);
+    }
+
+    [Fact]
+    public void OccupiedSeatsAreNotCompared()
+    {
+        // Clarissa's seat says WHM (she switched), Corinna sits in what was a melee seat, and they're not first.
+        IReadOnlyList<LiveSeat> listing = [Open(Tanks), Taken("WHM"), Open(Tanks), new(Mask(Melee), true), Open(PureHealers), Open(Melee), Open(Ranged), Open(Casters)];
+
+        Assert.True(ListingDiff.Compare(Desired(), listing, 2).Matches);
+    }
+
+    [Fact]
+    public void OneMaskDifferingIsTheOnlyChange()
+    {
+        IReadOnlyList<LiveSeat> listing = [Taken("SGE"), Taken("SAM"), Open(Tanks), Open(Tanks), Open(Healers), Open(Melee), Open(Ranged), Open(Casters)];
+
+        var comparison = ListingDiff.Compare(Desired(), listing, 2);
+
+        var mismatch = Assert.Single(comparison.Mismatches);
+        Assert.Equal(ChangeKind.JobsDiffer, mismatch.Kind);
+        Assert.Equal(3, mismatch.Slot!.Position);
+        Assert.Equal("Slot 4: open for WHM/AST, but the listing's seat takes WHM/SCH/AST/SGE", Assert.Single(comparison.ForOwner()).Description);
+        Assert.Equal("Ask the party leader to change a healer seat to take WHM/AST (slot 4)", Assert.Single(comparison.ForMember()).Description);
+    }
+
+    [Fact]
+    public void AReservedSlotStillOpenInTheListingShouldBeOmitted()
+    {
+        // A tank was accepted but isn't in the party: their slot is omitted so a random can't take it.
+        var recruitment = OwnersRecruitment(TakenSlot(2, Tanks, Accepted(5, 2, Tank, "DRK")));
+
+        var comparison = ListingDiff.Compare(Desired(recruitment), OwnersListing(), 2);
+
+        Assert.Equal(1, comparison.ExpectedOmitted);
+        Assert.Equal(0, comparison.ActualOmitted);
+        var mismatch = Assert.Single(comparison.Mismatches);
+        Assert.Equal(ChangeKind.SeatToOmit, mismatch.Kind);
+        Assert.Equal("Late Tank@Omega", mismatch.Slot!.MemberNameWithWorld);
+        Assert.Equal("Ask the party leader to omit a tank seat (reserved for Late Tank@Omega, who isn't in the party yet)",
+            Assert.Single(comparison.ForMember()).Description);
+        Assert.StartsWith("Slot 3: omit it, reserved for Late Tank@Omega (DRK)", Assert.Single(comparison.ForOwner()).Description);
+    }
+
+    [Fact]
+    public void AnOmittedSeatThatShouldBeOpen()
+    {
+        IReadOnlyList<LiveSeat> listing = [Taken("SGE"), Taken("SAM"), Open(Tanks), Open(Tanks), Open(PureHealers), Open(Melee), Open(Ranged), Omitted];
+
+        var comparison = ListingDiff.Compare(Desired(), listing, 2);
+
+        Assert.Equal(0, comparison.ExpectedOmitted);
+        Assert.Equal(1, comparison.ActualOmitted);
+        Assert.Equal(ChangeKind.SeatToOpen, Assert.Single(comparison.Mismatches).Kind);
+        Assert.Equal("Ask the party leader to open a seat for BLM/SMN/RDM/PCT (slot 7)", Assert.Single(comparison.ForMember()).Description);
+    }
+
+    [Fact]
+    public void AnOpenSeatNoSlotNeedsShouldBeOmitted()
+    {
+        // A seven-slot recruitment in an eight-seat listing: the eighth seat is omitted.
+        var recruitment = OwnersRecruitment() with { Slots = OwnersRecruitment().Slots.Where(s => s.Position != 5).ToList() };
+
+        var comparison = ListingDiff.Compare(Desired(recruitment), OwnersListing(), 2);
+
+        var mismatch = Assert.Single(comparison.Mismatches);
+        Assert.Null(mismatch.Slot);
+        Assert.Equal("Ask the party leader to omit a seat open for BRD/MCH/DNC: the recruitment has no open slot for it", Assert.Single(comparison.ForMember()).Description);
+        Assert.Equal("The listing has a seat open for BRD/MCH/DNC that no open slot needs: omit it", Assert.Single(comparison.ForOwner()).Description);
+    }
+
+    [Fact]
+    public void ANumberOfPeopleThatDoesntMatchThePartyIsntCompared()
+    {
+        IReadOnlyList<LiveSeat> listing = [Taken("SGE"), Open(Melee), Open(Tanks), Open(Tanks), Open(PureHealers), Open(Melee), Open(Ranged), Open(Casters)];
+
+        var comparison = ListingDiff.Compare(Desired(), listing, 2);
+
+        Assert.False(comparison.Compared);
+        Assert.False(comparison.Matches);
+        Assert.Contains("seats 1 people but the party has 2", comparison.Problem);
+        Assert.Empty(comparison.ForOwner());
+    }
+
+    [Fact]
+    public void ChangeKeysAreStableAndDistinct()
+    {
+        var recruitment = OwnersRecruitment(OpenSlot(1, "PLD"), OpenSlot(2, "PLD"));
+
+        var first = ListingDiff.Compare(Desired(recruitment), OwnersListing(), 2).ForOwner().Select(c => c.Key).ToList();
+        var again = ListingDiff.Compare(Desired(recruitment), OwnersListing(), 2).ForOwner().Select(c => c.Key).ToList();
+
+        Assert.Equal(2, first.Count);
+        Assert.Equal(first, again);
+        Assert.Equal(2, first.Distinct().Count());
+    }
+
+    [Fact]
+    public void WithoutAListingEverySlotIsListed()
+    {
+        var changes = ListingDiff.WithoutListing(Desired());
 
         Assert.Equal(8, changes.Count);
-        Assert.All(changes, c => Assert.Equal(ChangeKind.NotYetApplied, c.Kind));
-        Assert.All(changes, c => Assert.True(c.RequiresApply));
+        Assert.All(changes, c => Assert.Equal(ChangeKind.NotPosted, c.Kind));
     }
 
-    [Fact]
-    public void AnAppliedStateForAnotherRecruitmentCountsAsNone()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-        applied.RecruitmentId = 99;
-
-        var changes = ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty()), applied, 12);
-
-        Assert.All(changes, c => Assert.Equal(ChangeKind.NotYetApplied, c.Kind));
-    }
-
-    [Fact]
-    public void NothingChangedMeansNoChanges()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-        Assert.Empty(ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty()), applied, 12));
-    }
-
-    [Fact]
-    public void AcceptingSomeoneWhoIsNotInThePartyAsksToOmitTheirSlot()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-        var accepted = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-
-        var change = Assert.Single(ListingDiff.Compute(Desired(accepted, LeaderInParty()), applied, 12));
-
-        Assert.Equal(2, change.Position);
-        Assert.Equal(ChangeKind.Reserve, change.Kind);
-        Assert.True(change.RequiresApply);
-        Assert.Contains("Slot 3", change.Description);
-        Assert.Contains("Some One@Omega", change.Description);
-    }
-
-    [Fact]
-    public void WhenTheReservedMemberJoinsTheDiffOffersToReopenTheirSlot()
-    {
-        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var applied = Applied(recruitment, LeaderInParty());
-
-        var change = Assert.Single(ListingDiff.Compute(Desired(recruitment, LeaderInParty(), new PartyMember("Some One", "Omega", "WHM")), applied, 12));
-
-        Assert.Equal(ChangeKind.Reopen, change.Kind);
-        Assert.True(change.RequiresApply);
-        Assert.Contains("joined the party", change.Description);
-    }
-
-    [Fact]
-    public void ReleasingAReservationReopensTheSlot()
-    {
-        var reserved = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var applied = Applied(reserved, LeaderInParty());
-
-        var change = Assert.Single(ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty()), applied, 12));
-
-        Assert.Equal(ChangeKind.Reopen, change.Kind);
-        Assert.Contains("released", change.Description);
-    }
-
-    [Fact]
-    public void SomeoneJoiningThroughTheListingNeedsNoListingChange()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-
-        var changes = ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty(), new PartyMember("Random", "Lich", "DNC")), applied, 12);
-
-        var change = Assert.Single(changes);
-        Assert.Equal(ChangeKind.MemberJoined, change.Kind);
-        Assert.False(change.RequiresApply);
-        Assert.True(ListingDiff.CanAcknowledgeWithoutApply(changes));
-    }
-
-    [Fact]
-    public void AMemberLeavingAsksToReopenTheirSlot()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty(), new PartyMember("Random", "Lich", "DNC"));
-
-        var change = Assert.Single(ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty()), applied, 12));
-
-        Assert.Equal(ChangeKind.MemberLeft, change.Kind);
-        Assert.True(change.RequiresApply);
-        Assert.False(ListingDiff.CanAcknowledgeWithoutApply([change]));
-    }
-
-    [Fact]
-    public void AnAcceptedMemberLeavingKeepsTheSlotReservedForThem()
-    {
-        var recruitment = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var applied = Applied(recruitment, LeaderInParty(), new PartyMember("Some One", "Omega", "WHM"));
-
-        var change = Assert.Single(ListingDiff.Compute(Desired(recruitment, LeaderInParty()), applied, 12));
-
-        Assert.Equal(ChangeKind.MemberLeft, change.Kind);
-        Assert.Contains("keep it reserved", change.Description);
-    }
-
-    [Fact]
-    public void ChangedAcceptedJobsAreAChange()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-        var changes = ListingDiff.Compute(Desired(OpenRecruitment(OpenSlot(3, Healers)), LeaderInParty()), applied, 12);
-
-        var change = Assert.Single(changes);
-        Assert.Equal(ChangeKind.ChangeJobs, change.Kind);
-        Assert.Contains("SCH/SGE", change.Description);
-    }
-
-    [Fact]
-    public void AReservationMovingToSomeoneElseNeedsNoListingChange()
-    {
-        var applied = Applied(OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM"))), LeaderInParty());
-        var other = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(42, 2, Char(11, "Third Person"), "AST")));
-
-        var change = Assert.Single(ListingDiff.Compute(Desired(other, LeaderInParty()), applied, 12));
-
-        Assert.Equal(ChangeKind.ReservationChanged, change.Kind);
-        Assert.False(change.RequiresApply);
-    }
-
-    [Fact]
-    public void AddedAndRemovedSlotsAreChanges()
-    {
-        var sevenSlots = OpenRecruitment() with { Slots = OpenRecruitment().Slots.Where(s => s.Position != 7).ToList() };
-        var applied = Applied(sevenSlots, LeaderInParty());
-
-        var added = Assert.Single(ListingDiff.Compute(Desired(OpenRecruitment(), LeaderInParty()), applied, 12));
-        Assert.Equal(ChangeKind.SlotAdded, added.Kind);
-
-        var removed = Assert.Single(ListingDiff.Compute(Desired(sevenSlots, LeaderInParty()), Applied(OpenRecruitment(), LeaderInParty()), 12));
-        Assert.Equal(ChangeKind.SlotRemoved, removed.Kind);
-        Assert.Equal(7, removed.Position);
-    }
-
-    [Fact]
-    public void KeysAreStableForTheSameChangeAndDifferForDifferentOnes()
-    {
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-        var a = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var b = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(42, 2, Char(11, "Third Person"), "AST")));
-
-        var first = ListingDiff.Compute(Desired(a, LeaderInParty()), applied, 12).Single().Key;
-        var again = ListingDiff.Compute(Desired(a, LeaderInParty()), applied, 12).Single().Key;
-        var other = ListingDiff.Compute(Desired(b, LeaderInParty()), applied, 12).Single().Key;
-
-        Assert.Equal(first, again);
-        Assert.NotEqual(first, other);
-    }
-
-    [Fact]
-    public void FullCycleAcceptApplyJoinApply()
-    {
-        // 1. Leader posts the listing with everything open.
-        var applied = Applied(OpenRecruitment(), LeaderInParty());
-
-        // 2. Leader accepts a healer who isn't in the party yet: the plugin asks to omit slot 3.
-        var withHealer = OpenRecruitment(TakenSlot(2, PureHealers, Accepted(41, 2, Healer, "WHM")));
-        var reserve = ListingDiff.Compute(Desired(withHealer, LeaderInParty()), applied, 12);
-        Assert.Equal(ChangeKind.Reserve, Assert.Single(reserve).Kind);
-
-        // 3. Leader applies.
-        applied = Applied(withHealer, LeaderInParty());
-        Assert.Empty(ListingDiff.Compute(Desired(withHealer, LeaderInParty()), applied, 12));
-
-        // 4. The healer joins (invited): the plugin offers to reopen the slot.
-        var party = new[] { LeaderInParty(), new PartyMember("Some One", "Omega", "WHM") };
-        var reopen = ListingDiff.Compute(Desired(withHealer, party), applied, 12);
-        Assert.Equal(ChangeKind.Reopen, Assert.Single(reopen).Kind);
-
-        // 5. Applied again: in line.
-        applied = Applied(withHealer, party);
-        Assert.Empty(ListingDiff.Compute(Desired(withHealer, party), applied, 12));
-    }
+    [Theory]
+    [InlineData(new[] { "PLD", "WAR", "DRK", "GNB" }, "a tank seat")]
+    [InlineData(new[] { "WHM", "SCH", "AST", "SGE" }, "a healer seat")]
+    [InlineData(new[] { "WHM", "AST" }, "a seat open for WHM/AST")]
+    [InlineData(new[] { "MNK", "DRG", "NIN", "SAM", "RPR", "VPR", "BRD", "MCH", "DNC", "BLM", "SMN", "RDM", "PCT" }, "a DPS seat")]
+    public void SeatsAreNamedByRoleWhenTheyTakeAWholeOne(string[] jobs, string expected)
+        => Assert.Equal(expected, ListingDiff.SeatName(Mask(jobs)));
 }
 
-public class AppliedStateLifetimeTests
+/// <summary>A member's sources, turned into seats to compare.</summary>
+public class MemberListingSourceTests
 {
-    private static readonly AppliedListingState Applied =
-        AppliedListingState.FromDesired(12, 17, Reconciler.Compute(TestData.OpenRecruitment(), [TestData.LeaderInParty()]).Slots, DateTimeOffset.UnixEpoch);
+    private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-11T21:40:00+00:00");
 
     [Fact]
-    public void ItBelongsToTheRecruitmentItWasAppliedFor() => Assert.False(Applied.IsStale(noneOpen: false, openRecruitmentId: 12));
+    public void AListPageShowsOnlyTheSeatsNotOmittedSoTheRestArePaddedAsOmitted()
+    {
+        // Two people in, one WHM/AST seat open; the other five omitted, beyond the three shown.
+        var listing = new CapturedListing(1, "Morwen Ka'lir", "Twintania", 0x10,
+        [
+            new CapturedSeat(PartyFinderSlotMask.ForJob("VPR"), 41), new CapturedSeat(PartyFinderSlotMask.ForJob("SGE"), 40),
+            new CapturedSeat(PartyFinderSlotMask.ForJobs(PureHealers), 0),
+            .. Enumerable.Repeat(new CapturedSeat(0, 0), 5),
+        ], 3, 2, 1, Now) { PartySize = 8 };
+
+        var seats = ListingDiff.SeatsOf(listing);
+
+        Assert.Equal(8, seats.Count);
+        Assert.Equal(2, seats.Count(s => s.Occupied));
+        Assert.Equal(5, seats.Count(s => !s.Occupied && s.Mask == PartyFinderSlotMask.Omitted));
+    }
+
+    private static readonly SeatedMember Morwen = new("Morwen Ka'lir", "Twintania", "VPR", 0x10, IsPartyLeader: true);
+    private static readonly SeatedMember Clarissa = new("Clarissa Fenwood", "Twintania", "SGE", 0x20, IsLocalPlayer: true);
+    private static readonly IReadOnlyList<SeatedMember> Party = [Morwen, Clarissa];
+
+    private static CriteriaSnapshot Criteria(bool windowOpen = true, int minutesAgo = 0) => new(
+    [
+        new ListingSeat(0, PartyFinderSlotMask.ForJob("VPR"), 0x10),
+        new ListingSeat(1, PartyFinderSlotMask.ForJob("SGE"), 0x20),
+        new ListingSeat(2, PartyFinderSlotMask.ForJobs(PureHealers), 0),
+    ], Now.AddMinutes(-minutesAgo), windowOpen);
+
+    private static CapturedListing Received(bool details, int minutesAgo) => new(1, "Morwen Ka'lir", "Twintania", 0x10,
+    [
+        new CapturedSeat(PartyFinderSlotMask.ForJob("VPR"), 41), new CapturedSeat(PartyFinderSlotMask.ForJob("SGE"), 40),
+        new CapturedSeat(PartyFinderSlotMask.ForJobs(PureHealers), 0),
+    ], 3, 2, 1, Now.AddMinutes(-minutesAgo), details) { PartySize = 3 };
 
     [Fact]
-    public void ANewlyOpenedRecruitmentMakesItStale() => Assert.True(Applied.IsStale(noneOpen: false, openRecruitmentId: 13));
+    public void UsableCriteriaComeFirst()
+    {
+        var source = MemberListingSource.Choose(Criteria(), Received(true, 0), Party, Now);
+
+        Assert.Equal("the party's Recruitment Criteria, open now", source.Description);
+        Assert.Equal(3, source.Seats!.Count);
+    }
 
     [Fact]
-    public void NoOpenRecruitmentMakesItStale() => Assert.True(Applied.IsStale(noneOpen: true, openRecruitmentId: null));
+    public void StaleCriteriaFallBackToTheListingsDetailsWithTheirAge()
+    {
+        var source = MemberListingSource.Choose(Criteria(windowOpen: false, minutesAgo: 10), Received(details: true, minutesAgo: 2), Party, Now);
+
+        Assert.Equal("the party's listing details, seen 2 min ago", source.Description);
+        Assert.NotNull(source.Seats);
+    }
 
     [Fact]
-    public void NotKnowingYetKeepsIt() => Assert.False(Applied.IsStale(noneOpen: false, openRecruitmentId: null));
+    public void AListPageSaysSo()
+        => Assert.Equal("the party's listing as the Party Finder list showed it 1 min ago",
+            MemberListingSource.Choose(null, Received(details: false, minutesAgo: 1), Party, Now).Description);
+
+    [Fact]
+    public void WithNoFreshSourceItSaysWhatToOpen()
+    {
+        var source = MemberListingSource.Choose(null, Received(details: false, minutesAgo: 30), Party, Now);
+
+        Assert.Null(source.Seats);
+        Assert.Contains("last seen 30 min ago", source.Problem);
+        Assert.Contains("open its Recruitment Criteria, or your party's listing's details", source.Problem);
+    }
+
+    [Fact]
+    public void AMembersComparisonIsWordedForThePartyLeader()
+    {
+        var source = MemberListingSource.Choose(Criteria(), null, Party, Now);
+        var desired = new List<DesiredSlot>
+        {
+            new() { Position = 0, Kind = SlotKind.Seated, AcceptedJobs = ["VPR"], Mask = PartyFinderSlotMask.ForJob("VPR"), MemberName = "Morwen Ka'lir", MemberWorld = "Twintania", MemberJob = "VPR" },
+            new() { Position = 1, Kind = SlotKind.Seated, AcceptedJobs = ["SGE"], Mask = PartyFinderSlotMask.ForJob("SGE"), MemberName = "Clarissa Fenwood", MemberWorld = "Twintania", MemberJob = "SGE" },
+            new() { Position = 2, Kind = SlotKind.Open, AcceptedJobs = ["WHM"], Mask = PartyFinderSlotMask.ForJob("WHM") },
+        };
+
+        var change = Assert.Single(ListingDiff.Compare(desired, source.Seats!, 2).ForMember());
+
+        Assert.Equal("Ask the party leader to change a seat open for WHM/AST to take WHM (slot 3)", change.Description);
+    }
+
+    [Fact]
+    public void CriteriaSeatsAreOccupiedByPartyMembersOnly()
+    {
+        ListingSeat[] seats = [new(0, PartyFinderSlotMask.ForJob("VPR"), 0x10), new(1, PartyFinderSlotMask.ForJob("SGE"), 0x99), new(2, PartyFinderSlotMask.ForJobs(PureHealers), 0)];
+
+        var live = ListingDiff.SeatsOf(seats, new HashSet<ulong> { 0x10, 0x20 });
+
+        Assert.Equal([true, false, false], live.Select(s => s.Occupied)); // 0x99 left the party
+    }
 }

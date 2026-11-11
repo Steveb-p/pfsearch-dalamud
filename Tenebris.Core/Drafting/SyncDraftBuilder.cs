@@ -6,7 +6,8 @@ using Tenebris.Core.Model;
 namespace Tenebris.Core.Drafting;
 
 /// <summary>The listing's seats as a sync body, or why it can't be sent.</summary>
-public sealed record SyncDraft(IReadOnlyList<SyncSeat> Seats, IReadOnlyList<string> Blockers, IReadOnlyList<string> Warnings)
+/// <param name="SeatJobs">For each seat, the job its member holds it with and where that came from (null for open seats).</param>
+public sealed record SyncDraft(IReadOnlyList<SyncSeat> Seats, IReadOnlyList<string> Blockers, IReadOnlyList<string> Warnings, IReadOnlyList<SeatJob?>? SeatJobs = null)
 {
     /// <summary>The seats with guessed positions (<see cref="Positions.Guess"/>, over the seats in game order; 8-seat parties only).</summary>
     public SyncDraft WithGuessedLabels(int? partySize)
@@ -41,14 +42,17 @@ public static class SyncDraftBuilder
         var seating = ListingSeating.Resolve(listing, party);
         blockers.AddRange(ListingSeating.OwnListingProblems(seating, party));
         var seats = new List<SyncSeat>();
+        var seatJobs = new List<SeatJob?>();
         foreach (var seat in seating.Seats)
         {
             switch (seat.Kind)
             {
                 case SeatKind.Member:
-                    if (ListingSeating.ToOccupant(seat.Member!, out var problem) is { } occupant)
+                    var seatJob = SeatJob.FromMask(seat.Member!, seat.Mask);
+                    if (seatJob.ToOccupant(seat.Member!, out var problem) is { } occupant)
                     {
                         seats.Add(SyncSeat.Seated(occupant));
+                        seatJobs.Add(seatJob);
                     }
                     else
                     {
@@ -66,6 +70,7 @@ public static class SyncDraftBuilder
                     else
                     {
                         seats.Add(SyncSeat.OpenFor(jobs));
+                        seatJobs.Add(null);
                     }
 
                     break;
@@ -84,6 +89,6 @@ public static class SyncDraftBuilder
                          + $"a recruitment holds {RecruitmentDraftBuilder.MaxSlots} at most. Omit seats in the listing, or release a reservation.");
         }
 
-        return new SyncDraft(seats, blockers, seating.Warnings).WithGuessedLabels(partySize ?? listing.Seats.Count);
+        return new SyncDraft(seats, blockers, seating.Warnings, seatJobs).WithGuessedLabels(partySize ?? listing.Seats.Count);
     }
 }

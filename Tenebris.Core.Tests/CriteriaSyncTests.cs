@@ -80,14 +80,26 @@ public class CriteriaSyncTests
     }
 
     [Fact]
-    public void OccupantsAreMatchedByContentIdEvenWhenJobsDontAgree()
+    public void OccupantsAreMatchedByContentIdAndKeepTheJobTheirSeatRecords()
     {
-        // Clarissa switched to WHM after the criteria were stored: content ids still place her; her current job goes out.
+        // Clarissa switched to WHM after the criteria were stored: content ids still place her, and her seat says SGE.
         var party = PartyOfSeven.Select(m => m == Clarissa ? m with { JobCode = "WHM" } : m).ToList();
 
         var draft = CriteriaSyncBuilder.Build(ConsistentVersion(), party, 0, Now);
 
-        Assert.Equal(new Occupant("Clarissa Fenwood", "Twintania", "WHM"), draft.Seats[0].Occupant);
+        Assert.Equal(new Occupant("Clarissa Fenwood", "Twintania", "SGE"), draft.Seats[0].Occupant);
+        Assert.Equal("registered SGE, now on WHM", draft.SeatJobs![0]!.Describe());
+        Assert.Equal("H2", draft.Seats[0].Label);
+    }
+
+    [Fact]
+    public void ASeatTakingSeveralJobsFallsBackToTheMembersCurrentJob()
+    {
+        // Mopsy's seat takes BRD/MCH/DNC: his current job goes out.
+        var draft = CriteriaSyncBuilder.Build(ConsistentVersion(), PartyOfSeven, 0, Now);
+
+        Assert.Equal(new Occupant("Mopsy Mopsy", "Omega", "DNC"), draft.Seats[3].Occupant);
+        Assert.Equal("DNC (current job)", draft.SeatJobs![3]!.Describe());
     }
 
     [Fact]
