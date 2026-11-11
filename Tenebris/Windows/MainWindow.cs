@@ -278,8 +278,20 @@ internal sealed class MainWindow : Window, IDisposable
             }
         }
 
+        ImGui.TextUnformatted($"Led by {recruitment.Leader.User.DisplayName} ({recruitment.Leader.Character.NameWithWorld})");
+        if (recruitment.IsCoLeader)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(ImGuiColors.DalamudViolet, "· You co-lead this");
+        }
+
+        if (recruitment.CoLeaders.Count > 0)
+        {
+            ImGui.TextDisabled("Co-leaders: " + string.Join(", ", recruitment.CoLeaders.Select(u => u.DisplayName)));
+        }
+
         ImGui.TextDisabled($"Opened {recruitment.OpenedAt.ToLocalTime():ddd HH:mm} · closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}"
-                           + $" · leader {recruitment.Leader.Character.NameWithWorld} · revision {recruitment.Revision}");
+                           + $" · revision {recruitment.Revision}");
         return recruitment;
     }
 
@@ -486,7 +498,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         if (view.Result.OutsideRoster.Count > 0)
         {
-            ImGui.TextDisabled("Already in the party when you opened it (no slot): "
+            ImGui.TextDisabled("In the party without a tenebris slot: "
                                + string.Join(", ", view.Result.OutsideRoster.Select(m => m.NameWithWorld)));
         }
 

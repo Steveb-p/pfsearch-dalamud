@@ -17,6 +17,12 @@ namespace Tenebris.Core.Reconciliation;
 /// accepts their current job; if none does they're reported as unplaced. Members recorded in the
 /// <see cref="RecruitmentOrigin"/> (already in the party when the recruitment was opened from the listing) take no slot:
 /// their seats were left out of it.
+/// <para>
+/// The local player is the in-game party leader and owns the listing, but needn't be the tenebris leader: a co-leader
+/// runs the listing for a recruitment someone else organised. Without an accepted registration of their own, the local
+/// player holds their seat outside the roster too, and is never taken for a random who took an open slot. The tenebris
+/// leader is matched like any accepted member: seated when in the party, reserved (omitted) until they join.
+/// </para>
 /// </summary>
 public static class Reconciler
 {
@@ -96,6 +102,13 @@ public static class Reconciler
             }
         }
 
+        // Whoever runs the listing is seated whether or not tenebris gave them a slot.
+        foreach (var member in party.Where(m => m.IsLocalPlayer && !matched.Contains(m)))
+        {
+            matched.Add(member);
+            outside.Add(member);
+        }
+
         foreach (var member in party.Where(m => !matched.Contains(m)))
         {
             var index = member.JobCode == null
@@ -121,9 +134,10 @@ public static class Reconciler
 
         var self = party.FirstOrDefault(m => m.IsLocalPlayer);
         var leader = recruitment.Leader.Character;
-        if (self != null && !string.IsNullOrEmpty(leader.Name) && !self.IsCharacter(leader.Name, leader.World))
+        if (self != null && !recruitment.IsCoLeader && !string.IsNullOrEmpty(leader.Name) && !self.IsCharacter(leader.Name, leader.World))
         {
-            warnings.Add($"You're logged in as {self.NameWithWorld}, but this recruitment's leader character is {leader.NameWithWorld}.");
+            // A co-leader is expected to be someone else; the leader on another character isn't.
+            warnings.Add($"You're logged in as {self.NameWithWorld}, but this recruitment's leader character is {leader.NameWithWorld}, so that slot stays reserved for it.");
         }
 
         return new ReconcileResult(slots, unplaced, warnings, outside);

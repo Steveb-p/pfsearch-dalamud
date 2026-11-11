@@ -69,6 +69,13 @@ public sealed record RecruitmentLeader
     public Character Character { get; init; } = new();
 }
 
+/// <summary>The token owner's part in a recruitment (<c>yourRole</c>).</summary>
+public static class RecruitmentRole
+{
+    public const string Leader = "leader";
+    public const string CoLeader = "coLeader";
+}
+
 public static class RecruitmentStatus
 {
     public const string Open = "open";
@@ -102,8 +109,18 @@ public sealed record Recruitment
     public DateTimeOffset? ClosedAt { get; init; }
     public int Revision { get; init; }
     public RecruitmentLeader Leader { get; init; } = new();
+
+    /// <summary>Members the leader added to co-lead it, in the order they were added. They can do all the leader can but manage co-leaders.</summary>
+    public IReadOnlyList<User> CoLeaders { get; init; } = [];
+
+    /// <summary><see cref="RecruitmentRole.Leader"/> or <see cref="RecruitmentRole.CoLeader"/>: the token owner's part in it.</summary>
+    public string YourRole { get; init; } = RecruitmentRole.Leader;
+
     public IReadOnlyList<Slot> Slots { get; init; } = [];
     public IReadOnlyList<Registration> Registrations { get; init; } = [];
+
+    /// <summary>The token owner co-leads it (someone else organised it on tenebris).</summary>
+    public bool IsCoLeader => string.Equals(this.YourRole, RecruitmentRole.CoLeader, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Closed as of the response: by the leader, or by itself.</summary>
     public bool IsClosed

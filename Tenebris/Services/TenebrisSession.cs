@@ -218,7 +218,7 @@ internal sealed class TenebrisSession : IDisposable
             {
                 var message = e.Kind switch
                 {
-                    TenebrisErrorKind.Conflict => "You already have an open recruitment on tenebris. Showing it now.",
+                    TenebrisErrorKind.Conflict => "You already lead or co-lead an open recruitment on tenebris. Showing it now.",
                     TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "tenebris didn't take it:",
                     _ => e.Message,
                 };
@@ -349,12 +349,17 @@ internal sealed class TenebrisSession : IDisposable
             {
                 lock (this.gate)
                 {
-                    this.actionError = $"{(accept ? "Accept" : "Decline")} failed for {registration.Character.NameWithWorld}: {e.Message}";
+                    // 403 on a recruitment we were following: most likely removed as a co-leader (or no longer a member).
+                    var message = e.Kind == TenebrisErrorKind.Forbidden && this.recruitment?.IsCoLeader == true
+                        ? "tenebris says you can't act on this recruitment any more: you were probably removed as a co-leader. Checking…"
+                        : e.Message;
+                    this.actionError = $"{(accept ? "Accept" : "Decline")} failed for {registration.Character.NameWithWorld}: {message}";
                 }
 
                 // 409: the registration or recruitment changed under us, or the recruitment closed (expiry included).
-                // 404: the registration is gone. Either way our copy is stale: fetch the current state.
-                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.NotFound)
+                // 404: the registration is gone. 403: we may not lead or co-lead it any more (the poll then answers
+                // 204, which resets the recorded listing state). Either way our copy is stale: fetch the current state.
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.NotFound or TenebrisErrorKind.Forbidden)
                 {
                     this.poller.ForgetETag();
                     this.poller.Poke();

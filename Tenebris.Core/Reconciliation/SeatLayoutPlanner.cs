@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -86,6 +87,17 @@ public static class SeatLayoutPlanner
         if (open.Count > freeSeats.Count)
         {
             errors.Add($"{open.Count} slot(s) should be open but only {freeSeats.Count} seat(s) are free: someone in the party isn't on the roster and doesn't fit an open slot.");
+        }
+
+        // Every accepted member who isn't in yet needs a seat to join into. Someone holding a seat without a tenebris
+        // slot (a co-leader running the listing with no registration, say) can leave too few.
+        var reservedCount = desired.Count(s => s.Kind == SlotKind.Reserved);
+        var seatsAfterOpen = freeSeats.Count - open.Count;
+        if (open.Count <= freeSeats.Count && reservedCount > seatsAfterOpen)
+        {
+            errors.Add($"{reservedCount} accepted member(s) aren't in the party yet, but only {Math.Max(0, seatsAfterOpen)} seat(s) would be left for them: "
+                       + $"the party and the recruitment's slots don't fit in {seatCount} seats. Someone in the party holds a seat without a tenebris slot; "
+                       + "give them one (a co-leader can register for a slot), or remove a slot.");
         }
 
         if (errors.Count > 0)

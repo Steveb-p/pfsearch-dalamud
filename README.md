@@ -4,7 +4,7 @@ A Dalamud plugin for party leaders who fill their **Party Finder** listing throu
 
 On tenebris, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes and earliest start,
 and a party composition. Members reserve a spot by registering for a specific slot, and the leader accepts or declines
-them. A leader has at most one open recruitment at a time (like the game's one listing per character); it stays open
+them. A member leads or co-leads at most one open recruitment at a time (like the game's one listing per character); it stays open
 until the leader closes it, or closes by itself 12 hours after opening (or after its earliest start, if later).
 
 This plugin runs on the leader's game client and:
@@ -49,7 +49,7 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
    **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to.
 4. Open your recruitment on tenebris, or straight from the game with **Open from my listing** (below). There's
    nothing to pick in the plugin: it polls `/api/plugin/recruitment`, which
-   is always your one open recruitment, every 30 s (configurable, never more often than every 15 s). It sends
+   is always the one open recruitment you lead or co-lead, every 30 s (configurable, never more often than every 15 s). It sends
    `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
 The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/Tenebris.json` on
@@ -81,6 +81,29 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 - Every step is logged under **Steps** and in `/xllog`. If a precondition fails (you're not the party leader, a window
   didn't open, a button was disabled, the game asked a yes/no question) it **stops and tells you** instead of carrying
   on. It never answers the game's party-composition warning for you.
+
+### Co-leading
+
+Only the owner of a Party Finder listing can change it in game, and that's whoever is party leader there. When the
+recruitment's organiser on tenebris isn't the one with the listing up (say a static's raid lead organises, but another
+member owns the listing tonight), the organiser adds that member as a **co-leader** on tenebris.
+
+- The co-leader's plugin follows the recruitment they co-lead, just as the leader's follows theirs (one open
+  recruitment led or co-led at a time). The window says **You co-lead this**, and shows who leads it and the
+  co-leaders.
+- A co-leader can do what the leader can, here and on tenebris: accept, decline and release registrations, and keep the
+  listing in line with **Apply to Party Finder**. Only the leader adds or removes co-leaders; a co-leader can step down
+  on tenebris.
+- At the controls, the co-leader is seat 1 in game. Without a registration of their own they hold that seat outside
+  the composition and never count as a random who took a slot. The tenebris leader's slot is treated like any accepted
+  member's: kept omitted until they join, then reopened. So a co-leader without a slot only fits when the recruitment
+  leaves room for them (7 slots or fewer for an 8-player duty); otherwise the plugin refuses to apply and says why.
+  Registering for a slot themselves avoids that.
+- If the co-leader is removed or steps down, tenebris answers "none open" on the next poll and the plugin forgets the
+  recorded listing state; an Accept or Decline in the meantime gets a `403`, which the plugin explains before
+  refetching.
+- **Open from my listing** always makes you the leader. If you already lead or co-lead an open recruitment, tenebris
+  says so (`409`) and the plugin shows that one.
 
 ### Opening a recruitment from your listing
 
@@ -193,6 +216,12 @@ Check, roughly in this order:
 15. **The comment**: a comment with an auto-translate phrase should come through readable in the notes.
 16. **The whole flow**: Open from my listing → check the preview (slots, dropped jobs, duty, your character) → Open
     recruitment → the main window follows it and shows no pending Party Finder changes.
+17. **Co-leading, with the leader away**: as a co-leader with no slot, the Party line should list you as "in the party
+    without a tenebris slot", the leader's slot as omitted, and an Apply should leave your seat 1 alone and put the
+    omitted seat at the end. Then invite the leader: the plugin should offer to reopen their slot.
+18. **Handing over party leadership**: what happens to the listing when the in-game party leader passes leadership on
+    (expected: the listing ends, and whoever leads in game has to post again, so their plugin must be following the
+    recruitment, as its leader or a co-leader).
 
 ## Troubleshooting
 

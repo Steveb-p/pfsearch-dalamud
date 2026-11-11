@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Tenebris.Core.Api;
+using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Tests;
 
@@ -92,6 +93,8 @@ public class ApiClientTests
             "user": { "id": 1, "displayName": "Paweł" },
             "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" }
           },
+          "coLeaders": [ { "id": 7, "displayName": "Someone" } ],
+          "yourRole": "leader",
           "slots": [
             { "position": 0, "acceptedJobs": ["PLD", "WAR", "DRK", "GNB"], "accepted": {{LeaderRegistration}} },
             { "position": 1, "acceptedJobs": ["WHM", "AST"], "accepted": {{HealerRegistration}} },
@@ -108,6 +111,8 @@ public class ApiClientTests
           "closedAt": null, "revision": 2,
           "leader": { "user": { "id": 1, "displayName": "Paweł" },
                       "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
+          "coLeaders": [ { "id": 7, "displayName": "Someone" }, { "id": 8, "displayName": "Another" } ],
+          "yourRole": "coLeader",
           "slots": [], "registrations": [] }
         """;
 
@@ -146,6 +151,51 @@ public class ApiClientTests
         var pending = Assert.Single(recruitment.Registrations, r => r.IsPending);
         Assert.Equal("Other Person@Lich", pending.Character.NameWithWorld);
         Assert.Null(pending.DecidedAt);
+    }
+
+    [Fact]
+    public async Task CoLeadersAndYourRoleAreRead()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-17\"")
+            .Respond(HttpStatusCode.OK, OtherRecruitmentJson, "\"13-2\"");
+        var client = Client(handler);
+
+        var led = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var coLed = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+
+        Assert.Equal("Someone", Assert.Single(led.CoLeaders).DisplayName);
+        Assert.Equal(RecruitmentRole.Leader, led.YourRole);
+        Assert.False(led.IsCoLeader);
+        Assert.Equal(["Someone", "Another"], coLed.CoLeaders.Select(u => u.DisplayName)); // in the order they were added
+        Assert.True(coLed.IsCoLeader);
+    }
+
+    [Fact]
+    public async Task WithoutCoLeaderFieldsItIsYourOwnRecruitment()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """
+            { "id": 14, "title": "Old server", "status": "open", "revision": 1,
+              "leader": { "user": { "id": 1, "displayName": "Paweł" }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
+              "slots": [], "registrations": [] }
+            """);
+
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+
+        Assert.Empty(recruitment.CoLeaders);
+        Assert.False(recruitment.IsCoLeader);
+    }
+
+    [Fact]
+    public async Task AForbiddenAcceptIsAForbiddenError()
+    {
+        // What a co-leader gets after being removed: the plugin then refetches (and the poll answers 204).
+        var handler = new StubHandler().Respond(HttpStatusCode.Forbidden, """{ "error": "You neither lead nor co-lead this recruitment." }""");
+
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).AcceptRegistrationAsync(Connection, 42, CancellationToken.None));
+
+        Assert.Equal(TenebrisErrorKind.Forbidden, e.Kind);
+        Assert.Equal("You neither lead nor co-lead this recruitment.", e.Message);
     }
 
     [Fact]

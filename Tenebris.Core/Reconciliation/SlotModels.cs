@@ -69,8 +69,9 @@ public sealed record DesiredSlot
 }
 
 /// <param name="OutsideRoster">
-/// Party members who were already in the party when the plugin opened the recruitment from the listing, and so hold
-/// seats the recruitment doesn't recruit for. They take no slot.
+/// Party members who hold a seat but no tenebris slot: those already in the party when the plugin opened the
+/// recruitment from the listing, and the local player (who runs the listing) when they have no accepted registration,
+/// e.g. as a co-leader.
 /// </param>
 public sealed record ReconcileResult(
     IReadOnlyList<DesiredSlot> Slots,
