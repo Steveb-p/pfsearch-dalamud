@@ -28,6 +28,7 @@ internal sealed class RecruitmentPanels(
     private readonly Dictionary<int, int> pickedSlots = [];
     private string? syncError;
     private string passwordInput = "";
+    private int? banRequested;
 
     public JobIconRenderer Icons => icons;
 
@@ -560,13 +561,92 @@ internal sealed class RecruitmentPanels(
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(busy || closed))
+        this.DrawDecline(recruitment, registration, busy || closed);
+    }
+
+    /// <summary>
+    /// Decline, with a menu to also keep them from asking again: 30 min, 2 h, or a ban for this recruitment (confirmed
+    /// first). The leader's own registration only gets a plain decline: tenebris refuses to block it.
+    /// </summary>
+    private void DrawDecline(Recruitment recruitment, Registration registration, bool disabled)
+    {
+        var own = recruitment.IsLeadersOwn(registration);
+        using (ImRaii.Disabled(disabled))
         {
             if (ImGui.SmallButton("Decline"))
             {
-                session.Decline(registration);
+                if (own)
+                {
+                    session.Decline(registration);
+                }
+                else
+                {
+                    ImGui.OpenPopup("##declineMenu");
+                }
             }
         }
+
+        if (!own && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Decline, and optionally keep them from asking again.");
+        }
+
+        using (var menu = ImRaii.Popup("##declineMenu"))
+        {
+            if (menu.Success)
+            {
+                if (ImGui.Selectable("Decline"))
+                {
+                    session.Decline(registration);
+                }
+
+                if (ImGui.Selectable("Decline + block 30 min"))
+                {
+                    session.Decline(registration, DeclineBlock.ForMinutes(30));
+                }
+
+                if (ImGui.Selectable("Decline + block 2 h"))
+                {
+                    session.Decline(registration, DeclineBlock.ForMinutes(120));
+                }
+
+                if (ImGui.Selectable("Decline + ban for this recruitment…"))
+                {
+                    // The confirmation opens outside this menu, which closes now.
+                    this.banRequested = registration.Id;
+                }
+            }
+        }
+
+        const string banPopup = "Ban from this recruitment?###ban";
+        if (this.banRequested == registration.Id)
+        {
+            this.banRequested = null;
+            ImGui.OpenPopup(banPopup);
+        }
+
+        var open = true;
+        if (!ImGui.BeginPopupModal(banPopup, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"Decline {registration.Character.NameWithWorld} and ban them for as long as this recruitment is open?");
+        ImGui.TextDisabled("They can't register in it again or post in its public chat. You can lift the ban on tenebris.");
+        ImGui.Spacing();
+        if (ImGui.Button("Decline and ban"))
+        {
+            session.Decline(registration, DeclineBlock.Ban);
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
     }
 
     /// <summary>For a registration waiting without a slot: pick an open slot that takes its job, then accept into it.</summary>

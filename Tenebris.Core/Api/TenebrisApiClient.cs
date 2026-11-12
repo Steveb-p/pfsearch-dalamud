@@ -107,10 +107,18 @@ public sealed class TenebrisApiClient : IDisposable
     public Task<RecruitmentWithETag> AcceptRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
         => this.AcceptRegistrationAsync(connection, registrationId, null, cancellationToken);
 
-    public async Task<RecruitmentWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
+    public Task<RecruitmentWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, CancellationToken cancellationToken)
+        => this.DeclineRegistrationAsync(connection, registrationId, null, cancellationToken);
+
+    /// <param name="block">
+    /// Also keep them from asking again (sent as the JSON body), or null to only decline (no body). A block on the
+    /// leader's own registration is a 409.
+    /// </param>
+    public async Task<RecruitmentWithETag> DeclineRegistrationAsync(TenebrisConnection connection, int registrationId, DeclineBlock? block, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/decline";
-        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
+        var body = block == null ? null : JsonSerializer.SerializeToUtf8Bytes(block.ToBody(), TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, body, cancellationToken).ConfigureAwait(false);
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 

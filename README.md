@@ -73,7 +73,10 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
   is readable: **Open a recruitment on tenebris** (the website's form, prefilled; see below) and **Open from my
   listing** (a preview here).
-- **Pending registrations**: Accept / Decline call tenebris and update the view immediately. If tenebris answers
+- **Pending registrations**: Accept / Decline call tenebris and update the view immediately. **Decline** opens a small
+  menu: Decline, Decline + block 30 min, Decline + block 2 h, or Decline + ban for this recruitment (asks first). A block
+  keeps them from registering again for that long; a ban, for as long as the recruitment is open, and out of its
+  public chat. Blocks can be lifted on tenebris. The leader's own registration only gets a plain Decline. If tenebris answers
   `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
   message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
   for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.

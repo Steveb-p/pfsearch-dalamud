@@ -675,9 +675,10 @@ internal sealed class TenebrisSession : IDisposable
     /// <param name="position">The open slot for a registration waiting without one; null otherwise (no body is sent).</param>
     public void Accept(Registration registration, int? position = null) => this.Decide(registration, accept: true, position);
 
-    public void Decline(Registration registration) => this.Decide(registration, accept: false);
+    /// <param name="block">Also keep them from asking again for a while, or for the whole recruitment; null to only decline.</param>
+    public void Decline(Registration registration, DeclineBlock? block = null) => this.Decide(registration, accept: false, block: block);
 
-    private void Decide(Registration registration, bool accept, int? position = null)
+    private void Decide(Registration registration, bool accept, int? position = null, DeclineBlock? block = null)
     {
         lock (this.gate)
         {
@@ -696,14 +697,15 @@ internal sealed class TenebrisSession : IDisposable
             {
                 var result = accept
                     ? await this.api.AcceptRegistrationAsync(connection, registration.Id, position, this.cts.Token).ConfigureAwait(false)
-                    : await this.api.DeclineRegistrationAsync(connection, registration.Id, this.cts.Token).ConfigureAwait(false);
+                    : await this.api.DeclineRegistrationAsync(connection, registration.Id, block, this.cts.Token).ConfigureAwait(false);
                 this.poller.Seed(result);
                 lock (this.gate)
                 {
                     this.SetRecruitment(result.Recruitment, notify: false);
                 }
 
-                this.log.Information($"{(accept ? "Accepted" : "Declined")} registration {registration.Id} ({registration.Character.NameWithWorld}).");
+                this.log.Information($"{(accept ? "Accepted" : "Declined")} registration {registration.Id} ({registration.Character.NameWithWorld})"
+                                     + (block != null ? $", {block.Describe()}." : "."));
             }
             catch (TenebrisApiException e)
             {

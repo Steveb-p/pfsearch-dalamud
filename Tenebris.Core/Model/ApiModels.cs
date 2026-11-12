@@ -163,6 +163,11 @@ public sealed record Recruitment
     public IReadOnlyList<Slot> Slots { get; init; } = [];
     public IReadOnlyList<Registration> Registrations { get; init; } = [];
 
+    /// <summary>The leader's own registration (their slot): it can be released, but never blocked.</summary>
+    public bool IsLeadersOwn(Registration registration)
+        => (registration.User.Id != 0 && registration.User.Id == this.Leader.User.Id)
+           || (registration.Character.Id != 0 && registration.Character.Id == this.Leader.Character.Id);
+
     /// <summary>The token owner co-leads it (someone else organised it on tenebris).</summary>
     public bool IsCoLeader => string.Equals(this.YourRole, RecruitmentRole.CoLeader, StringComparison.OrdinalIgnoreCase);
 
@@ -257,6 +262,41 @@ public sealed record SyncSeat
 
 /// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>
 public sealed record AcceptRequest(int Position);
+
+/// <summary>
+/// Keeping a declined member from asking again (the decline's optional body): for some minutes (5 to 1440), or for as
+/// long as the recruitment is open (a ban, which also keeps them out of its public chat).
+/// </summary>
+public sealed record DeclineBlock
+{
+    public const int MinMinutes = 5;
+    public const int MaxMinutes = 1440;
+
+    private DeclineBlock(int? minutes) => this.Minutes = minutes;
+
+    /// <summary>The timeout's length, or null for a ban for the whole recruitment.</summary>
+    public int? Minutes { get; }
+
+    public bool IsBan => this.Minutes == null;
+
+    public static DeclineBlock Ban { get; } = new((int?)null);
+
+    public static DeclineBlock ForMinutes(int minutes)
+        => minutes is >= MinMinutes and <= MaxMinutes
+            ? new DeclineBlock(minutes)
+            : throw new ArgumentOutOfRangeException(nameof(minutes), minutes, $"A block lasts {MinMinutes} to {MaxMinutes} minutes.");
+
+    /// <summary>The decline's body: <c>{ "block": { "minutes": 30 } }</c> or <c>{ "block": "recruitment" }</c>.</summary>
+    public object ToBody() => this.Minutes is { } minutes ? new { block = new { minutes } } : new { block = "recruitment" };
+
+    /// <summary>"blocked for 30 min", "blocked for 2 h", "banned from this recruitment".</summary>
+    public string Describe() => this.Minutes switch
+    {
+        null => "banned from this recruitment",
+        var m when m % 60 == 0 => $"blocked for {m / 60} h",
+        var m => $"blocked for {m} min",
+    };
+}
 
 /// <summary>One entry of <c>POST /api/plugin/recruitment/labels</c>: that slot's position (<c>MT</c> … <c>R2</c>), or null for none.</summary>
 public sealed record SlotLabelChange(int Position, string? Label);
