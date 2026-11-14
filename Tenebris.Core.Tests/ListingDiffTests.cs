@@ -17,7 +17,7 @@ public class ListingDiffTests
     private static readonly Character Tank = Char(20, "Late Tank", "Omega");
 
     private static readonly IReadOnlyList<PartyMember> Party =
-        [new(Clarissa.Name, Clarissa.World, "SGE", IsLocalPlayer: true), new(Corinna.Name, Corinna.World, "SAM")];
+        [new(Clarissa.Name, Clarissa.World, "SGE", IsLocalPlayer: true), new(Corinna.Name!, Corinna.World!, "SAM")];
 
     private static ulong Mask(params string[] codes) => PartyFinderSlotMask.ForJobs(codes);
 
@@ -206,7 +206,8 @@ public class MemberListingSourceTests
             new CapturedSeat(PartyFinderSlotMask.ForJob("VPR"), 41), new CapturedSeat(PartyFinderSlotMask.ForJob("SGE"), 40),
             new CapturedSeat(PartyFinderSlotMask.ForJobs(PureHealers), 0),
             .. Enumerable.Repeat(new CapturedSeat(0, 0), 5),
-        ], 3, 2, 1, Now) { PartySize = 8 };
+        ], 3, 2, 1, Now)
+        { PartySize = 8 };
 
         var seats = ListingDiff.SeatsOf(listing);
 
@@ -230,7 +231,8 @@ public class MemberListingSourceTests
     [
         new CapturedSeat(PartyFinderSlotMask.ForJob("VPR"), 41), new CapturedSeat(PartyFinderSlotMask.ForJob("SGE"), 40),
         new CapturedSeat(PartyFinderSlotMask.ForJobs(PureHealers), 0),
-    ], 3, 2, 1, Now.AddMinutes(-minutesAgo), details) { PartySize = 3 };
+    ], 3, 2, 1, Now.AddMinutes(-minutesAgo), details)
+    { PartySize = 3 };
 
     [Fact]
     public void UsableCriteriaComeFirst()

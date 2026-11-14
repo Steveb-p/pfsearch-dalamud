@@ -57,7 +57,7 @@ public sealed class RecruitmentPoller : IDisposable
     }
 
     /// <summary>Raised on a thread-pool thread after every poll.</summary>
-    public event Action<PollUpdate>? Updated;
+    public event Action<PollUpdate>? OnUpdated;
 
     /// <summary>Id of the open recruitment as of the last successful poll; null when none is open or nothing is known yet.</summary>
     public int? RecruitmentId
@@ -248,7 +248,7 @@ public sealed class RecruitmentPoller : IDisposable
             update = new PollUpdate(null, false, false, e, false);
         }
 
-        this.Updated?.Invoke(update);
+        this.OnUpdated?.Invoke(update);
         return update;
     }
 
@@ -282,7 +282,7 @@ public sealed class RecruitmentPoller : IDisposable
             }
             catch (Exception e)
             {
-                // A bug in an Updated handler must not kill the loop.
+                // A bug in an OnUpdated handler must not kill the loop.
                 lock (this.gate)
                 {
                     this.consecutiveFailures++;

@@ -84,7 +84,8 @@ public class MemberDraftTests
         [
             new CapturedSeat(Mask("VPR"), 41, 0x10), new CapturedSeat(Mask("SGE"), 40, 0x20), new CapturedSeat(Mask("SAM"), 34, 0x30),
             new CapturedSeat(Mask("WHM", "AST"), 0),
-        ], 4, 3, 1, Now, FromDetails: true) { Duty = Dancing, PartySize = 8 };
+        ], 4, 3, 1, Now, FromDetails: true)
+        { Duty = Dancing, PartySize = 8 };
         IReadOnlyList<SeatedMember> party = [Morwen, Clarissa with { JobCode = "WHM" }, Corinna];
 
         var draft = RecruitmentDraftBuilder.FromSeats(MemberSyncBuilder.Build(listing, party, 0, Now), party, listing.Duty, "", listing.PartySize, "x");
@@ -122,7 +123,8 @@ public class MemberDraftTests
         [
             new CapturedSeat(Mask("VPR"), 41), new CapturedSeat(Mask("SGE"), 40), new CapturedSeat(Mask("SAM"), 34),
             new CapturedSeat(Mask("WHM", "AST"), 0),
-        ], 4, 3, 1, Now) { Comment = "Prog", Duty = Dancing, PartySize = 8 };
+        ], 4, 3, 1, Now)
+        { Comment = "Prog", Duty = Dancing, PartySize = 8 };
 
         var draft = RecruitmentDraftBuilder.FromSeats(MemberSyncBuilder.Build(listing, Party, 0, Now), Party, listing.Duty, listing.Comment, listing.PartySize, "the party's listing");
 

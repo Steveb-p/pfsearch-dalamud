@@ -44,7 +44,7 @@ public class RecruitmentPollerTests
         using var client = new TenebrisApiClient(handler, "test");
         var updates = new List<PollUpdate>();
         using var poller = Poller(client);
-        poller.Updated += updates.Add;
+        poller.OnUpdated += updates.Add;
 
         var first = await poller.PollOnceAsync(CancellationToken.None);
         var second = await poller.PollOnceAsync(CancellationToken.None);
@@ -198,7 +198,7 @@ public class RecruitmentPollerTests
         using var client = new TenebrisApiClient(handler, "test");
         var polled = new TaskCompletionSource<PollUpdate>(TaskCreationOptions.RunContinuationsAsynchronously);
         var poller = Poller(client);
-        poller.Updated += u => polled.TrySetResult(u);
+        poller.OnUpdated += u => polled.TrySetResult(u);
 
         poller.Start();
         var update = await polled.Task.WaitAsync(TimeSpan.FromSeconds(5));

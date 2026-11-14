@@ -102,7 +102,7 @@ internal sealed class TenebrisSession : IDisposable
         };
         this.api = new TenebrisApiClient(handler, $"Tenebris-Dalamud/{version}");
         this.poller = new RecruitmentPoller(this.api, this.GetPollTarget);
-        this.poller.Updated += this.OnPollUpdated;
+        this.poller.OnUpdated += this.OnPollUpdated;
         this.poller.Start();
     }
 
@@ -130,7 +130,7 @@ internal sealed class TenebrisSession : IDisposable
     public void Dispose()
     {
         this.cts.Cancel();
-        this.poller.Updated -= this.OnPollUpdated;
+        this.poller.OnUpdated -= this.OnPollUpdated;
         this.poller.Dispose();
         this.api.Dispose();
         this.happyEyeballs.Dispose();
