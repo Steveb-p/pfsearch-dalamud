@@ -17,8 +17,9 @@ namespace Tenebris.Core.Reconciliation;
 /// accepts their current job; if none does they're reported as unplaced.
 /// <para>
 /// A slot's occupant (someone a sync, or opening from the listing, recorded as sitting there without a registration)
-/// is seated while they're in the party. One who has left leaves a stale slot: it's treated as an open seat with that
-/// slot's jobs, and the result says tenebris wants a sync. Registrations waiting without a slot have no slot, so they
+/// is seated while they're in the party. One the leader marked on tenebris by job alone is whoever in the party plays
+/// that job and isn't otherwise accounted for. One who has left leaves a stale slot: it's treated as an open seat with
+/// that slot's jobs, and the result says tenebris wants a sync. Registrations waiting without a slot have no slot, so they
 /// change nothing here.
 /// </para>
 /// <para>
@@ -42,13 +43,19 @@ public static class Reconciler
             warnings.Add("This recruitment is closed in tenebris.");
         }
 
+        var roster = recruitment.Slots.Where(s => s.Accepted is { IsAccepted: true }).Select(s => s.Accepted!.Character).ToList();
         foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
         {
             var accepted = slot.Accepted is { IsAccepted: true } ? slot.Accepted : null;
             string? staleOccupant = null;
             if (accepted == null && slot.Occupant is { } occupant)
             {
-                var seated = party.FirstOrDefault(m => !matched.Contains(m) && m.IsCharacter(occupant.Name, occupant.World));
+                var seated = occupant.IsNamed
+                    ? party.FirstOrDefault(m => !matched.Contains(m) && m.IsCharacter(occupant.Name!, occupant.World!))
+                    : party.FirstOrDefault(m => !matched.Contains(m)
+                        && !m.IsLocalPlayer
+                        && !roster.Any(c => m.IsCharacter(c.Name, c.World))
+                        && string.Equals(m.JobCode, occupant.Job, StringComparison.OrdinalIgnoreCase));
                 if (seated != null)
                 {
                     matched.Add(seated);
@@ -58,8 +65,8 @@ public static class Reconciler
                         Kind = SlotKind.Seated,
                         AcceptedJobs = slot.AcceptedJobs,
                         Mask = MaskForJob(seated.JobCode ?? occupant.Job),
-                        MemberName = occupant.Name,
-                        MemberWorld = occupant.World,
+                        MemberName = occupant.Name ?? seated.Name,
+                        MemberWorld = occupant.World ?? seated.World,
                         MemberJob = seated.JobCode ?? occupant.Job,
                         IsOccupant = true,
                     });

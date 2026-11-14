@@ -199,6 +199,34 @@ public class OccupantTests
     }
 
     [Fact]
+    public void AnOccupantMarkedByJobAloneIsWhoeverInThePartyPlaysIt()
+    {
+        var result = Reconciler.Compute(WithOccupant(new Occupant(null, null, "SAM")), [LeaderInParty(), RandomSamInParty]);
+
+        var slot = result.Slots.Single(s => s.Position == 4);
+        Assert.Equal(SlotKind.Seated, slot.Kind);
+        Assert.True(slot.IsOccupant);
+        Assert.Equal("Random Player@Cerberus", slot.MemberNameWithWorld);
+        Assert.Empty(result.UnplacedMembers);
+        Assert.Empty(result.SyncHints);
+    }
+
+    [Fact]
+    public void AnOccupantMarkedByJobAloneIsNeverTheLeaderOrAnAcceptedMember()
+    {
+        var recruitment = OpenRecruitment(
+            TakenSlot(2, ["SAM"], Accepted(41, 2, Char(9, "Random Player", "Cerberus"), "SAM")),
+            new Slot { Position = 4, AcceptedJobs = ["SAM"], Occupant = new Occupant(null, null, "SAM") });
+
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), RandomSamInParty]);
+
+        var slot = result.Slots.Single(s => s.Position == 4);
+        Assert.Equal(SlotKind.Open, slot.Kind);
+        Assert.Equal("someone on SAM", slot.StaleOccupant);
+        Assert.Equal(SlotKind.Seated, result.Slots.Single(s => s.Position == 2).Kind);
+    }
+
+    [Fact]
     public void AnOccupantWhoLeftLeavesAStaleSlotTreatedAsOpenWithAHintToSync()
     {
         var result = Reconciler.Compute(WithOccupant(RandomSam), [LeaderInParty()]);

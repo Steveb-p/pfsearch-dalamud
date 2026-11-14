@@ -94,11 +94,17 @@ public sealed record Slot
     public bool Takes(string job) => this.AcceptedJobs.Any(j => string.Equals(j, job, StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>A party member holding a slot without a registration, by character name, home world and job.</summary>
-public sealed record Occupant(string Name, string World, string Job)
+/// <summary>
+/// A party member holding a slot without a registration, by character name, home world and job. A leader can mark a
+/// slot taken on tenebris by job alone, so the name and world may be missing.
+/// </summary>
+public sealed record Occupant(string? Name, string? World, string Job)
 {
     [JsonIgnore]
-    public string NameWithWorld => $"{this.Name}@{this.World}";
+    public bool IsNamed => this.Name != null && this.World != null;
+
+    [JsonIgnore]
+    public string NameWithWorld => this.IsNamed ? $"{this.Name}@{this.World}" : this.Name ?? $"someone on {this.Job}";
 }
 
 public sealed record RecruitmentLeader
@@ -229,7 +235,8 @@ public sealed record SlotRequest(IReadOnlyList<string> Jobs, string? Label = nul
 /// <summary>A member already in the party: their slot takes just their job, with them in it, and an optional position.</summary>
 public sealed record OccupantRequest(string Name, string World, string Job, string? Label = null)
 {
-    public static OccupantRequest Of(Occupant occupant, string? label) => new(occupant.Name, occupant.World, occupant.Job, label);
+    public static OccupantRequest Of(Occupant occupant, string? label)
+        => new(occupant.Name ?? throw new ArgumentException("Party members in a draft have names."), occupant.World ?? throw new ArgumentException("Party members in a draft have worlds."), occupant.Job, label);
 }
 
 /// <summary>The body of <c>POST /api/plugin/recruitment/sync</c>: the listing's seats in game order, omitted ones left out.</summary>
