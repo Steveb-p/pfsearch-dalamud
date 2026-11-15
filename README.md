@@ -234,7 +234,11 @@ WHM/AST seat open in game but the recruitment shows 7 open slots; after a sync i
 slot, and any reserved ones.
 
 - It's manual only, and only while you're the party leader with your listing up (the button's tooltip, or the chat
-  line, says why not otherwise).
+  line, says why not otherwise), or once the party fills the recruitment (see below).
+- When the party fills every slot that isn't reserved (or all 8 seats), the game closes the listing and won't let you
+  post one again, not even a private one. The sync then uses the party alone: everyone as an occupant on the job
+  they're on now, the party leader first, the rest in party order. There's no open seat to lose. This works for a
+  member syncing too, ahead of a listing their client received before the party filled up.
 - It reads, locally, the listing's seats and the party, and sends them in game order: each seated member as an
   occupant (name, home world, and the job their seat records, falling back to their current job as for a draft), each
   open seat with its jobs (mapped like a draft's slots; a seat with no tenebris job, or a member whose job tenebris
@@ -450,6 +454,9 @@ Check, roughly in this order:
     should then be up to date.
 40. **Positions**: on a recruitment opened from an 8-player listing, only H1/H2/R1/R2 should be set. Pick MT for a tank
     slot in the main window, then MT for the other tank slot: it should move, leaving the first without.
+41. **Full party**: as the party leader, fill every open seat of the listing: the game closes it. **Update tenebris from
+    the game** (in the main window, or `/tenebris sync`) should then say it uses the party as it
+    is, and send everyone on their current job, the party leader first. Same as a member.
 
 ## Troubleshooting
 

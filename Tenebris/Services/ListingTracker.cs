@@ -185,7 +185,7 @@ internal sealed class ListingTracker(
 
         notifications.Enqueue(
             "tenebris is out of date",
-            string.Join(", ", fresh.Select(c => c.Short)) + "; update tenebris from the game.",
+            string.Join(", ", fresh.Select(c => c.Short)) + "; update tenebris from the game (/tenebris sync).",
             NotificationType.Info);
     }
 

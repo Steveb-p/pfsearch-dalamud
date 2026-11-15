@@ -242,4 +242,24 @@ public class SyncSourceTests
     [Fact]
     public void WithoutAPartyThereIsNothingToSync()
         => Assert.Equal(SyncSourceKind.None, SyncSource.Choose(false, false, null, Usable, Captured(Now), Now).Kind);
+
+    [Fact]
+    public void ThePartyLeaderOfAFullPartyWhoseListingClosedUsesTheParty()
+    {
+        var source = SyncSource.Choose(true, false, PartyLeader, null, null, Now, partyFull: true);
+        Assert.Equal(SyncSourceKind.Party, source.Kind);
+        Assert.Contains("the job they're on now", source.Reason);
+    }
+
+    [Fact]
+    public void ThePartyLeadersListingStillUpComesBeforeTheFullParty()
+        => Assert.Equal(SyncSourceKind.OwnListing, SyncSource.Choose(true, true, PartyLeader, null, null, Now, partyFull: true).Kind);
+
+    [Fact]
+    public void AMemberOfAFullPartyUsesThePartyOverAReceivedListing()
+        => Assert.Equal(SyncSourceKind.Party, SyncSource.Choose(false, false, PartyLeader, OutOfDate, Captured(Now), Now, partyFull: true).Kind);
+
+    [Fact]
+    public void AMembersUsableCriteriaComeBeforeTheFullParty()
+        => Assert.Equal(SyncSourceKind.Criteria, SyncSource.Choose(false, false, PartyLeader, Usable, null, Now, partyFull: true).Kind);
 }

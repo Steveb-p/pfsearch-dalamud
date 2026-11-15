@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Dalamud.Interface.ImGuiNotification;
 using Tenebris.Core.Drafting;
+using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
 using Tenebris.Game;
 
@@ -12,10 +13,11 @@ namespace Tenebris.Services;
 /// the recruitment to match. Only ever on the player's click or <c>/tenebris sync</c>; never automatic. Framework thread.
 /// </summary>
 /// <remarks>
-/// Three sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
+/// Four sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
 /// recruitment data; or, for a member (typically a co-leader) when someone else leads the party, the party's
 /// Recruitment Criteria as this client last held them (<see cref="CriteriaWatcher"/>), else the party leader's listing
-/// as this client last received it while the player browsed the Party Finder (<see cref="ListingCapture"/>).
+/// as this client last received it while the player browsed the Party Finder (<see cref="ListingCapture"/>). Once the
+/// party fills the recruitment and the game closes the listing, the party alone, for either of them.
 /// </remarks>
 internal sealed class GameSync(
     TenebrisSession session,
@@ -41,11 +43,13 @@ internal sealed class GameSync(
             return new SyncSource(SyncSourceKind.None, "The recruitment is closed.");
         }
 
-        return this.GameSource(partyProvider.Capture(), DateTimeOffset.UtcNow);
+        var party = partyProvider.Capture();
+        return this.GameSource(party, DateTimeOffset.UtcNow, Fills(recruitment, party));
     }
 
     /// <summary>Which game data a sync or a draft would read, whatever tenebris has open.</summary>
-    public SyncSource GameSource(PartySnapshot party, DateTimeOffset now)
+    /// <param name="partyFull">The party fills the open recruitment; a draft has none to fill.</param>
+    public SyncSource GameSource(PartySnapshot party, DateTimeOffset now, bool partyFull = false)
     {
         if (!party.IsLoggedIn)
         {
@@ -58,8 +62,14 @@ internal sealed class GameSync(
             party.IsInParty ? party.PartyLeader() : null,
             this.CriteriaCheck(party, now),
             listingCapture.Latest,
-            now);
+            now,
+            party.IsInParty && partyFull);
     }
+
+    private static bool Fills(Recruitment recruitment, PartySnapshot party)
+        => PartySyncBuilder.Fills(party.Members.Count, recruitment.Slots.Count, ReservedSlots(Reconciler.Compute(recruitment, party.Members)));
+
+    private static int ReservedSlots(ReconcileResult result) => result.Slots.Count(s => s.Kind == SlotKind.Reserved);
 
     /// <summary>For a member: whether the Recruitment Criteria this client holds can stand for the party; null if never seen.</summary>
     public CriteriaCheck? CriteriaCheck() => this.CriteriaCheck(partyProvider.Capture(), DateTimeOffset.UtcNow);
@@ -112,6 +122,10 @@ internal sealed class GameSync(
             }
 
             draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved);
+        }
+        else if (source.Kind == SyncSourceKind.Party)
+        {
+            draft = PartySyncBuilder.Build(party.ToSeatedMembers(), reserved);
         }
         else
         {
