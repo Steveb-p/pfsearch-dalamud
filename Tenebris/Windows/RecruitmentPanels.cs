@@ -118,8 +118,8 @@ internal sealed class RecruitmentPanels(
                 continue;
             }
 
-            // The game's party says who's here now; an accepted registration's inParty says what tenebris knows (last sync).
-            var inPartyOnTenebris = slot.Accepted?.InParty ?? true;
+            // The game's party says who's here now; an accepted registration's or a held occupant's inParty says what tenebris knows (last sync).
+            var inPartyOnTenebris = slot.Accepted?.InParty ?? slot.Occupant is not { Held: true, InParty: false };
             switch (desired.Kind)
             {
                 case SlotKind.Seated when !desired.IsRosterMember && !desired.IsOccupant:
@@ -132,8 +132,8 @@ internal sealed class RecruitmentPanels(
                         inPartyOnTenebris ? (compact ? null : "in the party") : (compact ? "here, not synced" : "in the party now; tenebris says not joined yet (sync)"));
                     break;
                 case SlotKind.Reserved:
-                    this.DrawMember(desired.MemberJob, desired.MemberNameWithWorld!, ImGuiColors.DalamudOrange, iconSize,
-                        slot.Accepted is { InParty: true }
+                    this.DrawMember(desired.MemberJob, desired.Member!, ImGuiColors.DalamudOrange, iconSize,
+                        slot.Accepted is { InParty: true } || slot.Occupant is { Held: true, InParty: true }
                             ? (compact ? "not here" : "not in the party now; tenebris says in the party (sync)")
                             : (compact ? "not joined yet" : "not joined yet (seat omitted until they join)"));
                     break;

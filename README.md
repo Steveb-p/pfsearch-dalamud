@@ -15,7 +15,7 @@ This plugin runs on the leader's game client and:
   - a slot with no accepted member: **open** for its accepted jobs;
   - a slot whose accepted member is already in your party: **seated** (the game seats them; nothing to recruit);
   - a slot whose accepted member is *not* in your party yet: **omitted**, i.e. reserved for them, so a random player
-    can't take it;
+    can't take it; likewise a slot you held on tenebris for someone who isn't on it, until they join;
 - compares that with your party's **live** listing (read from the game, locally) and lists what differs, under
   **Party Finder listing**; as the party leader it applies the changes when, and only when, you press **Apply to
   Party Finder**; as a member it tells you what to ask the party leader to change;

@@ -203,6 +203,23 @@ public class ApiClientTests
     }
 
     [Fact]
+    public async Task WhetherAnOccupantIsHeldAndInThePartyIsRead()
+    {
+        var json = OtherRecruitmentJson.Replace("\"slots\": []", """
+            "slots": [
+              { "position": 0, "acceptedJobs": ["PCT"], "accepted": null, "occupant": { "name": null, "world": null, "job": "PCT", "held": true, "inParty": false } },
+              { "position": 1, "acceptedJobs": ["SAM"], "accepted": null, "occupant": { "name": "Random Player", "world": "Cerberus", "job": "SAM" } }
+            ]
+            """, StringComparison.Ordinal);
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, json, TestData.OtherETag(2));
+
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+
+        Assert.Equal(new Occupant(null, null, "PCT", Held: true, InParty: false), recruitment.Slots[0].Occupant);
+        Assert.Equal(new Occupant("Random Player", "Cerberus", "SAM"), recruitment.Slots[1].Occupant); // without them, as before
+    }
+
+    [Fact]
     public async Task NullableFieldsMayBeNull()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, OtherRecruitmentJson, TestData.OtherETag(2));

@@ -226,6 +226,47 @@ public class OccupantTests
         Assert.Equal(SlotKind.Seated, result.Slots.Single(s => s.Position == 2).Kind);
     }
 
+    private static readonly Occupant SideCasterHeld = new("Side Caster", "Omega", "PCT", Held: true);
+
+    [Fact]
+    public void SomeoneHeldForWhoIsntInThePartyIsReserved()
+    {
+        var result = Reconciler.Compute(WithOccupant(SideCasterHeld), [LeaderInParty()]);
+
+        var slot = result.Slots.Single(s => s.Position == 4);
+        Assert.Equal(SlotKind.Reserved, slot.Kind);
+        Assert.Equal(PartyFinderSlotMask.Omitted, slot.Mask);
+        Assert.True(slot.IsOccupant);
+        Assert.Equal("omitted, reserved for Side Caster@Omega (PCT)", slot.Describe());
+        Assert.Empty(result.SyncHints);
+    }
+
+    [Fact]
+    public void SomeoneHeldForIsSeatedOnceInTheParty()
+    {
+        var result = Reconciler.Compute(WithOccupant(SideCasterHeld), [LeaderInParty(), new PartyMember("Side Caster", "Omega", "PCT")]);
+
+        var slot = result.Slots.Single(s => s.Position == 4);
+        Assert.Equal(SlotKind.Seated, slot.Kind);
+        Assert.True(slot.IsOccupant);
+        Assert.Equal(PartyFinderSlotMask.ForJob("PCT"), slot.Mask);
+        Assert.Empty(result.UnplacedMembers);
+    }
+
+    [Fact]
+    public void SomeoneHeldForByJobAloneIsReservedUntilSomeoneOnItJoins()
+    {
+        var recruitment = WithOccupant(new Occupant(null, null, "PCT", Held: true));
+
+        var reserved = Reconciler.Compute(recruitment, [LeaderInParty()]).Slots.Single(s => s.Position == 4);
+        var seated = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("Side Caster", "Omega", "PCT")]).Slots.Single(s => s.Position == 4);
+
+        Assert.Equal(SlotKind.Reserved, reserved.Kind);
+        Assert.Equal("omitted, held for someone on PCT", reserved.Describe());
+        Assert.Equal(SlotKind.Seated, seated.Kind);
+        Assert.Equal("Side Caster@Omega", seated.MemberNameWithWorld);
+    }
+
     [Fact]
     public void AnOccupantWhoLeftLeavesAStaleSlotTreatedAsOpenWithAHintToSync()
     {

@@ -24,7 +24,7 @@ public enum SlotKind
     /// <summary>Someone in the party holds it; the game seats them, so it's not open to anyone else.</summary>
     Seated,
 
-    /// <summary>Accepted member not in the party yet: omitted from the listing so nobody else can take it.</summary>
+    /// <summary>Accepted member, or someone a leader held the slot for, not in the party yet: omitted from the listing so nobody else can take it.</summary>
     Reserved,
 }
 
@@ -56,13 +56,16 @@ public sealed record DesiredSlot
     /// <summary>For <see cref="SlotKind.Seated"/>: an accepted registration (true) or a party member not on the roster (false).</summary>
     public bool IsRosterMember { get; init; }
 
-    /// <summary>For <see cref="SlotKind.Seated"/>: tenebris has them as the slot's occupant (in the party, no registration).</summary>
+    /// <summary>For <see cref="SlotKind.Seated"/> and <see cref="SlotKind.Reserved"/>: tenebris has them as the slot's occupant (no registration).</summary>
     public bool IsOccupant { get; init; }
 
     /// <summary>For <see cref="SlotKind.Open"/>: the occupant tenebris still has in the slot, who has left the party.</summary>
     public string? StaleOccupant { get; init; }
 
-    public string? MemberNameWithWorld => this.MemberName == null ? null : $"{this.MemberName}@{this.MemberWorld}";
+    public string? MemberNameWithWorld => this.MemberName == null ? null : this.MemberWorld == null ? this.MemberName : $"{this.MemberName}@{this.MemberWorld}";
+
+    /// <summary>"Name@World", or "someone on PCT" for an occupant held for by job alone.</summary>
+    public string? Member => this.MemberNameWithWorld ?? (this.MemberJob != null ? $"someone on {this.MemberJob}" : null);
 
     public string Describe() => this.Kind switch
     {
@@ -70,6 +73,7 @@ public sealed record DesiredSlot
         SlotKind.Open => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)}",
         SlotKind.Seated when this.IsRosterMember || this.IsOccupant => $"{this.MemberNameWithWorld} ({this.MemberJob}) is in the party",
         SlotKind.Seated => $"taken by {this.MemberNameWithWorld} ({this.MemberJob ?? "?"}), not on the roster",
+        SlotKind.Reserved when this.MemberName == null => $"omitted, held for {this.Member}",
         SlotKind.Reserved => $"omitted, reserved for {this.MemberNameWithWorld} ({this.MemberJob})",
         _ => this.Kind.ToString(),
     };

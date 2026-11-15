@@ -17,10 +17,11 @@ namespace Tenebris.Core.Reconciliation;
 /// accepts their current job; if none does they're reported as unplaced.
 /// <para>
 /// A slot's occupant (someone a sync, or opening from the listing, recorded as sitting there without a registration)
-/// is seated while they're in the party. One the leader marked on tenebris by job alone is whoever in the party plays
-/// that job and isn't otherwise accounted for. One who has left leaves a stale slot: it's treated as an open seat with
-/// that slot's jobs, and the result says tenebris wants a sync. Registrations waiting without a slot have no slot, so they
-/// change nothing here.
+/// is seated while they're in the party. One the leader held the slot for on tenebris by job alone is whoever in the
+/// party plays that job and isn't otherwise accounted for. One the leader held it for who isn't in the party is reserved,
+/// like an accepted member. Any other who has left leaves a stale slot: it's treated as an open seat with that slot's
+/// jobs, and the result says tenebris wants a sync. Registrations waiting without a slot have no slot, so they change
+/// nothing here.
 /// </para>
 /// <para>
 /// The local player is the in-game party leader and owns the listing, but needn't be the tenebris leader: a co-leader
@@ -68,6 +69,22 @@ public static class Reconciler
                         MemberName = occupant.Name ?? seated.Name,
                         MemberWorld = occupant.World ?? seated.World,
                         MemberJob = seated.JobCode ?? occupant.Job,
+                        IsOccupant = true,
+                    });
+                    continue;
+                }
+
+                if (occupant.Held)
+                {
+                    slots.Add(new DesiredSlot
+                    {
+                        Position = slot.Position,
+                        Kind = SlotKind.Reserved,
+                        AcceptedJobs = slot.AcceptedJobs,
+                        Mask = PartyFinderSlotMask.Omitted,
+                        MemberName = occupant.Name,
+                        MemberWorld = occupant.World,
+                        MemberJob = occupant.Job,
                         IsOccupant = true,
                     });
                     continue;

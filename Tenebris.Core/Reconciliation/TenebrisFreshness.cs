@@ -15,10 +15,10 @@ public enum StaleKind
     /// <summary>In the party, not on the roster, and no open slot takes their job: tenebris has no slot for them.</summary>
     NoSlot,
 
-    /// <summary>An accepted member is in the party, but tenebris says not joined yet (<c>inParty</c> false).</summary>
+    /// <summary>An accepted member, or someone the slot is held for, is in the party, but tenebris says not joined yet (<c>inParty</c> false).</summary>
     NotJoinedOnTenebris,
 
-    /// <summary>An accepted member isn't in the party, but tenebris says they are (<c>inParty</c> true).</summary>
+    /// <summary>An accepted member, or someone the slot is held for, isn't in the party, but tenebris says they are (<c>inParty</c> true).</summary>
     LeftOnTenebris,
 
     /// <summary>An occupant left the party; tenebris still shows them in their slot.</summary>
@@ -74,6 +74,12 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                         $"{desired.MemberName} joined", $"joined|{name}|{desired.Position}"));
                     break;
 
+                case SlotKind.Seated when desired.IsOccupant && slot?.Occupant is { Held: true, InParty: false }:
+                    changes.Add(new StaleChange(StaleKind.NotJoinedOnTenebris, desired.Position,
+                        $"{name} ({SlotName(desired.Position)}) is in the party; tenebris says not joined yet",
+                        $"{desired.MemberName} is in the party", $"not-joined|{name}"));
+                    break;
+
                 case SlotKind.Seated when desired.IsRosterMember && slot?.Accepted is { } accepted:
                     if (!accepted.InParty)
                     {
@@ -94,10 +100,10 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
 
                     break;
 
-                case SlotKind.Reserved when slot?.Accepted is { InParty: true }:
+                case SlotKind.Reserved when slot?.Accepted is { InParty: true } || slot?.Occupant is { Held: true, InParty: true }:
                     changes.Add(new StaleChange(StaleKind.LeftOnTenebris, desired.Position,
-                        $"{name} ({SlotName(desired.Position)}) isn't in the party; tenebris says they are",
-                        $"{desired.MemberName} left", $"left|{name}"));
+                        $"{desired.Member} ({SlotName(desired.Position)}) isn't in the party; tenebris says they are",
+                        $"{desired.MemberName ?? desired.Member} left", $"left|{desired.Member}"));
                     break;
 
                 case SlotKind.Open when desired.StaleOccupant != null:

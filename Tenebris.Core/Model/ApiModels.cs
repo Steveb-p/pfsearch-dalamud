@@ -85,7 +85,7 @@ public sealed record Slot
     public IReadOnlyList<string> AcceptedJobs { get; init; } = [];
     public Registration? Accepted { get; init; }
 
-    /// <summary>Someone in the party without a registration, recorded by a sync (or when opened from the listing). Never set together with <see cref="Accepted"/>.</summary>
+    /// <summary>Someone without a registration: in the party, as a sync (or opening from the listing) recorded them, or held for by a leader. Never set together with <see cref="Accepted"/>.</summary>
     public Occupant? Occupant { get; init; }
 
     /// <summary>Taken: an accepted registration or an occupant holds it.</summary>
@@ -95,10 +95,17 @@ public sealed record Slot
 }
 
 /// <summary>
-/// A party member holding a slot without a registration, by character name, home world and job. A leader can mark a
-/// slot taken on tenebris by job alone, so the name and world may be missing.
+/// Someone holding a slot without a registration, by character name, home world and job: a party member a sync
+/// recorded, or someone a leader held the slot for on tenebris (<see cref="Held"/>), who keeps it until it's freed and
+/// is in the party once a sync saw them there (<see cref="InParty"/>). A leader can hold a slot by job alone, so the
+/// name and world may be missing.
 /// </summary>
-public sealed record Occupant(string? Name, string? World, string Job)
+public sealed record Occupant(
+    string? Name,
+    string? World,
+    string Job,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Held = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InParty = false)
 {
     [JsonIgnore]
     public bool IsNamed => this.Name != null && this.World != null;

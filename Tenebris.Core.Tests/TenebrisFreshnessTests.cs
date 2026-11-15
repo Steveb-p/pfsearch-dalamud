@@ -135,6 +135,36 @@ public class TenebrisFreshnessTests
         Assert.Contains("tenebris has no slot for them", change.Description);
     }
 
+    private static Slot HeldForSideCaster(bool inParty)
+        => new() { Position = 4, AcceptedJobs = Casters, Occupant = new Occupant("Side Caster", "Omega", "PCT", Held: true, InParty: inParty) };
+
+    [Fact]
+    public void SomeoneHeldForNotJoinedYetIsUpToDate()
+        => Assert.True(Compare(OwnersRecruitment(clarissaInParty: true, HeldForSideCaster(inParty: false)), [YolandaInParty, ClarissaInParty]).UpToDate);
+
+    [Fact]
+    public void SomeoneHeldForWhoJoinedIsFlagged()
+    {
+        var recruitment = OwnersRecruitment(clarissaInParty: true, HeldForSideCaster(inParty: false));
+
+        var change = Assert.Single(Compare(recruitment, [YolandaInParty, ClarissaInParty, new PartyMember("Side Caster", "Omega", "PCT")]).Changes);
+
+        Assert.Equal(StaleKind.NotJoinedOnTenebris, change.Kind);
+        Assert.Equal("Side Caster@Omega (slot 5) is in the party; tenebris says not joined yet", change.Description);
+    }
+
+    [Fact]
+    public void SomeoneHeldForWhoLeftIsFlagged()
+    {
+        var recruitment = OwnersRecruitment(clarissaInParty: true, HeldForSideCaster(inParty: true));
+
+        var change = Assert.Single(Compare(recruitment, [YolandaInParty, ClarissaInParty]).Changes);
+
+        Assert.Equal(StaleKind.LeftOnTenebris, change.Kind);
+        Assert.Equal("Side Caster@Omega (slot 5) isn't in the party; tenebris says they are", change.Description);
+        Assert.Equal("Side Caster left", change.Short);
+    }
+
     [Fact]
     public void ReservedMembersNotJoinedYetAreUpToDate()
     {
