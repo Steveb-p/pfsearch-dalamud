@@ -1,3 +1,5 @@
+using System;
+
 namespace Tenebris.Core.Ui;
 
 /// <summary>The tenebris website pages the plugin opens in the browser.</summary>
@@ -11,5 +13,5 @@ public static class WebsiteLinks
     public static string NewRecruitment(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/recruitments/new";
 
     /// <summary>A recruitment's own page.</summary>
-    public static string Recruitment(string websiteBase, int id) => websiteBase.Trim().TrimEnd('/') + "/recruitments/" + id;
+    public static string Recruitment(string websiteBase, Guid id) => websiteBase.Trim().TrimEnd('/') + "/recruitments/" + id;
 }

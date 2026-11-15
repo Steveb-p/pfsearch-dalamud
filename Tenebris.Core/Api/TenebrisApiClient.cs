@@ -324,8 +324,8 @@ public sealed class TenebrisApiClient : IDisposable
         return new RecruitmentWithETag(recruitment, etag);
     }
 
-    public static string BuildETag(int recruitmentId, int revision)
-        => "\"" + recruitmentId.ToString(CultureInfo.InvariantCulture) + "-" + revision.ToString(CultureInfo.InvariantCulture) + "\"";
+    public static string BuildETag(Guid recruitmentId, int revision)
+        => "\"" + recruitmentId.ToString("D") + "-" + revision.ToString(CultureInfo.InvariantCulture) + "\"";
 
     private static async Task<T> ReadBodyAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
         where T : class

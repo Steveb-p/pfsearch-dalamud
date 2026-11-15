@@ -132,7 +132,7 @@ public static class RecruitmentStatus
 /// </summary>
 public sealed record Recruitment
 {
-    public int Id { get; init; }
+    public Guid Id { get; init; }
     public string Title { get; init; } = "";
     public Duty? Duty { get; init; }
     public string? Notes { get; init; }

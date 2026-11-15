@@ -24,7 +24,7 @@ public class PasswordAndCallInApiTests
     [Fact]
     public async Task TheRecruitmentCarriesItsPasswordAndEachRegistrationWhetherItsMemberIsInTheParty()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17));
 
         var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
 
@@ -38,7 +38,7 @@ public class PasswordAndCallInApiTests
     [Fact]
     public async Task WithoutTheNewFieldsThereIsNoPasswordAndNobodyIsInTheParty()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, "\"13-2\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(2));
 
         var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
 
@@ -49,12 +49,12 @@ public class PasswordAndCallInApiTests
     [Fact]
     public async Task SettingAPasswordPostsItAndReturnsTheRecruitment()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-18\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
         var result = await Client(handler).SetPasswordAsync(Connection, "4271", CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("\"12-18\"", result.Fresh!.ETag);
+        Assert.Equal(TestData.ETag(18), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/password", request.RequestUri!.ToString());
@@ -66,7 +66,7 @@ public class PasswordAndCallInApiTests
     [Fact]
     public async Task ClearingSendsAnExplicitNull()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, "\"13-3\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(3));
 
         await Client(handler).SetPasswordAsync(Connection, null, CancellationToken.None);
 
@@ -78,7 +78,7 @@ public class PasswordAndCallInApiTests
     [Fact]
     public async Task GeneratingSendsRandomTrue()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-18\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
         var result = await Client(handler).GeneratePasswordAsync(Connection, CancellationToken.None);
 
@@ -123,14 +123,14 @@ public class PasswordAndCallInApiTests
     [Fact]
     public async Task CallingInPostsNoBodyAndReturnsHowManyAndTheRecruitment()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, $$"""{ "calledIn": 2, "recruitment": {{ApiClientTests.RecruitmentJson}} }""", "\"12-19\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, $$"""{ "calledIn": 2, "recruitment": {{ApiClientTests.RecruitmentJson}} }""", TestData.ETag(19));
 
         var result = await Client(handler).CallInAsync(Connection, CancellationToken.None);
 
         Assert.Equal(2, result.CalledIn);
         Assert.False(result.NoneOpen);
-        Assert.Equal(12, result.Recruitment!.Recruitment.Id);
-        Assert.Equal("\"12-19\"", result.Recruitment.ETag);
+        Assert.Equal(TestData.RecruitmentId, result.Recruitment!.Recruitment.Id);
+        Assert.Equal(TestData.ETag(19), result.Recruitment.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/call-in", request.RequestUri!.ToString());
@@ -147,7 +147,7 @@ public class PasswordAndCallInApiTests
         var result = await Client(handler).CallInAsync(Connection, CancellationToken.None);
 
         Assert.Equal(0, result.CalledIn);
-        Assert.Equal("\"12-17\"", result.Recruitment!.ETag); // rebuilt from id and revision without the header
+        Assert.Equal(TestData.ETag(17), result.Recruitment!.ETag); // rebuilt from id and revision without the header
     }
 
     [Fact]

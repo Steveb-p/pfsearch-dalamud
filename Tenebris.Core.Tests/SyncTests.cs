@@ -177,12 +177,12 @@ public class SyncAndAcceptApiTests
     [Fact]
     public async Task A200ReturnsTheReshapedRecruitmentAndItsETag()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-18\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
         var result = await Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("\"12-18\"", result.Fresh!.ETag);
+        Assert.Equal(TestData.ETag(18), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/sync", request.RequestUri!.ToString());
@@ -230,7 +230,7 @@ public class SyncAndAcceptApiTests
     [Fact]
     public async Task AcceptingIntoASlotSendsThePositionAsJson()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-19\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(19));
 
         await Client(handler).AcceptRegistrationAsync(Connection, 42, 3, CancellationToken.None);
 
@@ -242,7 +242,7 @@ public class SyncAndAcceptApiTests
     [Fact]
     public async Task AnOrdinaryAcceptStaysBodyless()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-19\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(19));
 
         await Client(handler).AcceptRegistrationAsync(Connection, 42, null, CancellationToken.None);
 
@@ -255,7 +255,7 @@ public class SyncAndAcceptApiTests
     public async Task OccupantsAndSlotlessRegistrationsAreRead()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
-            { "id": 12, "title": "FRU", "status": "open", "revision": 20,
+            { "id": "9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c", "title": "FRU", "status": "open", "revision": 20,
               "leader": { "user": { "id": 1, "character": null }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
               "slots": [
                 { "position": 0, "acceptedJobs": ["PLD"], "accepted": null, "occupant": { "name": "Tessa Ulmo", "world": "Twintania", "job": "PLD" } },
@@ -267,7 +267,7 @@ public class SyncAndAcceptApiTests
                   "user": { "id": 9, "character": { "id": 20, "name": "Late Comer", "world": "Omega" } }, "character": { "id": 20, "name": "Late Comer", "world": "Omega" },
                   "createdAt": "2026-11-11T18:00:00+00:00", "decidedAt": null }
               ] }
-            """, "\"12-20\"");
+            """, TestData.ETag(20));
 
         var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
 

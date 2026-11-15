@@ -39,7 +39,7 @@ public class RecruitmentPollerTests
     public async Task PollingSendsTheLastETagAndReportsNotModified()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"")
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
             .Respond(HttpStatusCode.NotModified);
         using var client = new TenebrisApiClient(handler, "test");
         var updates = new List<PollUpdate>();
@@ -50,12 +50,12 @@ public class RecruitmentPollerTests
         var second = await poller.PollOnceAsync(CancellationToken.None);
 
         Assert.Null(IfNoneMatch(handler.Requests[0]));
-        Assert.Equal("\"12-17\"", IfNoneMatch(handler.Requests[1]));
+        Assert.Equal(TestData.ETag(17), IfNoneMatch(handler.Requests[1]));
         Assert.Equal(17, first!.Fresh!.Recruitment.Revision);
         Assert.False(first.RecruitmentChanged); // nothing known before the first poll
         Assert.True(second!.NotModified);
         Assert.False(second.RecruitmentChanged);
-        Assert.Equal(12, poller.RecruitmentId);
+        Assert.Equal(TestData.RecruitmentId, poller.RecruitmentId);
         Assert.Equal(2, updates.Count);
         Assert.NotNull(poller.LastSuccessAt);
     }
@@ -64,8 +64,8 @@ public class RecruitmentPollerTests
     public async Task ANewlyOpenedRecruitmentIsReportedAsAChangeAndItsETagUsedFromThenOn()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"")
-            .Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, "\"13-2\"")
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
+            .Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(2))
             .Respond(HttpStatusCode.NotModified);
         using var client = new TenebrisApiClient(handler, "test");
         using var poller = Poller(client);
@@ -74,11 +74,11 @@ public class RecruitmentPollerTests
         var switched = await poller.PollOnceAsync(CancellationToken.None);
         var after = await poller.PollOnceAsync(CancellationToken.None);
 
-        Assert.Equal("\"12-17\"", IfNoneMatch(handler.Requests[1])); // the server answers 200 since #12 isn't the open one now
+        Assert.Equal(TestData.ETag(17), IfNoneMatch(handler.Requests[1])); // the server answers 200 since the first isn't the open one now
         Assert.True(switched!.RecruitmentChanged);
-        Assert.Equal(13, switched.Fresh!.Recruitment.Id);
-        Assert.Equal(13, poller.RecruitmentId);
-        Assert.Equal("\"13-2\"", IfNoneMatch(handler.Requests[2]));
+        Assert.Equal(TestData.OtherRecruitmentId, switched.Fresh!.Recruitment.Id);
+        Assert.Equal(TestData.OtherRecruitmentId, poller.RecruitmentId);
+        Assert.Equal(TestData.OtherETag(2), IfNoneMatch(handler.Requests[2]));
         Assert.False(after!.RecruitmentChanged);
     }
 
@@ -86,10 +86,10 @@ public class RecruitmentPollerTests
     public async Task A204ClearsTheRecruitmentAndTheETag()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"")
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
             .Respond(HttpStatusCode.NoContent)
             .Respond(HttpStatusCode.NoContent)
-            .Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, "\"13-2\"");
+            .Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(2));
         using var client = new TenebrisApiClient(handler, "test");
         using var poller = Poller(client);
 
@@ -106,7 +106,7 @@ public class RecruitmentPollerTests
         Assert.Null(IfNoneMatch(handler.Requests[2])); // no ETag to send while none is open
         Assert.Null(IfNoneMatch(handler.Requests[3]));
         Assert.True(reopened!.RecruitmentChanged);
-        Assert.Equal(13, poller.RecruitmentId);
+        Assert.Equal(TestData.OtherRecruitmentId, poller.RecruitmentId);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class RecruitmentPollerTests
     public async Task SeededETagsAreUsed()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-18\"")
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18))
             .Respond(HttpStatusCode.NotModified);
         using var client = new TenebrisApiClient(handler, "test");
         using var poller = Poller(client);
@@ -138,15 +138,15 @@ public class RecruitmentPollerTests
         poller.Seed(accepted);
         await poller.PollOnceAsync(CancellationToken.None);
 
-        Assert.Equal("\"12-18\"", IfNoneMatch(handler.Requests[1]));
+        Assert.Equal(TestData.ETag(18), IfNoneMatch(handler.Requests[1]));
     }
 
     [Fact]
     public async Task ResetForgetsEverything()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"")
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"");
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17));
         using var client = new TenebrisApiClient(handler, "test");
         using var poller = Poller(client);
 
@@ -162,7 +162,7 @@ public class RecruitmentPollerTests
     public async Task ErrorsAreCountedKeepTheKnownRecruitmentAndAPokeResetsThem()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"")
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
             .Respond(HttpStatusCode.Unauthorized, """{ "error": "Unknown token." }""");
         using var client = new TenebrisApiClient(handler, "test");
         using var poller = Poller(client);
@@ -173,7 +173,7 @@ public class RecruitmentPollerTests
         Assert.Equal(TenebrisErrorKind.Unauthorized, update!.Error!.Kind);
         Assert.True(update.Error.IsPermanent);
         Assert.False(update.RecruitmentChanged);
-        Assert.Equal(12, poller.RecruitmentId);
+        Assert.Equal(TestData.RecruitmentId, poller.RecruitmentId);
         Assert.Equal(1, poller.ConsecutiveFailures);
         poller.Poke();
         Assert.Equal(0, poller.ConsecutiveFailures);
@@ -194,7 +194,7 @@ public class RecruitmentPollerTests
     [Fact]
     public async Task TheBackgroundLoopPollsAndStopsOnDispose()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-17\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17));
         using var client = new TenebrisApiClient(handler, "test");
         var polled = new TaskCompletionSource<PollUpdate>(TaskCreationOptions.RunContinuationsAsynchronously);
         var poller = Poller(client);

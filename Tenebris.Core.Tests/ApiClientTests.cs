@@ -78,7 +78,7 @@ public class ApiClientTests
     // The Recruitment example from docs/plugin-api.md, with the "..." placeholders filled in.
     public static readonly string RecruitmentJson = $$"""
         {
-          "id": 12,
+          "id": "9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c",
           "title": "FRU prog, P3 onwards",
           "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
           "notes": "Bring P3 strats from the raidplan.",
@@ -106,9 +106,9 @@ public class ApiClientTests
         }
         """;
 
-    /// <summary>A minimal different recruitment (a new one opened after #12 closed).</summary>
+    /// <summary>A minimal different recruitment (a new one opened after the first closed).</summary>
     public const string OtherRecruitmentJson = """
-        { "id": 13, "title": "Savage reclears", "duty": null, "notes": null, "earliestStart": null,
+        { "id": "4d2e8b61-0a7c-4f3e-b5d9-1c6a8e2f7b40", "title": "Savage reclears", "duty": null, "notes": null, "earliestStart": null,
           "status": "open", "full": true, "openedAt": "2026-11-03T21:00:00+00:00", "closesAt": "2026-11-04T09:00:00+00:00",
           "closedAt": null, "revision": 2,
           "leader": { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
@@ -123,19 +123,19 @@ public class ApiClientTests
     private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
 
     [Fact]
-    public void BuildETagUsesIdAndRevision() => Assert.Equal("\"12-17\"", TenebrisApiClient.BuildETag(12, 17));
+    public void BuildETagUsesIdAndRevision() => Assert.Equal("\"9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c-17\"", TenebrisApiClient.BuildETag(TestData.RecruitmentId, 17));
 
     [Fact]
     public async Task A200ParsesTheContractExampleAndKeepsTheETag()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-17\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson, TestData.ETag(17));
 
         var result = await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("\"12-17\"", result.Fresh!.ETag);
+        Assert.Equal(TestData.ETag(17), result.Fresh!.ETag);
         var recruitment = result.Fresh.Recruitment;
-        Assert.Equal(12, recruitment.Id);
+        Assert.Equal(TestData.RecruitmentId, recruitment.Id);
         Assert.Equal("FRU prog, P3 onwards", recruitment.Title);
         Assert.Equal(1006, recruitment.Duty!.ExternalId); // FRU's ContentFinderCondition row
         Assert.Equal("Bring P3 strats from the raidplan.", recruitment.Notes);
@@ -161,8 +161,8 @@ public class ApiClientTests
     public async Task CoLeadersAndYourRoleAreRead()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-17\"")
-            .Respond(HttpStatusCode.OK, OtherRecruitmentJson, "\"13-2\"");
+            .Respond(HttpStatusCode.OK, RecruitmentJson, TestData.ETag(17))
+            .Respond(HttpStatusCode.OK, OtherRecruitmentJson, TestData.OtherETag(2));
         var client = Client(handler);
 
         var led = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
@@ -179,7 +179,7 @@ public class ApiClientTests
     public async Task WithoutCoLeaderFieldsItIsYourOwnRecruitment()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
-            { "id": 14, "title": "Old server", "status": "open", "revision": 1,
+            { "id": "c7a35e19-8f2b-4d6a-9e1c-3b7f0a5d2e68", "title": "Old server", "status": "open", "revision": 1,
               "leader": { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } }, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania" } },
               "slots": [], "registrations": [] }
             """);
@@ -205,7 +205,7 @@ public class ApiClientTests
     [Fact]
     public async Task NullableFieldsMayBeNull()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, OtherRecruitmentJson, "\"13-2\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, OtherRecruitmentJson, TestData.OtherETag(2));
 
         var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
 
@@ -220,7 +220,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NotModified);
 
-        var result = await Client(handler).GetRecruitmentAsync(Connection, "\"12-17\"", CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, TestData.ETag(17), CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.NotModified, result.Kind);
         Assert.Null(result.Fresh);
@@ -229,7 +229,7 @@ public class ApiClientTests
         Assert.Equal("https://tenebris.example.com/api/plugin/recruitment", request.RequestUri!.ToString());
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal("secret-token", request.Headers.Authorization.Parameter);
-        Assert.Equal("\"12-17\"", string.Join(",", request.Headers.GetValues("If-None-Match")));
+        Assert.Equal(TestData.ETag(17), string.Join(",", request.Headers.GetValues("If-None-Match")));
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        var result = await Client(handler).GetRecruitmentAsync(Connection, "\"12-17\"", CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, TestData.ETag(17), CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
         Assert.Null(result.Fresh);
@@ -248,7 +248,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson);
         var result = await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None);
-        Assert.Equal("\"12-17\"", result.Fresh!.ETag);
+        Assert.Equal(TestData.ETag(17), result.Fresh!.ETag);
     }
 
     [Fact]
@@ -279,8 +279,8 @@ public class ApiClientTests
     public async Task AcceptAndDeclinePostToTheRegistrationAndReturnTheRecruitment()
     {
         var handler = new StubHandler()
-            .Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-18\"")
-            .Respond(HttpStatusCode.OK, RecruitmentJson, "\"12-19\"");
+            .Respond(HttpStatusCode.OK, RecruitmentJson, TestData.ETag(18))
+            .Respond(HttpStatusCode.OK, RecruitmentJson, TestData.ETag(19));
         var client = Client(handler);
 
         var accepted = await client.AcceptRegistrationAsync(Connection, 42, CancellationToken.None);
@@ -289,9 +289,9 @@ public class ApiClientTests
         Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
         Assert.EndsWith("/api/plugin/registrations/42/accept", handler.Requests[0].RequestUri!.ToString());
         Assert.EndsWith("/api/plugin/registrations/42/decline", handler.Requests[1].RequestUri!.ToString());
-        Assert.Equal("\"12-18\"", accepted.ETag);
-        Assert.Equal(12, accepted.Recruitment.Id);
-        Assert.Equal("\"12-19\"", declined.ETag);
+        Assert.Equal(TestData.ETag(18), accepted.ETag);
+        Assert.Equal(TestData.RecruitmentId, accepted.Recruitment.Id);
+        Assert.Equal(TestData.ETag(19), declined.ETag);
     }
 
     [Theory]

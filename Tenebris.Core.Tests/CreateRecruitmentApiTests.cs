@@ -33,12 +33,12 @@ public class CreateRecruitmentApiTests
     [Fact]
     public async Task A201ReturnsTheNewRecruitmentAndItsETag()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.Created, ApiClientTests.RecruitmentJson, "\"12-1\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.Created, ApiClientTests.RecruitmentJson, TestData.ETag(1));
 
         var created = await Client(handler).CreateRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
 
-        Assert.Equal(12, created.Recruitment.Id);
-        Assert.Equal("\"12-1\"", created.ETag);
+        Assert.Equal(TestData.RecruitmentId, created.Recruitment.Id);
+        Assert.Equal(TestData.ETag(1), created.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://tenebris.example.com/api/plugin/recruitments", request.RequestUri!.ToString());
@@ -48,7 +48,7 @@ public class CreateRecruitmentApiTests
     [Fact]
     public async Task TheBodyIsJsonWithTheRightContentType()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.Created, ApiClientTests.RecruitmentJson, "\"12-1\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.Created, ApiClientTests.RecruitmentJson, TestData.ETag(1));
 
         await Client(handler).CreateRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
 
@@ -150,7 +150,7 @@ public class CreateRecruitmentApiTests
     [Fact]
     public async Task AcceptAndDeclineStillSendNoJsonBody()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-18\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
         await Client(handler).AcceptRegistrationAsync(Connection, 42, CancellationToken.None);
 

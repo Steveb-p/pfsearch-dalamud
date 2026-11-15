@@ -12,7 +12,7 @@ public class DeclineBlockTests
 
     private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
 
-    private static StubHandler Ok() => new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-21\"");
+    private static StubHandler Ok() => new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
 
     [Fact]
     public async Task APlainDeclineHasNoBody()
@@ -32,7 +32,7 @@ public class DeclineBlockTests
 
         var result = await Client(handler).DeclineRegistrationAsync(Connection, 42, DeclineBlock.ForMinutes(30), CancellationToken.None);
 
-        Assert.Equal("\"12-21\"", result.ETag);
+        Assert.Equal(TestData.ETag(21), result.ETag);
         var (body, contentType) = handler.Bodies[0];
         Assert.StartsWith("application/json", contentType);
         Assert.Equal("""{"block":{"minutes":30}}""", body);

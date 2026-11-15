@@ -6,6 +6,15 @@ namespace Tenebris.Core.Tests;
 /// <summary>Builders for recruitments and parties, shaped like docs/plugin-api.md.</summary>
 internal static class TestData
 {
+    public static readonly Guid RecruitmentId = Guid.Parse("9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c");
+
+    /// <summary>A different recruitment, opened after <see cref="RecruitmentId"/> closed.</summary>
+    public static readonly Guid OtherRecruitmentId = Guid.Parse("4d2e8b61-0a7c-4f3e-b5d9-1c6a8e2f7b40");
+
+    public static string ETag(int revision) => $"\"{RecruitmentId}-{revision}\"";
+
+    public static string OtherETag(int revision) => $"\"{OtherRecruitmentId}-{revision}\"";
+
     public static readonly string[] Tanks = ["PLD", "WAR", "DRK", "GNB"];
     public static readonly string[] Healers = ["WHM", "SCH", "AST", "SGE"];
     public static readonly string[] PureHealers = ["WHM", "AST"];
@@ -57,7 +66,7 @@ internal static class TestData
 
         return new Recruitment
         {
-            Id = 12,
+            Id = RecruitmentId,
             Title = "FRU prog, P3 onwards",
             Status = RecruitmentStatus.Open,
             Revision = 17,

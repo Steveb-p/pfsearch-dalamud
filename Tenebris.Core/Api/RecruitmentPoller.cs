@@ -44,7 +44,7 @@ public sealed class RecruitmentPoller : IDisposable
     private Task? loop;
     private string? etag;
     private bool hasResult;
-    private int? recruitmentId;
+    private Guid? recruitmentId;
     private int consecutiveFailures;
     private DateTimeOffset? lastSuccessAt;
     private DateTimeOffset? nextPollAt;
@@ -60,7 +60,7 @@ public sealed class RecruitmentPoller : IDisposable
     public event Action<PollUpdate>? OnUpdated;
 
     /// <summary>Id of the open recruitment as of the last successful poll; null when none is open or nothing is known yet.</summary>
-    public int? RecruitmentId
+    public Guid? RecruitmentId
     {
         get { lock (this.gate) { return this.recruitmentId; } }
     }

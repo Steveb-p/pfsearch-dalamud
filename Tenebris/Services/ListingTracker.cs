@@ -60,7 +60,7 @@ internal sealed class ListingTracker(
     private DateTime nextUpdate = DateTime.MinValue;
     private HashSet<string> notifiedChangeKeys = [];
     private HashSet<string> notifiedStaleKeys = [];
-    private int notifiedRecruitmentId;
+    private Guid notifiedRecruitmentId;
     private bool memberNotified;
 
     public ListingView? Current { get; private set; }

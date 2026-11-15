@@ -71,12 +71,12 @@ public class SetLabelsApiTests
     [Fact]
     public async Task ItPostsTheLabelsAndReturnsTheRecruitment()
     {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, "\"12-20\"");
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(20));
 
         var result = await Client(handler).SetLabelsAsync(Connection, Example, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("\"12-20\"", result.Fresh!.ETag);
+        Assert.Equal(TestData.ETag(20), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/labels", request.RequestUri!.ToString());

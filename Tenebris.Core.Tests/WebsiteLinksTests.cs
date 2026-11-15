@@ -18,11 +18,11 @@ public class WebsiteLinksTests
     [InlineData("https://tenebris.example")]
     [InlineData("https://tenebris.example/")]
     public void ARecruitmentsPage(string websiteBase)
-        => Assert.Equal("https://tenebris.example/recruitments/42", WebsiteLinks.Recruitment(websiteBase, 42));
+        => Assert.Equal("https://tenebris.example/recruitments/9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c", WebsiteLinks.Recruitment(websiteBase, TestData.RecruitmentId));
 
     [Fact]
     public void TheApiUrlIsTheFallbackForARecruitmentsPage()
-        => Assert.Equal("https://api.example/recruitments/7", WebsiteLinks.Recruitment(WebsiteLinks.Base("", "https://api.example/"), 7));
+        => Assert.Equal("https://api.example/recruitments/9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c", WebsiteLinks.Recruitment(WebsiteLinks.Base("", "https://api.example/"), TestData.RecruitmentId));
 
     [Fact]
     public void TheNewRecruitmentForm()

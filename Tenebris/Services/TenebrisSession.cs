@@ -84,7 +84,7 @@ internal sealed class TenebrisSession : IDisposable
     private ActionStatus labels = ActionStatus.Idle;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
-    private int knownPendingRecruitmentId;
+    private Guid knownPendingRecruitmentId;
     private HashSet<int>? knownPending;
 
     public TenebrisSession(Configuration config, IPluginLog log, NotificationService notifications, string version)
@@ -471,7 +471,7 @@ internal sealed class TenebrisSession : IDisposable
                     this.create = new CreateStatus(false, true, null, []);
                 }
 
-                this.log.Information($"Opened recruitment #{result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
+                this.log.Information($"Opened recruitment {result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
             }
             catch (TenebrisApiException e)
             {
@@ -778,7 +778,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.state = RecruitmentState.NoneOpen;
                 this.recruitment = null;
                 this.knownPending = null;
-                this.knownPendingRecruitmentId = 0;
+                this.knownPendingRecruitmentId = Guid.Empty;
             }
             else if (update.Fresh != null)
             {
