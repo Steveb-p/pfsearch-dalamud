@@ -144,6 +144,11 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     has as not joined yet, or the reverse; an occupant who left; an accepted member whose seat in the listing records
     a job their slot doesn't take; someone tenebris has no slot for) and an **Update tenebris from the game** button
     right there. The companion panel shows both too, in short. It never says only "matches" while tenebris is behind.
+  - A sync keeps an accepted member's slot as it is, so it can't fix one sitting on a job their slot doesn't take
+    (they came on another job, or picked the wrong one when registering, the leader included). That change comes with
+    **Record as SGE** (their seat's job), which asks first: confirm, and tenebris records them as SGE, with their slot
+    taking SGE alone from then on (it opens for SGE if they leave). That's `POST /api/plugin/registrations/{id}/job`,
+    which needs a tenebris recent enough to have it; an older one says it didn't find it.
     One notification ("Mina Vari joined; update tenebris from the game.") per new difference, behind the usual
     toggles, and the call-in confirmation says to sync first.
 - **Apply to Party Finder** (party leader only): brings the listing in line. Two modes:
@@ -480,6 +485,9 @@ Check, roughly in this order:
     listing (Recruitment Criteria should open), as the leader with the listing up (**Open your listing**: your
     listing's details), and as a member (the party's Recruitment Criteria). The button should go once the window is
     open. Also with the party full and the listing closed: does Recruit Members still open anything?
+44. **Record as another job**: register on tenebris as SCH, then sit in the party as SGE with the listing up. "tenebris
+    is out of date" should list it with **Record as SGE**; Cancel in its confirmation changes nothing, and confirming
+    should make the slot SGE only (on the website too) and the change go. Also for an accepted member, not just you.
 
 ## Troubleshooting
 

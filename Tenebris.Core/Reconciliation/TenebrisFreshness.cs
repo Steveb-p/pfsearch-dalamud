@@ -31,7 +31,16 @@ public enum StaleKind
 /// <summary>One way tenebris is behind the game.</summary>
 /// <param name="Short">For a notification: "Mina Vari joined".</param>
 /// <param name="Key">Stable identity, to notify once per difference.</param>
-public sealed record StaleChange(StaleKind Kind, int? Position, string Description, string Short, string Key);
+/// <param name="Correction">What fixes it when a sync can't: recording an accepted member on the job they sit on.</param>
+public sealed record StaleChange(StaleKind Kind, int? Position, string Description, string Short, string Key, JobCorrection? Correction = null);
+
+/// <summary>
+/// Recording an accepted member on the job their seat records, which their slot then takes alone (a sync keeps an
+/// accepted member's slot as it is). Sent only once the leader confirms.
+/// </summary>
+/// <param name="Slot">"slot 1 (H2)".</param>
+/// <param name="SlotJobs">What the slot takes now: "SCH".</param>
+public sealed record JobCorrection(int RegistrationId, string Name, string Job, string Slot, string SlotJobs);
 
 /// <summary>Whether tenebris is up to date with the party in game: what a sync would change.</summary>
 public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
@@ -76,9 +85,11 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                     if (seatJobs != null && seatJobs.TryGetValue(name!.ToLowerInvariant(), out var seatJob)
                         && !slot.Takes(seatJob))
                     {
+                        var slotJobs = PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs);
                         changes.Add(new StaleChange(StaleKind.OtherSeat, desired.Position,
-                            $"{name} sits in the party as {seatJob}, which {SlotName(desired.Position)} ({PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs)}) doesn't take; tenebris has them there as {accepted.Job}",
-                            $"{desired.MemberName} is on {seatJob}", $"other-seat|{name}|{seatJob}"));
+                            $"{name} sits in the party as {seatJob}, which {SlotName(desired.Position)} ({slotJobs}) doesn't take; tenebris has them there as {accepted.Job}",
+                            $"{desired.MemberName} is on {seatJob}", $"other-seat|{name}|{seatJob}",
+                            new JobCorrection(accepted.Id, name, seatJob, SlotName(desired.Position), slotJobs)));
                     }
 
                     break;

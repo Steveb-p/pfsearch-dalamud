@@ -396,6 +396,15 @@ internal sealed class RecruitmentPanels(
         foreach (var change in shown)
         {
             UiText.Wrapped(ImGuiColors.DalamudOrange, "• " + change.Description);
+            if (change.Correction is { } correction)
+            {
+                this.DrawJobCorrection(correction, snapshot);
+            }
+        }
+
+        if (snapshot.Job is { Failed: true, Message: { } jobError })
+        {
+            UiText.Error(jobError);
         }
 
         if (count > shown.Count)
@@ -558,6 +567,46 @@ internal sealed class RecruitmentPanels(
         else if (snapshot.Sync.Succeeded)
         {
             ImGui.TextColored(ImGuiColors.HealerGreen, "tenebris matches the game.");
+        }
+    }
+
+    /// <summary>"Record as SGE", which asks first: the accepted member's job becomes the one they sit on, and their slot takes it alone.</summary>
+    private void DrawJobCorrection(JobCorrection correction, SessionSnapshot snapshot)
+    {
+        using var id = ImRaii.PushId($"job-{correction.RegistrationId}-{correction.Job}");
+        using (ImRaii.Disabled(snapshot.Job.Busy))
+        {
+            if (ImGui.SmallButton(snapshot.Job.Busy ? "Recording…" : $"Record as {correction.Job}"))
+            {
+                ImGui.OpenPopup("confirm");
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip($"A sync keeps an accepted member's slot as it is. This records {correction.Name} as {correction.Job} on tenebris,\n"
+                             + $"and {correction.Slot} then takes {correction.Job} alone. Asks first.");
+        }
+
+        using var popup = ImRaii.Popup("confirm");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"Record {correction.Name} as {correction.Job} on tenebris?");
+        ImGui.TextDisabled($"{char.ToUpperInvariant(correction.Slot[0])}{correction.Slot[1..]} takes {correction.SlotJobs} now; it'll take {correction.Job} alone,");
+        ImGui.TextDisabled($"and open for {correction.Job} if they leave.");
+        if (ImGui.Button($"Record as {correction.Job}"))
+        {
+            session.RecordJob(correction);
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
         }
     }
 

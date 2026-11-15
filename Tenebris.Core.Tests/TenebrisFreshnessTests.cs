@@ -103,6 +103,16 @@ public class TenebrisFreshnessTests
 
         Assert.Equal(StaleKind.OtherSeat, change.Kind);
         Assert.Equal("Clarissa Fenwood@Twintania sits in the party as WHM, which slot 4 (H2) (SCH/SGE) doesn't take; tenebris has them there as SGE", change.Description);
+        Assert.Equal(new JobCorrection(2, "Clarissa Fenwood@Twintania", "WHM", "slot 4 (H2)", "SCH/SGE"), change.Correction);
+    }
+
+    [Fact]
+    public void OnlyAnotherSeatComesWithACorrection()
+    {
+        var change = Assert.Single(Compare(OwnersRecruitment(clarissaInParty: true), [YolandaInParty, ClarissaInParty, Mina]).Changes);
+
+        Assert.Equal(StaleKind.JoinedOpenSlot, change.Kind);
+        Assert.Null(change.Correction);
     }
 
     [Fact]

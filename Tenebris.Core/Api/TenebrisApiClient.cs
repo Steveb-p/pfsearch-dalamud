@@ -123,6 +123,18 @@ public sealed class TenebrisApiClient : IDisposable
     }
 
     /// <summary>
+    /// Records an accepted member on the job they play in the party (<c>POST /api/plugin/registrations/{id}/job</c>):
+    /// their registration's job becomes it, and their slot takes it alone. Only on the leader's confirmation.
+    /// </summary>
+    public async Task<RecruitmentWithETag> RecordJobAsync(TenebrisConnection connection, int registrationId, string job, CancellationToken cancellationToken)
+    {
+        var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/job";
+        var body = JsonSerializer.SerializeToUtf8Bytes(new JobRequest(job), TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, body, cancellationToken).ConfigureAwait(false);
+        return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Opens a recruitment for the token's owner (<c>POST /api/plugin/recruitments</c>). 201 returns it with its ETag;
     /// 409 (one is already open) and 422 (the body doesn't hold up, see <see cref="TenebrisApiException.Violations"/>)
     /// throw.

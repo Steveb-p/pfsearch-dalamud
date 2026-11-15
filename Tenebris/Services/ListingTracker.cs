@@ -183,10 +183,16 @@ internal sealed class ListingTracker(
             return;
         }
 
-        notifications.Enqueue(
-            "tenebris is out of date",
-            string.Join(", ", fresh.Select(c => c.Short)) + "; update tenebris from the game (/tenebris sync).",
-            NotificationType.Info);
+        var syncable = fresh.Where(c => c.Correction == null).ToList();
+        var parts = fresh.Where(c => c.Correction != null)
+            .Select(c => $"{c.Short}: press \"Record as {c.Correction!.Job}\" in /tenebris.")
+            .ToList();
+        if (syncable.Count > 0)
+        {
+            parts.Insert(0, string.Join(", ", syncable.Select(c => c.Short)) + "; update tenebris from the game (/tenebris sync).");
+        }
+
+        notifications.Enqueue("tenebris is out of date", string.Join(" ", parts), NotificationType.Info);
     }
 
     /// <summary>For a member: once when the party's listing starts differing, worded to pass on to the party leader.</summary>

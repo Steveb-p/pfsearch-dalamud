@@ -240,6 +240,21 @@ public class SyncAndAcceptApiTests
     }
 
     [Fact]
+    public async Task RecordingAJobPostsItToTheRegistrationAndReturnsTheRecruitment()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(20));
+
+        var result = await Client(handler).RecordJobAsync(Connection, 42, "SGE", CancellationToken.None);
+
+        Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
+        Assert.EndsWith("/api/plugin/registrations/42/job", handler.Requests[0].RequestUri!.ToString());
+        var (body, contentType) = handler.Bodies[0];
+        Assert.StartsWith("application/json", contentType);
+        Assert.Equal("""{"job":"SGE"}""", body);
+        Assert.Equal(TestData.ETag(20), result.ETag);
+    }
+
+    [Fact]
     public async Task AnOrdinaryAcceptStaysBodyless()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(19));

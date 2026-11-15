@@ -9,6 +9,7 @@ using Dalamud.Networking.Http;
 using Dalamud.Plugin.Services;
 using Tenebris.Core.Api;
 using Tenebris.Core.Model;
+using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Services;
 
@@ -52,7 +53,8 @@ internal sealed record SessionSnapshot(
     CreateStatus Sync,
     ActionStatus Password,
     ActionStatus CallIn,
-    ActionStatus Labels);
+    ActionStatus Labels,
+    ActionStatus Job);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
@@ -82,6 +84,7 @@ internal sealed class TenebrisSession : IDisposable
     private ActionStatus password = ActionStatus.Idle;
     private ActionStatus callIn = ActionStatus.Idle;
     private ActionStatus labels = ActionStatus.Idle;
+    private ActionStatus job = ActionStatus.Idle;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private Guid knownPendingRecruitmentId;
@@ -114,7 +117,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels);
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job);
         }
     }
 
@@ -669,6 +672,71 @@ internal sealed class TenebrisSession : IDisposable
 
             this.log.Information("[Sync] " + outcome);
             onDone?.Invoke(outcome, ok);
+        });
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/registrations/{id}/job</c>: records an accepted member on the job they sit on, which their
+    /// slot then takes alone. Only once the leader has confirmed it.
+    /// </summary>
+    public void RecordJob(JobCorrection correction)
+    {
+        lock (this.gate)
+        {
+            if (this.job.Busy)
+            {
+                return;
+            }
+
+            this.job = new ActionStatus(true, null, false);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await this.api.RecordJobAsync(connection, correction.RegistrationId, correction.Job, this.cts.Token).ConfigureAwait(false);
+                this.poller.Seed(result);
+                lock (this.gate)
+                {
+                    this.SetRecruitment(result.Recruitment, notify: false);
+                    this.job = ActionStatus.Idle;
+                }
+
+                this.log.Information($"Recorded {correction.Name} as {correction.Job} (registration {correction.RegistrationId}).");
+            }
+            catch (TenebrisApiException e)
+            {
+                // 404: the registration is gone, or this tenebris doesn't have the endpoint yet.
+                var message = e.Kind switch
+                {
+                    TenebrisErrorKind.Conflict => $"{e.Message} Fetched the recruitment again; check, then try again.",
+                    TenebrisErrorKind.NotFound => "tenebris didn't find it: the registration is gone, or this tenebris doesn't record jobs yet.",
+                    _ => e.Message,
+                };
+                lock (this.gate)
+                {
+                    this.job = new ActionStatus(false, $"Recording {correction.Name} as {correction.Job} failed: {message}", true);
+                }
+
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.NotFound or TenebrisErrorKind.Forbidden)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e) when (!this.cts.IsCancellationRequested)
+            {
+                this.log.Error(e, "Recording a job failed unexpectedly");
+                lock (this.gate)
+                {
+                    this.job = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                }
+            }
         });
     }
 

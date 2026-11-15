@@ -270,6 +270,9 @@ public sealed record SyncSeat
 /// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>
 public sealed record AcceptRequest(int Position);
 
+/// <summary>The body of recording an accepted member on the job they play: their slot then takes it alone.</summary>
+public sealed record JobRequest(string Job);
+
 /// <summary>
 /// Keeping a declined member from asking again (the decline's optional body): for some minutes (5 to 1440), or for as
 /// long as the recruitment is open (a ban, which also keeps them out of its public chat).
