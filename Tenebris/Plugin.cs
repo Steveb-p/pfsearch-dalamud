@@ -16,6 +16,7 @@ namespace Tenebris;
 /// Policy line this design keeps to: the background poll only ever talks to tenebris over HTTP; every game-affecting
 /// action (ending/posting/editing the listing) happens only as the direct result of the leader pressing
 /// "Apply to Party Finder", and only writes slot settings the game's own Recruitment Criteria window can produce.
+/// "Open Recruitment Criteria" only opens the Party Finder's own windows, also only on the player's click.
 /// </remarks>
 public sealed class Plugin : IDalamudPlugin
 {
@@ -35,6 +36,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderCompanionWindow companionWindow;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
+    private readonly PartyFinderOpener partyFinderOpener;
     private readonly ListingCapture listingCapture;
     private readonly CriteriaWatcher criteriaWatcher;
     private readonly IChatGui chatGui;
@@ -85,13 +87,14 @@ public sealed class Plugin : IDalamudPlugin
             },
             _ => this.tracker.Update(force: true));
         this.callbackLogger = new PfCallbackLogger(addonLifecycle, gameInterop, log);
+        this.partyFinderOpener = new PartyFinderOpener(framework, gameGui, condition, log, partyProvider, this.listingCapture, () => this.applier.IsBusy);
 
         this.chatGui = chatGui;
         this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons);
-        var panels = new RecruitmentPanels(this.session, this.tracker, this.gameSync, icons);
+        var panels = new RecruitmentPanels(this.session, this.tracker, this.gameSync, this.partyFinderOpener, icons);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -110,7 +113,7 @@ public sealed class Plugin : IDalamudPlugin
             draftFactory);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
-        this.companionWindow = new PartyFinderCompanionWindow(this.config, this.session, panels, gameGui, addonLifecycle, this.listingCapture, () =>
+        this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, () =>
         {
             this.mainWindow.IsOpen = true;
             this.mainWindow.BringToFront();
@@ -121,6 +124,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations). "
                           + "\"/tenebris sync\" updates tenebris from your listing and party as they are in game. "
+                          + "\"/tenebris panel\" detaches the compact panel from the Party Finder windows, or puts it back. "
                           + "\"/tenebris callin\" shows who \"Call everyone in\" would message, to confirm.",
         });
 
@@ -142,6 +146,7 @@ public sealed class Plugin : IDalamudPlugin
         this.mainWindow.Dispose();
         this.callbackLogger.Dispose();
         this.companionWindow.Dispose();
+        this.partyFinderOpener.Dispose();
         this.listingCapture.Dispose();
         this.criteriaWatcher.Dispose();
         this.applier.Dispose();
@@ -162,6 +167,18 @@ public sealed class Plugin : IDalamudPlugin
                 this.chatGui.Print("Updating tenebris from the game…", "Tenebris");
             }
 
+            return;
+        }
+
+        if (string.Equals(args.Trim(), "panel", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!this.config.GetConnection().IsComplete)
+            {
+                this.chatGui.PrintError("Set the tenebris URL and your plugin token first (/tenebris, Settings).", "Tenebris");
+                return;
+            }
+
+            this.companionWindow.SetDetached(!this.config.DetachedPanel);
             return;
         }
 

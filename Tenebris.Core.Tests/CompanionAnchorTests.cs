@@ -39,4 +39,14 @@ public class CompanionAnchorTests
         Assert.Equal(CompanionAnchorKind.Criteria, CompanionAnchor.Choose(true, true, true, Earlier, Earlier));
         Assert.Equal(CompanionAnchorKind.Criteria, CompanionAnchor.Choose(true, true, true, null, null));
     }
+
+    [Theory]
+    [InlineData(true, true, CompanionAnchorKind.None, true)]
+    [InlineData(true, false, CompanionAnchorKind.None, true)]
+    [InlineData(false, true, CompanionAnchorKind.Criteria, true)]
+    [InlineData(false, true, CompanionAnchorKind.Details, true)]
+    [InlineData(false, true, CompanionAnchorKind.None, false)]
+    [InlineData(false, false, CompanionAnchorKind.Criteria, false)]
+    public void DetachedItShowsWithoutThePartyFinderWindowsDockedOnlyBesideThem(bool detached, bool showNextToPartyFinder, CompanionAnchorKind anchor, bool shows)
+        => Assert.Equal(shows, CompanionAnchor.Shows(detached, showNextToPartyFinder, anchor));
 }

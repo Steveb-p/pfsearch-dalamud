@@ -36,7 +36,8 @@ design is:
 
 - **The background poll only ever talks to tenebris**, over HTTP. It never touches the game.
 - **Every game-affecting action happens only because you pressed a button**: "Apply to Party Finder" drives the game's
-  own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members).
+  own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members), and
+  "Open Recruitment Criteria" opens the Party Finder and presses its Recruit Members button (opening, nothing more).
   Notifications tell you a change is *needed*; they never make it.
 - **It only writes what the game's own Recruitment Criteria window can produce**: per-slot job selections and omitted
   slots. The plugin refuses to write any slot mask with bits the window can't set.
@@ -80,7 +81,8 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
   message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
   for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.
-- **Update tenebris from the game** (or `/tenebris sync`): see below.
+- **Update tenebris from the game** (or `/tenebris sync`): see below. `/tenebris panel` detaches the compact panel (see
+  below).
 - **Password**: the recruitment's password for a private listing (a number from 1000 to 9999), which you and your
   co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has tenebris pick one; or
   type your own and **Set** (anything outside 1000-9999, leading zeros included, is refused right there, in
@@ -109,6 +111,15 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   website). The list on its own gets no panel. With both open it goes with the one opened last. It follows the window
   and goes when it closes; it only reads where the windows are and which listing the details show. Turn it off with
   **Show next to my party's Party Finder windows** under Settings.
+- **Detached panel**: the button in the panel's title bar (or **Detach the compact panel** under Settings, or
+  `/tenebris panel`) keeps it open on its own, wherever you drag it, with or without the Party Finder (say, once a full
+  party has closed the listing). It remembers where you left it, and stays detached across sessions. Closing it (or
+  its title bar button again) puts it back beside the Party Finder windows.
+- **Open Recruitment Criteria** (in the detached panel and the Party Finder listing section, while neither of your
+  party's windows is open): opens the Party Finder and presses its **Recruit Members** button, as you would by hand.
+  That's Recruitment Criteria (yours to edit without a listing up, the party's to view as a member) or, while you lead
+  and your listing is up, **Open your listing** (its details). The plugin then reads it as when you open it yourself,
+  for the comparison and the sync. It only opens windows, on your click; it never edits, submits or closes anything.
 - **Party Finder listing**: how the party's listing compares with the recruitment, read live, never from a record of
   what was applied. Seats the game has given to party members are theirs and aren't compared. The free seats are
   compared as a set of masks (the game reorders open seats and moves omitted ones last), and omitted seats are
@@ -455,8 +466,15 @@ Check, roughly in this order:
 40. **Positions**: on a recruitment opened from an 8-player listing, only H1/H2/R1/R2 should be set. Pick MT for a tank
     slot in the main window, then MT for the other tank slot: it should move, leaving the first without.
 41. **Full party**: as the party leader, fill every open seat of the listing: the game closes it. **Update tenebris from
-    the game** (in the main window, or `/tenebris sync`) should then say it uses the party as it
+    the game** (in the detached panel or the main window, or `/tenebris sync`) should then say it uses the party as it
     is, and send everyone on their current job, the party leader first. Same as a member.
+42. **Detached panel**: press the title bar button with Recruitment Criteria open: the panel should stay where it is,
+    move when dragged, and stay open after closing the Party Finder. Reload the plugin: it should come back where you
+    left it. Close it: it should go, and come back beside Recruitment Criteria the next time that opens.
+43. **Open Recruitment Criteria**: in the detached panel, with no Party Finder window open, as the leader without a
+    listing (Recruitment Criteria should open), as the leader with the listing up (**Open your listing**: your
+    listing's details), and as a member (the party's Recruitment Criteria). The button should go once the window is
+    open. Also with the party full and the listing closed: does Recruit Members still open anything?
 
 ## Troubleshooting
 

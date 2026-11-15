@@ -230,6 +230,20 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.SetTooltip("A compact Tenebris panel beside Recruitment Criteria, or your party's listing's details, while either is open.");
         }
 
+        var detached = this.config.DetachedPanel;
+        if (ImGui.Checkbox("Detach the compact panel", ref detached))
+        {
+            this.config.DetachedPanel = detached;
+            this.saveConfig();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("The panel stays open on its own wherever you drag it, Party Finder windows or not, with a button to open\n"
+                             + "Recruitment Criteria (or your listing). Closing it puts it back beside the Party Finder windows.\n"
+                             + "Also: the button in the panel's title bar, or /tenebris panel");
+        }
+
         ImGui.Spacing();
     }
 
@@ -573,6 +587,7 @@ internal sealed class MainWindow : Window, IDisposable
             ? $"{view.Party.PartyLeader()?.NameWithWorld ?? "The party leader"} leads the party and owns the listing; only they can change it."
             : view.ListingActive ? "Your Party Finder listing is up." : "You have no Party Finder listing up.");
         ImGui.TextDisabled($"Party: {string.Join(", ", view.Party.Members.Select(m => $"{m.NameWithWorld} ({m.JobCode ?? "?"})"))}");
+        this.panels.DrawOpenPartyFinder();
 
         foreach (var warning in view.Result.Warnings)
         {

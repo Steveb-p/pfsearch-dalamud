@@ -40,4 +40,11 @@ public static class CompanionAnchor
 
         return criteriaOpen ? CompanionAnchorKind.Criteria : details ? CompanionAnchorKind.Details : CompanionAnchorKind.None;
     }
+
+    /// <summary>
+    /// Whether the panel shows: detached, always (until closed, which docks it again); docked, only beside one of the
+    /// party's own Party Finder windows, and only while that setting is on.
+    /// </summary>
+    public static bool Shows(bool detached, bool showNextToPartyFinder, CompanionAnchorKind anchor)
+        => detached || (showNextToPartyFinder && anchor != CompanionAnchorKind.None);
 }

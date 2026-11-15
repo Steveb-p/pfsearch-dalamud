@@ -46,6 +46,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Show a compact Tenebris panel beside the party's own Party Finder windows (Recruitment Criteria, the party's listing's details).</summary>
     public bool ShowNextToPartyFinder { get; set; } = true;
 
+    /// <summary>
+    /// The compact panel floats on its own, wherever it's dragged, instead of following the Party Finder windows.
+    /// Closing it docks it again.
+    /// </summary>
+    public bool DetachedPanel { get; set; }
+
     public bool NotifyToast { get; set; } = true;
 
     public bool NotifyChat { get; set; } = true;

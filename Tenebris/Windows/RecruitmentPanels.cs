@@ -11,6 +11,8 @@ using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
+using Tenebris.Core.Ui;
+using Tenebris.Game;
 using Tenebris.Services;
 
 namespace Tenebris.Windows;
@@ -23,6 +25,7 @@ internal sealed class RecruitmentPanels(
     TenebrisSession session,
     ListingTracker tracker,
     GameSync gameSync,
+    PartyFinderOpener opener,
     JobIconRenderer icons)
 {
     private readonly Dictionary<int, int> pickedSlots = [];
@@ -435,6 +438,39 @@ internal sealed class RecruitmentPanels(
             {
                 ImGui.SetTooltip(string.Join("\n", view.Changes.Select(c => c.Description)));
             }
+        }
+    }
+
+    /// <summary>
+    /// "Open Recruitment Criteria" (or "Open your listing" while you lead and it's up), unless one of the party's own
+    /// Party Finder windows is open already. The plugin reads whichever is open, as when it's opened by hand.
+    /// </summary>
+    public void DrawOpenPartyFinder()
+    {
+        var kind = opener.Shortcut();
+        var busy = opener.Busy;
+        if (kind == PartyFinderShortcutKind.None && !busy)
+        {
+            return;
+        }
+
+        using (ImRaii.Disabled(busy))
+        {
+            if (ImGui.Button(busy ? "Opening the Party Finder…" : PartyFinderShortcut.Label(kind)))
+            {
+                opener.Start();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip("Opens the Party Finder and presses its Recruit Members button, as you would by hand: Recruitment Criteria,\n"
+                             + "or your listing's details while you lead and it's up. The plugin reads the party's seats from it.");
+        }
+
+        if (!busy && opener.Error is { } error)
+        {
+            UiText.Error(error);
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
@@ -33,6 +34,41 @@ internal static unsafe class GameUi
     {
         var info = InfoModule.Instance();
         return info != null && info->IsOnlineStatusSet(PartyFinderUi.RecruitingOnlineStatusId);
+    }
+
+    /// <summary>Opens the Party Finder window, as its button does, unless it's open already. False without its agent.</summary>
+    public static bool ShowPartyFinder(IGameGui gameGui)
+    {
+        if (IsAddonOpen(gameGui, PartyFinderUi.LookingForGroupAddon))
+        {
+            return true;
+        }
+
+        var agent = AgentLookingForGroup.Instance();
+        if (agent == null)
+        {
+            return false;
+        }
+
+        agent->Show();
+        return true;
+    }
+
+    /// <summary>Clicks the button if its window is open and it's visible and enabled; otherwise says why not.</summary>
+    public static (bool Clicked, string Error) TryClick(IGameGui gameGui, string addonName, uint buttonId)
+    {
+        var addon = GetReadyAddon(gameGui, addonName);
+        if (addon == null)
+        {
+            return (false, "window not open");
+        }
+
+        if (!IsButtonClickable(addon, buttonId))
+        {
+            return (false, $"button {buttonId} not visible/enabled");
+        }
+
+        return ClickButton(addon, buttonId, out var clickError) ? (true, "") : (false, clickError);
     }
 
     /// <summary>Whether the button with this component node id exists, is visible and enabled.</summary>

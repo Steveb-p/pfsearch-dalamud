@@ -511,23 +511,7 @@ internal sealed class PartyFinderApplier : IDisposable
 
     // ---- Framework-thread helpers (pointers stay out of the async methods) ----------------------------------------
 
-    private unsafe bool ShowPartyFinder()
-    {
-        if (GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.LookingForGroupAddon))
-        {
-            return true;
-        }
-
-        var agent = AgentLookingForGroup.Instance();
-        if (agent == null)
-        {
-            return false;
-        }
-
-        // Same as pressing the Party Finder button.
-        agent->Show();
-        return true;
-    }
+    private bool ShowPartyFinder() => GameUi.ShowPartyFinder(this.gameGui);
 
     private static unsafe byte ReadSearchAreaTab()
     {
@@ -553,21 +537,7 @@ internal sealed class PartyFinderApplier : IDisposable
         return (false, prompt);
     }
 
-    private unsafe (bool Clicked, string Error) TryClick(string addonName, uint buttonId)
-    {
-        var addon = GameUi.GetReadyAddon(this.gameGui, addonName);
-        if (addon == null)
-        {
-            return (false, "window not open");
-        }
-
-        if (!GameUi.IsButtonClickable(addon, buttonId))
-        {
-            return (false, $"button {buttonId} not visible/enabled");
-        }
-
-        return GameUi.ClickButton(addon, buttonId, out var clickError) ? (true, "") : (false, clickError);
-    }
+    private (bool Clicked, string Error) TryClick(string addonName, uint buttonId) => GameUi.TryClick(this.gameGui, addonName, buttonId);
 
     /// <returns>0 nothing yet, 1 listing is up, 2 a yes/no prompt appeared (Text is its prompt).</returns>
     private unsafe (int Kind, string Text) CheckOutcome(WriteResult write)
