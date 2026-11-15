@@ -47,4 +47,8 @@ public static class CompanionAnchor
     /// </summary>
     public static bool Shows(bool detached, bool showNextToPartyFinder, CompanionAnchorKind anchor)
         => detached || (showNextToPartyFinder && anchor != CompanionAnchorKind.None);
+
+    /// <summary>The panel's title, with the pending registrations, so a collapsed panel still shows them.</summary>
+    public static string Title(int pendingRegistrations)
+        => pendingRegistrations > 0 ? $"Tenebris · {pendingRegistrations} pending" : "Tenebris";
 }

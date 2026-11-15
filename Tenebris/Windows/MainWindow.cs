@@ -31,8 +31,6 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly ICondition condition;
     private readonly PartySnapshotProvider partyProvider;
     private readonly ListingReader listingReader;
-    private readonly OpenRecruitmentWindow openRecruitmentWindow;
-    private string? openFromListingError;
 
     // "/tenebris callin": open the call-in confirmation on the next draw.
     private bool callInRequested;
@@ -52,7 +50,6 @@ internal sealed class MainWindow : Window, IDisposable
         ICondition condition,
         PartySnapshotProvider partyProvider,
         ListingReader listingReader,
-        OpenRecruitmentWindow openRecruitmentWindow,
         GameSync gameSync,
         ListingCapture listingCapture,
         RecruitmentPanels panels,
@@ -69,7 +66,6 @@ internal sealed class MainWindow : Window, IDisposable
         this.condition = condition;
         this.partyProvider = partyProvider;
         this.listingReader = listingReader;
-        this.openRecruitmentWindow = openRecruitmentWindow;
         this.gameSync = gameSync;
         this.listingCapture = listingCapture;
         this.panels = panels;
@@ -304,26 +300,9 @@ internal sealed class MainWindow : Window, IDisposable
                 return null;
 
             case RecruitmentState.NoneOpen:
-                var openUrl = WebsiteLinks.NewRecruitment(this.config.GetWebsiteUrl());
                 ImGui.TextUnformatted("You have no open recruitment.");
-                ImGui.TextDisabled($"Open one on tenebris once your Party Finder listing is up: {openUrl}");
-                var draftSource = this.draftFactory.Source();
-                if (ImGui.Button("Open a recruitment on tenebris"))
-                {
-                    // Prefilled from the game when a draft can be made; the plain form otherwise.
-                    var draft = draftSource.Kind != SyncSourceKind.None ? this.draftFactory.Build(out _) : null;
-                    Util.OpenLink(draft is { Blockers.Count: 0 } ? PrefillLink.Build(this.config.GetWebsiteUrl(), draft.ToPrefill()) : openUrl);
-                }
-
-                if (ImGui.IsItemHovered())
-                {
-                    ImGui.SetTooltip(draftSource.Kind != SyncSourceKind.None
-                        ? "Opens the form on the website, filled in from the game: " + draftSource.Reason
-                        : "Opens the form on the website. (Filled in from the game when your party's listing is readable: " + draftSource.Reason + ")");
-                }
-
-                ImGui.SameLine();
-                this.DrawOpenFromListing(draftSource);
+                ImGui.TextDisabled($"Open one on tenebris once your Party Finder listing is up: {WebsiteLinks.NewRecruitment(this.config.GetWebsiteUrl())}");
+                this.panels.DrawOpenRecruitment(compact: false);
                 return null;
         }
 
@@ -504,46 +483,6 @@ internal sealed class MainWindow : Window, IDisposable
         {
             ImGui.CloseCurrentPopup();
         }
-    }
-
-    /// <summary>
-    /// "Open from my listing": reads the live listing and the party (locally, nothing is sent) and opens the preview.
-    /// Only the preview's own button sends anything.
-    /// </summary>
-    private void DrawOpenFromListing(SyncSource source)
-    {
-        var available = source.Kind != SyncSourceKind.None;
-        using (ImRaii.Disabled(!available))
-        {
-            if (ImGui.Button("Open from my listing"))
-            {
-                this.openFromListingError = this.DraftFromListing();
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            ImGui.SetTooltip(available
-                ? "Draft a recruitment from your party's Party Finder listing, to check here before anything is sent.\n" + source.Reason
-                : source.Reason);
-        }
-
-        if (this.openFromListingError != null)
-        {
-            Error(this.openFromListingError);
-        }
-    }
-
-    /// <returns>Why no draft could be made, or null when the preview opened.</returns>
-    private string? DraftFromListing()
-    {
-        if (this.draftFactory.Build(out var error) is not { } draft)
-        {
-            return error;
-        }
-
-        this.openRecruitmentWindow.Show(draft);
-        return null;
     }
 
     private void DrawComposition(Recruitment recruitment, SessionSnapshot snapshot)

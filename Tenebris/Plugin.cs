@@ -94,7 +94,7 @@ public sealed class Plugin : IDalamudPlugin
         var icons = new JobIconRenderer(textureProvider, dataManager);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons);
-        var panels = new RecruitmentPanels(this.session, this.tracker, this.gameSync, this.partyFinderOpener, icons);
+        var panels = new RecruitmentPanels(this.config, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -106,7 +106,6 @@ public sealed class Plugin : IDalamudPlugin
             condition,
             partyProvider,
             listingReader,
-            this.openRecruitmentWindow,
             this.gameSync,
             this.listingCapture,
             panels,

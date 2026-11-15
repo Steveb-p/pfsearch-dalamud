@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -22,8 +23,9 @@ namespace Tenebris.Windows;
 /// listing, not the list on its own. It follows the window it's anchored to every frame and goes when that closes;
 /// towards the game it only reads the windows' position, size and visibility (and which listing the details show).</para>
 /// <para>Detached (<see cref="Configuration.DetachedPanel"/>: its pin button, the setting, or <c>/tenebris panel</c>),
-/// it stays open on its own wherever it's dragged, and offers to open Recruitment Criteria (or your listing) when
-/// neither is open. Closing it docks it again.</para>
+/// it stays open on its own wherever it's dragged, can be collapsed to its title bar (which counts pending
+/// registrations), and offers to open Recruitment Criteria (or your listing) when neither is open, or a recruitment
+/// when none is. Closing it docks it again.</para>
 /// </remarks>
 internal sealed class PartyFinderCompanionWindow : Window, IDisposable
 {
@@ -34,9 +36,10 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
     private const ImGuiWindowFlags DockedFlags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
         | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoMove;
 
-    // Without NoSavedSettings, ImGui remembers where it was dragged.
-    private const ImGuiWindowFlags DetachedFlags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize
-        | ImGuiWindowFlags.NoFocusOnAppearing;
+    // Without NoSavedSettings, ImGui remembers where it was dragged and whether it's collapsed.
+    private const ImGuiWindowFlags DetachedFlags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing;
+
+    private const string WindowId = "###TenebrisPartyFinderCompanion";
 
     private readonly Configuration config;
     private readonly Action saveConfig;
@@ -61,7 +64,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         IAddonLifecycle addonLifecycle,
         ListingCapture listingCapture,
         Action openMainWindow)
-        : base("Tenebris###TenebrisPartyFinderCompanion", DockedFlags)
+        : base("Tenebris" + WindowId, DockedFlags)
     {
         this.config = config;
         this.saveConfig = saveConfig;
@@ -117,6 +120,11 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         var detached = this.config.DetachedPanel;
         this.Flags = detached ? DetachedFlags : DockedFlags;
         this.ShowCloseButton = detached;
+
+        // Docked it's never collapsed, even if it was when detached.
+        this.Collapsed = detached ? null : false;
+        this.CollapsedCondition = ImGuiCond.Always;
+        this.WindowName = Title(this.session.GetSnapshot()) + WindowId;
         this.pinButton.Icon = detached ? FontAwesomeIcon.Anchor : FontAwesomeIcon.ExternalLinkAlt;
         this.anchor = null;
         if (detached)
@@ -139,6 +147,9 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         };
         return CompanionAnchor.Shows(detached, this.config.ShowNextToPartyFinder, kind);
     }
+
+    private static string Title(SessionSnapshot snapshot)
+        => CompanionAnchor.Title(snapshot.State == RecruitmentState.Open ? snapshot.Recruitment!.Registrations.Count(r => r.IsPending) : 0);
 
     private CompanionAnchorKind ChooseAnchor()
     {
@@ -195,6 +206,8 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
                 return;
             case RecruitmentState.NoneOpen:
                 ImGui.TextUnformatted("No open recruitment.");
+                this.panels.DrawOpenRecruitment(compact: true);
+                this.panels.DrawOpenPartyFinder();
                 if (ImGui.SmallButton("Open Tenebris"))
                 {
                     this.openMainWindow();

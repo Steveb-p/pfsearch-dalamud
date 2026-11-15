@@ -49,4 +49,10 @@ public class CompanionAnchorTests
     [InlineData(false, false, CompanionAnchorKind.Criteria, false)]
     public void DetachedItShowsWithoutThePartyFinderWindowsDockedOnlyBesideThem(bool detached, bool showNextToPartyFinder, CompanionAnchorKind anchor, bool shows)
         => Assert.Equal(shows, CompanionAnchor.Shows(detached, showNextToPartyFinder, anchor));
+
+    [Theory]
+    [InlineData(0, "Tenebris")]
+    [InlineData(2, "Tenebris · 2 pending")]
+    public void TheTitleCountsPendingRegistrationsForACollapsedPanel(int pending, string title)
+        => Assert.Equal(title, CompanionAnchor.Title(pending));
 }

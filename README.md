@@ -113,8 +113,11 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   **Show next to my party's Party Finder windows** under Settings.
 - **Detached panel**: the button in the panel's title bar (or **Detach the compact panel** under Settings, or
   `/tenebris panel`) keeps it open on its own, wherever you drag it, with or without the Party Finder (say, once a full
-  party has closed the listing). It remembers where you left it, and stays detached across sessions. Closing it (or
-  its title bar button again) puts it back beside the Party Finder windows.
+  party has closed the listing). It remembers where you left it, and stays detached across sessions. Collapse it to its
+  title bar (the arrow, or double-click the title), which says how many registrations are pending ("Tenebris · 2
+  pending"). With no recruitment open, it offers **Open from my listing** and **Open on the website**, as the main
+  window does. Closing it (or its title bar button again) puts it back beside the Party Finder windows, never
+  collapsed.
 - **Open Recruitment Criteria** (in the detached panel and the Party Finder listing section, while neither of your
   party's windows is open): opens the Party Finder and presses its **Recruit Members** button, as you would by hand.
   That's Recruitment Criteria (yours to edit without a listing up, the party's to view as a member) or, while you lead
@@ -469,8 +472,10 @@ Check, roughly in this order:
     the game** (in the detached panel or the main window, or `/tenebris sync`) should then say it uses the party as it
     is, and send everyone on their current job, the party leader first. Same as a member.
 42. **Detached panel**: press the title bar button with Recruitment Criteria open: the panel should stay where it is,
-    move when dragged, and stay open after closing the Party Finder. Reload the plugin: it should come back where you
-    left it. Close it: it should go, and come back beside Recruitment Criteria the next time that opens.
+    move when dragged, and stay open after closing the Party Finder. Collapse it: the title should count pending
+    registrations. Reload the plugin: it should come back where you left it, still collapsed. Close it: it should go,
+    and come back beside Recruitment Criteria (expanded) the next time that opens. With no recruitment open, **Open from
+    my listing** in it should open the preview.
 43. **Open Recruitment Criteria**: in the detached panel, with no Party Finder window open, as the leader without a
     listing (Recruitment Criteria should open), as the leader with the listing up (**Open your listing**: your
     listing's details), and as a member (the party's Recruitment Criteria). The button should go once the window is

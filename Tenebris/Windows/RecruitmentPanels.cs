@@ -22,14 +22,18 @@ namespace Tenebris.Windows;
 /// table, pending registrations, and the sync button. Framework (draw) thread.
 /// </summary>
 internal sealed class RecruitmentPanels(
+    Configuration config,
     TenebrisSession session,
     ListingTracker tracker,
     GameSync gameSync,
     PartyFinderOpener opener,
+    DraftFactory draftFactory,
+    OpenRecruitmentWindow openRecruitmentWindow,
     JobIconRenderer icons)
 {
     private readonly Dictionary<int, int> pickedSlots = [];
     private string? syncError;
+    private string? openFromListingError;
     private string passwordInput = "";
     private int? banRequested;
 
@@ -442,6 +446,36 @@ internal sealed class RecruitmentPanels(
     }
 
     /// <summary>
+    /// With no recruitment open: "Open from my listing" (a draft from the game to check in the preview, whose own
+    /// button is the only thing that sends anything) and the website's form, prefilled from the game when it can be.
+    /// </summary>
+    public void DrawOpenRecruitment(bool compact)
+    {
+        var source = draftFactory.Source();
+        if (compact)
+        {
+            this.DrawOpenFromListing(source);
+            ImGui.SameLine();
+            this.DrawOpenOnWebsite(source, "Open on the website");
+            if (source.Kind == SyncSourceKind.None)
+            {
+                UiText.Wrapped(ImGuiColors.DalamudGrey, source.Reason);
+            }
+        }
+        else
+        {
+            this.DrawOpenOnWebsite(source, "Open a recruitment on tenebris");
+            ImGui.SameLine();
+            this.DrawOpenFromListing(source);
+        }
+
+        if (this.openFromListingError != null)
+        {
+            UiText.Error(this.openFromListingError);
+        }
+    }
+
+    /// <summary>
     /// "Open Recruitment Criteria" (or "Open your listing" while you lead and it's up), unless one of the party's own
     /// Party Finder windows is open already. The plugin reads whichever is open, as when it's opened by hand.
     /// </summary>
@@ -524,6 +558,53 @@ internal sealed class RecruitmentPanels(
         else if (snapshot.Sync.Succeeded)
         {
             ImGui.TextColored(ImGuiColors.HealerGreen, "tenebris matches the game.");
+        }
+    }
+
+    /// <summary>"Open from my listing": reads the listing and the party (locally, nothing is sent) and opens the preview.</summary>
+    private void DrawOpenFromListing(SyncSource source)
+    {
+        var available = source.Kind != SyncSourceKind.None;
+        using (ImRaii.Disabled(!available))
+        {
+            if (ImGui.Button("Open from my listing"))
+            {
+                if (draftFactory.Build(out var error) is { } draft)
+                {
+                    this.openFromListingError = null;
+                    openRecruitmentWindow.Show(draft);
+                }
+                else
+                {
+                    this.openFromListingError = error;
+                }
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(available
+                ? "Draft a recruitment from your party's Party Finder listing, to check before anything is sent.\n" + source.Reason
+                : source.Reason);
+        }
+    }
+
+    private void DrawOpenOnWebsite(SyncSource source, string label)
+    {
+        if (ImGui.Button(label))
+        {
+            // Prefilled from the game when a draft can be made; the plain form otherwise.
+            var draft = source.Kind != SyncSourceKind.None ? draftFactory.Build(out _) : null;
+            Util.OpenLink(draft is { Blockers.Count: 0 }
+                ? PrefillLink.Build(config.GetWebsiteUrl(), draft.ToPrefill())
+                : WebsiteLinks.NewRecruitment(config.GetWebsiteUrl()));
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(source.Kind != SyncSourceKind.None
+                ? "Opens the form on the website, filled in from the game: " + source.Reason
+                : "Opens the form on the website. (Filled in from the game when your party's listing is readable: " + source.Reason + ")");
         }
     }
 
