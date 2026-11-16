@@ -5,7 +5,10 @@ using System.Threading.Tasks;
 namespace Tenebris.Core.Api;
 
 /// <summary>What to poll, read fresh before every request so settings changes apply immediately.</summary>
-public sealed record PollTarget(TenebrisConnection Connection, TimeSpan Interval);
+/// <param name="Background">
+/// Poll every <paramref name="Interval"/> on its own. When false, the loop only polls when asked to (<see cref="RecruitmentPoller.Poke"/>).
+/// </param>
+public sealed record PollTarget(TenebrisConnection Connection, TimeSpan Interval, bool Background = true);
 
 /// <summary>
 /// One poll's outcome: <see cref="Fresh"/> (200), <see cref="NotModified"/> (304), <see cref="NoneOpen"/> (204), or
@@ -23,7 +26,8 @@ public sealed record PollUpdate(
     bool RecruitmentChanged);
 
 /// <summary>
-/// Background loop polling <c>GET /api/plugin/recruitment</c> with <c>If-None-Match</c>.
+/// Loop polling <c>GET /api/plugin/recruitment</c> with <c>If-None-Match</c>: on its own every interval while the
+/// target allows background polling, otherwise only when poked.
 /// </summary>
 /// <remarks>
 /// This only ever reaches tenebris over HTTP. It never touches the game: everything game-side happens on the
@@ -42,6 +46,7 @@ public sealed class RecruitmentPoller : IDisposable
     private readonly object gate = new();
 
     private Task? loop;
+    private bool pollRequested;
     private string? etag;
     private bool hasResult;
     private Guid? recruitmentId;
@@ -122,17 +127,32 @@ public sealed class RecruitmentPoller : IDisposable
         }
     }
 
-    /// <summary>Poll as soon as possible (settings changed, manual refresh, a conflict to resolve).</summary>
+    /// <summary>Poll as soon as possible (settings changed, manual refresh, a conflict to resolve), background polling or not.</summary>
     public void Poke()
     {
         lock (this.gate)
         {
             this.consecutiveFailures = 0;
             this.lastError = null;
-            if (this.wake.CurrentCount == 0)
-            {
-                this.wake.Release();
-            }
+            this.pollRequested = true;
+            this.WakeLocked();
+        }
+    }
+
+    /// <summary>Read the target again without asking for a poll: background polling was turned off, so the next one is dropped.</summary>
+    public void Reschedule()
+    {
+        lock (this.gate)
+        {
+            this.WakeLocked();
+        }
+    }
+
+    private void WakeLocked()
+    {
+        if (this.wake.CurrentCount == 0)
+        {
+            this.wake.Release();
         }
     }
 
@@ -146,6 +166,17 @@ public sealed class RecruitmentPoller : IDisposable
         {
             this.etag = fresh.ETag;
             this.recruitmentId = fresh.Recruitment.Id;
+            this.hasResult = true;
+        }
+    }
+
+    /// <summary>Records that the caller learnt there's no open recruitment (it closed it), as a 204 would.</summary>
+    public void SeedNoneOpen()
+    {
+        lock (this.gate)
+        {
+            this.etag = null;
+            this.recruitmentId = null;
             this.hasResult = true;
         }
     }
@@ -257,11 +288,21 @@ public sealed class RecruitmentPoller : IDisposable
         while (!cancellationToken.IsCancellationRequested)
         {
             TimeSpan delay;
+            DateTimeOffset? next = null;
             try
             {
                 var target = this.targetProvider();
-                var update = await this.PollOnceAsync(cancellationToken).ConfigureAwait(false);
-                if (update == null || target == null)
+                bool requested;
+                lock (this.gate)
+                {
+                    requested = this.pollRequested;
+                    this.pollRequested = false;
+                }
+
+                var update = target != null && (target.Background || requested)
+                    ? await this.PollOnceAsync(cancellationToken).ConfigureAwait(false)
+                    : null;
+                if (update == null || target == null || !target.Background)
                 {
                     delay = IdleRecheck;
                 }
@@ -274,6 +315,7 @@ public sealed class RecruitmentPoller : IDisposable
                     }
 
                     delay = ComputeDelay(target.Interval, failures, update.Error?.IsPermanent == true);
+                    next = DateTimeOffset.UtcNow + delay;
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -290,11 +332,12 @@ public sealed class RecruitmentPoller : IDisposable
                 }
 
                 delay = MaximumBackoff;
+                next = DateTimeOffset.UtcNow + delay;
             }
 
             lock (this.gate)
             {
-                this.nextPollAt = DateTimeOffset.UtcNow + delay;
+                this.nextPollAt = next;
             }
 
             try

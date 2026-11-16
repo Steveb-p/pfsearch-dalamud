@@ -24,6 +24,12 @@ public class WebsiteLinksTests
     public void TheApiUrlIsTheFallbackForARecruitmentsPage()
         => Assert.Equal("https://api.example/recruitments/9f1c2a4e-6b7d-4e1f-8a3c-2d5e7f9a1b3c", WebsiteLinks.Recruitment(WebsiteLinks.Base("", "https://api.example/"), TestData.RecruitmentId));
 
+    [Theory]
+    [InlineData("https://tenebris.example")]
+    [InlineData("https://tenebris.example/ ")]
+    public void ThePluginTokensSection(string websiteBase)
+        => Assert.Equal("https://tenebris.example/me/settings#plugin", WebsiteLinks.PluginTokens(websiteBase));
+
     [Fact]
     public void TheNewRecruitmentForm()
         => Assert.Equal("https://tenebris.example/recruitments/new", WebsiteLinks.NewRecruitment("https://tenebris.example/"));

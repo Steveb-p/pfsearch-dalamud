@@ -54,6 +54,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
     private DateTimeOffset? criteriaOpenedAt;
     private DateTimeOffset? detailsOpenedAt;
     private string? anchor;
+    private bool shown;
 
     public PartyFinderCompanionWindow(
         Configuration config,
@@ -135,6 +136,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
 
         if (!this.config.GetConnection().IsComplete)
         {
+            this.shown = false;
             return false;
         }
 
@@ -145,7 +147,14 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
             CompanionAnchorKind.Details => PartyFinderUi.DetailAddon,
             _ => null,
         };
-        return CompanionAnchor.Shows(detached, this.config.ShowNextToPartyFinder, kind);
+        var shows = CompanionAnchor.Shows(detached, this.config.ShowNextToPartyFinder, kind);
+        if (shows && !this.shown)
+        {
+            this.session.CheckIfStale();
+        }
+
+        this.shown = shows;
+        return shows;
     }
 
     private static string Title(SessionSnapshot snapshot)
@@ -203,8 +212,10 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         {
             case RecruitmentState.Unknown:
                 ImGui.TextDisabled(snapshot.Error ?? "Checking tenebris…");
+                this.panels.DrawChecking(snapshot, compact: true);
                 return;
             case RecruitmentState.NoneOpen:
+                RecruitmentPanels.DrawClosed(snapshot);
                 ImGui.TextUnformatted("No open recruitment.");
                 this.panels.DrawOpenRecruitment(compact: true);
                 this.panels.DrawOpenPartyFinder();
@@ -213,6 +224,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
                     this.openMainWindow();
                 }
 
+                this.panels.DrawChecking(snapshot, compact: true);
                 return;
         }
 
@@ -239,6 +251,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         this.panels.DrawFreshness(view, snapshot, compact: true);
         this.panels.DrawOpenPartyFinder();
         this.panels.DrawSync(snapshot, compact: true);
+        this.panels.DrawClose(recruitment, snapshot);
         if (ImGui.SmallButton("Open Tenebris"))
         {
             this.openMainWindow();
@@ -251,5 +264,6 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
 
         ImGui.SameLine();
         UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
+        this.panels.DrawChecking(snapshot, compact: true);
     }
 }

@@ -13,7 +13,8 @@ namespace Tenebris;
 /// Tenebris: keeps the leader's Party Finder listing in line with their open tenebris recruitment.
 /// </summary>
 /// <remarks>
-/// Policy line this design keeps to: the background poll only ever talks to tenebris over HTTP; every game-affecting
+/// Policy line this design keeps to: the poll (in the background only when the leader turned that on) and closing a
+/// recruitment once the party filled up only ever talk to tenebris over HTTP; every game-affecting
 /// action (ending/posting/editing the listing) happens only as the direct result of the leader pressing
 /// "Apply to Party Finder", and only writes slot settings the game's own Recruitment Criteria window can produce.
 /// "Open Recruitment Criteria" only opens the Party Finder's own windows, also only on the player's click.
@@ -39,6 +40,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderOpener partyFinderOpener;
     private readonly ListingCapture listingCapture;
     private readonly CriteriaWatcher criteriaWatcher;
+    private readonly FullPartyCloser fullPartyCloser;
     private readonly IChatGui chatGui;
 
     public Plugin(
@@ -63,6 +65,11 @@ public sealed class Plugin : IDalamudPlugin
         this.framework = framework;
 
         this.config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        if (this.config.Migrate())
+        {
+            pluginInterface.SavePluginConfig(this.config);
+        }
+
         var version = pluginInterface.Manifest.AssemblyVersion.ToString();
 
         this.notifications = new NotificationService(notificationManager, chatGui, this.config);
@@ -74,6 +81,7 @@ public sealed class Plugin : IDalamudPlugin
         this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
         this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
         this.tracker = new ListingTracker(this.config, this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, this.notifications);
+        this.fullPartyCloser = new FullPartyCloser(this.config, this.session, this.tracker, partyProvider, condition);
         this.applier = new PartyFinderApplier(
             framework,
             gameGui,
@@ -94,7 +102,7 @@ public sealed class Plugin : IDalamudPlugin
         var icons = new JobIconRenderer(textureProvider, dataManager);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons);
-        var panels = new RecruitmentPanels(this.config, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons);
+        var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -173,7 +181,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!this.config.GetConnection().IsComplete)
             {
-                this.chatGui.PrintError("Set the tenebris URL and your plugin token first (/tenebris, Settings).", "Tenebris");
+                this.chatGui.PrintError("Paste your plugin token first (/tenebris, Settings).", "Tenebris");
                 return;
             }
 
@@ -201,6 +209,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         this.tracker.Update();
+        this.fullPartyCloser.Update();
         this.notifications.Drain();
     }
 

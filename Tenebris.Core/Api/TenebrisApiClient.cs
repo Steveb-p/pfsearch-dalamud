@@ -227,6 +227,33 @@ public sealed class TenebrisApiClient : IDisposable
         return new CallInResult(body.CalledIn, new RecruitmentWithETag(body.Recruitment, etag));
     }
 
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/close</c> (no body): closes the open recruitment (led or co-led).
+    /// <see cref="RecruitmentFetchKind.Fresh"/> with the closed recruitment on 200, <see cref="RecruitmentFetchKind.NoneOpen"/>
+    /// on 204 (none was open); 409 (a concurrent change) throws, and so does a 404, as
+    /// <see cref="TenebrisErrorKind.Unsupported"/>: a tenebris that doesn't have the endpoint yet.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> CloseRecruitmentAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/close", null, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
+        {
+            throw new TenebrisApiException(TenebrisErrorKind.Unsupported,
+                "Your tenebris doesn't support closing recruitments from the plugin yet. Close it on the website.", e.StatusCode, e.ServerError, inner: e);
+        }
+
+        using (response)
+        {
+            return response.StatusCode == HttpStatusCode.NoContent
+                ? RecruitmentFetchResult.None
+                : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+        }
+    }
+
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>
     private async Task<HttpResponseMessage> SendAsync(TenebrisConnection connection, HttpMethod method, string path, string? ifNoneMatch, byte[]? jsonBody, CancellationToken cancellationToken)
     {

@@ -21,23 +21,39 @@ public sealed class Configuration : IPluginConfiguration
     public const int MinimumPollIntervalSeconds = 15;
     public const int MaximumPollIntervalSeconds = 600;
 
-    // 2: recruitments replaced runs; SelectedRunId is gone.
-    public int Version { get; set; } = 2;
+    public const int CurrentVersion = 3;
 
-    /// <summary>tenebris base URL, e.g. https://tenebris.example.com</summary>
+    // 2: recruitments replaced runs; SelectedRunId is gone.
+    // 3: the server is picked (Server); BaseUrl only overrides it, and one naming a server became that Server (Migrate).
+    public int Version { get; set; } = CurrentVersion;
+
+    /// <summary>Which tenebris server to use, unless <see cref="BaseUrl"/> overrides it. The test server while the plugin is being tested.</summary>
+    public TenebrisServer Server { get; set; } = TenebrisServer.Test;
+
+    /// <summary>Debug override of <see cref="Server"/>'s URL, e.g. http://localhost:8124; empty uses the server's.</summary>
     public string BaseUrl { get; set; } = "";
 
     /// <summary>Personal plugin token from the tenebris Settings page. Stored in plain text in the plugin config file.</summary>
     public string Token { get; set; } = "";
 
     /// <summary>
-    /// Where the leader's browser reaches tenebris, for every link the plugin opens; empty means the API URL. They can
-    /// differ: the game (under Wine, say) may reach tenebris at http://localhost:8124 while the browser is signed in at
-    /// https://tenebris.example.
+    /// Debug override of where the leader's browser reaches tenebris, for every link the plugin opens; empty means the
+    /// API URL. They can differ: the game (under Wine, say) may reach tenebris at http://localhost:8124 while the browser
+    /// is signed in at https://tenebris-server.wip.
     /// </summary>
     public string WebsiteUrl { get; set; } = "";
 
+    /// <summary>
+    /// Check tenebris every <see cref="PollIntervalSeconds"/> on its own: new registrations notify, and each check keeps
+    /// the recruitment open. Off (the default), the plugin only checks when one of its windows opens, on Refresh, and
+    /// after the leader's own actions.
+    /// </summary>
+    public bool BackgroundChecks { get; set; }
+
     public int PollIntervalSeconds { get; set; } = DefaultPollIntervalSeconds;
+
+    /// <summary>Close the open recruitment on tenebris once the party fills up to 8 while it's open. The leader can open another any time.</summary>
+    public bool CloseWhenPartyFull { get; set; } = true;
 
     // Version 2 configs may still carry an "Origin" (who was seated when the plugin opened a recruitment from the
     // listing; tenebris records them as occupants now) or a "LastApplied" (the plugin's recorded listing state, replaced
@@ -79,8 +95,34 @@ public sealed class Configuration : IPluginConfiguration
     public int GetPollIntervalSeconds()
         => Math.Clamp(this.PollIntervalSeconds, MinimumPollIntervalSeconds, MaximumPollIntervalSeconds);
 
-    public TenebrisConnection GetConnection() => new(this.BaseUrl.Trim(), this.Token.Trim());
+    /// <summary>The API URL: <see cref="BaseUrl"/> when it's set, otherwise <see cref="Server"/>'s.</summary>
+    public string GetApiUrl() => TenebrisServers.ApiUrl(this.Server, this.BaseUrl);
+
+    public TenebrisConnection GetConnection() => new(this.GetApiUrl(), this.Token.Trim());
 
     /// <summary>The website's base URL: <see cref="WebsiteUrl"/>, or the API URL when that's empty.</summary>
-    public string GetWebsiteUrl() => WebsiteLinks.Base(this.WebsiteUrl, this.BaseUrl);
+    public string GetWebsiteUrl() => WebsiteLinks.Base(this.WebsiteUrl, this.GetApiUrl());
+
+    /// <summary>Either URL is overridden.</summary>
+    public bool HasUrlOverride => !string.IsNullOrWhiteSpace(this.BaseUrl) || !string.IsNullOrWhiteSpace(this.WebsiteUrl);
+
+    /// <summary>Brings a config saved by an older version up to date.</summary>
+    /// <returns>Whether anything changed, and it needs saving.</returns>
+    public bool Migrate()
+    {
+        if (this.Version >= CurrentVersion)
+        {
+            return false;
+        }
+
+        // Until 3 the URL was always typed in: one that names a server picks that server; anything else stays as the override.
+        if (TenebrisServers.Match(this.BaseUrl) is { } server)
+        {
+            this.Server = server;
+            this.BaseUrl = "";
+        }
+
+        this.Version = CurrentVersion;
+        return true;
+    }
 }

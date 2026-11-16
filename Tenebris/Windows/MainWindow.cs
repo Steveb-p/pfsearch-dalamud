@@ -9,6 +9,7 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
+using Tenebris.Core.Api;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
@@ -82,6 +83,8 @@ internal sealed class MainWindow : Window, IDisposable
     {
     }
 
+    public override void OnOpen() => this.session.CheckIfStale();
+
     public override void Draw()
     {
         var snapshot = this.session.GetSnapshot();
@@ -110,34 +113,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         using var indent = ImRaii.PushIndent();
 
-        var url = this.config.BaseUrl;
-        ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputText("tenebris URL", ref url, 256))
-        {
-            this.config.BaseUrl = url;
-        }
-
-        if (ImGui.IsItemDeactivatedAfterEdit())
-        {
-            this.SettingsChanged();
-        }
-
-        var website = this.config.WebsiteUrl;
-        ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputTextWithHint("Website URL", "same as the tenebris URL", ref website, 256))
-        {
-            this.config.WebsiteUrl = website;
-        }
-
-        if (ImGui.IsItemDeactivatedAfterEdit())
-        {
-            this.saveConfig();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Where your browser is signed in to tenebris, for the links the plugin opens. Leave empty to use the tenebris URL.");
-        }
+        this.DrawServer();
 
         var token = this.config.Token;
         ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
@@ -156,16 +132,36 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.SetTooltip("Create one in tenebris under Settings → Plugin tokens. It's shown only once.");
         }
 
-        var interval = this.config.GetPollIntervalSeconds();
-        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
-        if (ImGui.SliderInt("Poll every (seconds)", ref interval, Configuration.MinimumPollIntervalSeconds, 300))
+        this.panels.DrawTokenLink(snapshot);
+
+        this.panels.DrawBackgroundChecksToggle("Check tenebris in the background");
+        using (ImRaii.Disabled(!this.config.BackgroundChecks))
         {
-            this.config.PollIntervalSeconds = Math.Max(Configuration.MinimumPollIntervalSeconds, interval);
+            ImGui.SameLine();
+            var interval = this.config.GetPollIntervalSeconds();
+            ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+            if (ImGui.SliderInt("every (seconds)", ref interval, Configuration.MinimumPollIntervalSeconds, 300))
+            {
+                this.config.PollIntervalSeconds = Math.Max(Configuration.MinimumPollIntervalSeconds, interval);
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                this.SettingsChanged();
+            }
         }
 
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        var closeWhenFull = this.config.CloseWhenPartyFull;
+        if (ImGui.Checkbox("Close the recruitment once my party is full", ref closeWhenFull))
         {
-            this.SettingsChanged();
+            this.config.CloseWhenPartyFull = closeWhenFull;
+            this.saveConfig();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip($"Once your party fills up to {FullPartyRule.FullParty} while the recruitment is open, and stays full for {FullPartyRule.Settle.TotalSeconds:0} s,\n"
+                             + "the plugin closes it on tenebris and tells you. You can open a new one any time.");
         }
 
         if (this.config.GetConnection().IsInsecure)
@@ -243,6 +239,76 @@ internal sealed class MainWindow : Window, IDisposable
         ImGui.Spacing();
     }
 
+    /// <summary>pfsear.ch or test.pfsear.ch, and the debug overrides of their URLs.</summary>
+    private void DrawServer()
+    {
+        var apiOverridden = !string.IsNullOrWhiteSpace(this.config.BaseUrl);
+        ImGui.TextUnformatted("Server");
+        using (ImRaii.Disabled(apiOverridden))
+        {
+            foreach (var server in Enum.GetValues<TenebrisServer>())
+            {
+                ImGui.SameLine();
+                if (ImGui.RadioButton(TenebrisServers.Name(server), this.config.Server == server) && this.config.Server != server)
+                {
+                    this.config.Server = server;
+                    this.SettingsChanged();
+                }
+
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    ImGui.SetTooltip(TenebrisServers.Url(server) + "\nEach server has its own plugin tokens: create one there for the server you pick.");
+                }
+            }
+        }
+
+        if (this.config.HasUrlOverride)
+        {
+            Warning($"Overridden (debug): API at {this.config.GetApiUrl()}, website at {this.config.GetWebsiteUrl()}.");
+        }
+
+        if (!ImGui.TreeNode("Override URLs (debug)###urlOverride"))
+        {
+            return;
+        }
+
+        var url = this.config.BaseUrl;
+        ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputTextWithHint("API URL", TenebrisServers.Url(this.config.Server), ref url, 256))
+        {
+            this.config.BaseUrl = url;
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            this.SettingsChanged();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Where the game reaches tenebris instead of the server picked above, e.g. http://localhost:8124. Leave empty to use the server.");
+        }
+
+        var website = this.config.WebsiteUrl;
+        ImGui.SetNextItemWidth(320 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputTextWithHint("Website URL", "same as the API URL", ref website, 256))
+        {
+            this.config.WebsiteUrl = website;
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            this.saveConfig();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Where your browser is signed in to tenebris, for the links the plugin opens. Leave empty to use the API URL.");
+        }
+
+        ImGui.TreePop();
+    }
+
     private void SettingsChanged()
     {
         this.saveConfig();
@@ -275,19 +341,14 @@ internal sealed class MainWindow : Window, IDisposable
         var connection = this.config.GetConnection();
         if (!connection.IsComplete)
         {
-            ImGui.TextDisabled("Set the tenebris URL and your plugin token under Settings first.");
+            ImGui.TextDisabled(string.IsNullOrWhiteSpace(this.config.Token)
+                ? "Paste your plugin token under Settings first."
+                : "The API URL override under Settings isn't a valid http(s) URL.");
+            this.panels.DrawTokenLink(snapshot);
             return null;
         }
 
-        if (ImGui.SmallButton("Refresh now"))
-        {
-            this.session.RefreshNow();
-        }
-
-        ImGui.SameLine();
-        var polled = snapshot.LastPollAt is { } at ? $"checked {FormatAgo(at)}" : "not checked yet";
-        var next = snapshot.NextPollAt is { } n && n > DateTimeOffset.UtcNow ? $", next in {(int)(n - DateTimeOffset.UtcNow).TotalSeconds} s" : "";
-        ImGui.TextDisabled(polled + next);
+        this.panels.DrawChecking(snapshot, compact: false);
         if (snapshot.Error != null)
         {
             Error(snapshot.Error);
@@ -300,6 +361,7 @@ internal sealed class MainWindow : Window, IDisposable
                 return null;
 
             case RecruitmentState.NoneOpen:
+                RecruitmentPanels.DrawClosed(snapshot);
                 ImGui.TextUnformatted("You have no open recruitment.");
                 ImGui.TextDisabled($"Open one on tenebris once your Party Finder listing is up: {WebsiteLinks.NewRecruitment(this.config.GetWebsiteUrl())}");
                 this.panels.DrawOpenRecruitment(compact: false);
@@ -359,6 +421,7 @@ internal sealed class MainWindow : Window, IDisposable
         this.panels.DrawPassword(recruitment, snapshot, compact: false);
         this.DrawCallIn(recruitment, snapshot);
         this.panels.DrawSync(snapshot, compact: false);
+        this.panels.DrawClose(recruitment, snapshot);
         return recruitment;
     }
 

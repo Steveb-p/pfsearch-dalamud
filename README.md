@@ -9,7 +9,8 @@ until the leader closes it, or closes by itself 12 hours after opening (or after
 
 This plugin runs on the leader's game client and:
 
-- polls the leader's open recruitment from tenebris (HTTP only) and shows it, slot by slot;
+- fetches the leader's open recruitment from tenebris (HTTP only) and shows it, slot by slot: when one of its windows
+  opens or you press **Refresh**, and every 30 s in the background only if you turn that on;
 - lists pending registrations with **Accept** / **Decline** buttons (tenebris API calls, nothing in-game);
 - compares the recruitment with your current in-game party and works out what your listing should look like:
   - a slot with no accepted member: **open** for its accepted jobs;
@@ -21,8 +22,9 @@ This plugin runs on the leader's game client and:
   Party Finder**; as a member it tells you what to ask the party leader to change;
 - shows the recruitment's password for a private listing (and can make your listing private with it on Apply), and
   calls in the accepted members who aren't in the party yet, through tenebris, when you press **Call everyone in**;
-- notifies you locally (toast and/or a line in your own chat log) when a new registration comes in or the listing
-  needs a change. Nothing is sent anywhere.
+- notifies you locally (toast and/or a line in your own chat log) when a new registration comes in (seen while checking
+  in the background) or the listing needs a change. Nothing is sent anywhere;
+- closes the recruitment on tenebris when you press **Close recruitment…**, or by itself once your party fills up to 8.
 
 When a reserved member joins your party, the comparison asks to reopen their slot; when someone leaves, it asks to
 put the slot back.
@@ -34,7 +36,8 @@ without direct interaction from the user") and submitting things "that would not
 version of this plugin that re-posted your listing by itself whenever tenebris changed would break both. So the
 design is:
 
-- **The background poll only ever talks to tenebris**, over HTTP. It never touches the game.
+- **Checking tenebris only ever talks to tenebris**, over HTTP, and only runs in the background if you turned that on.
+  It never touches the game. Neither does closing the recruitment once the party is full: that's a tenebris call too.
 - **Every game-affecting action happens only because you pressed a button**: "Apply to Party Finder" drives the game's
   own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members), and
   "Open Recruitment Criteria" opens the Party Finder and presses its Recruit Members button (opening, nothing more).
@@ -47,18 +50,27 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 
 ## Setup
 
-1. In tenebris, open **Settings** and create a **plugin token**. It's shown once; copy it.
+1. On tenebris ([test.pfsear.ch](https://test.pfsear.ch) while the plugin is being tested, or [pfsear.ch](https://pfsear.ch)), open
+   **Settings** and create a **plugin token**. It's shown once; copy it. (With no token yet, **Create one on
+   tenebris** under the plugin's Settings opens that page on the server picked there, `/me/settings#plugin`.)
 2. In game, type `/tenebris` (or open the plugin's settings from `/xlplugins`).
-3. Under **Settings**, enter the tenebris URL (e.g. `https://tenebris.example.com`) and paste the token. Press
-   **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to, by their first-claimed character
-   ("a member" with none). If your browser reaches
-   tenebris at another address than the game does (say the game, under Wine, uses `http://localhost:8124` while
-   you're signed in at `https://tenebris-server.wip`), set **Website URL** to the browser's: every link the plugin
-   opens uses it. Empty means the tenebris URL.
+3. Under **Settings**, pick the **Server** (`test.pfsear.ch`, the default for now, or `pfsear.ch`) and paste the token: each
+   server has its own tokens. Press **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to,
+   by their first-claimed character ("a member" with none).
+
+   For debugging, **Override URLs (debug)** replaces the server's: **API URL** is where the game reaches tenebris (say
+   `http://localhost:8124` under Wine), and **Website URL** where your browser is signed in (say
+   `https://tenebris-server.wip`), for every link the plugin opens; empty means the API URL. While either is set,
+   Settings says so, and the server can't be picked. A config from before the server picker keeps its URL as the API
+   URL override, unless it was one of the two servers' own URLs: then that server is picked instead.
 4. Open your recruitment on tenebris, or straight from the game with **Open from my listing** (below). There's
-   nothing to pick in the plugin: it polls `/api/plugin/recruitment`, which
-   is always the one open recruitment you lead or co-lead, every 30 s (configurable, never more often than every 15 s). It sends
-   `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
+   nothing to pick in the plugin: it fetches `/api/plugin/recruitment`, which is always the one open recruitment you
+   lead or co-lead. By default only when the Tenebris window or panel opens (at most every 15 s), when you press
+   **Refresh**, and after your own actions in the plugin. Tick **Check tenebris in the background** (Settings), or
+   **Keep checking** next to Refresh, to have it check every 30 s (configurable, never more often than every 15 s) for
+   as long as the game runs: new registrations then notify you, and each check is a sign of life that keeps the
+   recruitment open (tenebris closes one by itself an hour after its start without one). It sends `If-None-Match`, so
+   an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
 The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/Tenebris.json` on
 XIVLauncher.Core). Revoke it in tenebris if that file leaks.
@@ -68,7 +80,7 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 - **Recruitment**: the open recruitment's title, duty, notes, earliest start (if any), when it closes by itself, and a
   **[Full]** badge when every slot is taken, by an accepted member or an occupant (it stays open: a withdrawal, a
   release or a sync can reopen a slot). **Open in browser**, next to the title, opens the recruitment's page on the
-  website (`<Website URL>/recruitments/{id}`; the tooltip shows the link). People are always shown by character,
+  website (`/recruitments/{id}` on the picked server; the tooltip shows the link). People are always shown by character,
   never by a Discord name: "Led by" the leader's character, co-leaders by their first-claimed character (or "a
   member"), registrations by the character they registered with.
   With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
@@ -83,6 +95,13 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.
 - **Update tenebris from the game** (or `/tenebris sync`): see below. `/tenebris panel` detaches the compact panel (see
   below).
+- **Close recruitment…** (main window and compact panel) asks first, then closes it on tenebris
+  (`POST /api/plugin/recruitment/close`): nobody can register any more, and the plugin shows none open. You can open
+  a new one any time.
+- **Close the recruitment once my party is full** (Settings, on by default): once your party fills up to 8 while the
+  recruitment is open, and stays full for 10 s, the plugin closes it on tenebris and notifies you. Only a party with
+  an accepted member (the leader included) or an occupant in it counts, so a co-leader's own unrelated party doesn't;
+  a party that was already full when the recruitment was opened doesn't either, and it happens once per recruitment.
 - **Password**: the recruitment's password for a private listing (a number from 1000 to 9999), which you and your
   co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has tenebris pick one; or
   type your own and **Set** (anything outside 1000-9999, leading zeros included, is refused right there, in
@@ -438,14 +457,14 @@ Check, roughly in this order:
     with each source in turn: Recruitment Criteria open; the party's listing's details open; only the list page
     seen. Note for each whether the title (duty) and notes (comment) come through, and whether the details' inferred
     duty type matches what the list said (a raid should be `ContentFinderCondition`, a roulette none).
-30. **The prefilled form**: **Open a recruitment on tenebris** should open the website (at the Website URL) with the
+30. **The prefilled form**: **Open a recruitment on tenebris** should open the website (the picked server's) with the
     title, duty, notes, slots and positions filled in and your character picked; the dump also logs the link.
 31. **Seat jobs**: as the party leader, post as SGE, then switch to WHM and press **Open from my listing**: your slot
     should be SGE at H2, with "registered SGE, now on WHM" in the preview. Same as a member via Recruitment Criteria.
     With only a received listing (no details) and someone who switched job, the draft and sync should refuse, naming
     the seat's job and pointing at Recruitment Criteria or the listing's details.
 32. **Open in browser**: with a recruitment open, the button in the Recruitment section and in the panel beside the
-    Party Finder should open `/recruitments/{id}` at the Website URL (or the tenebris URL when that's empty).
+    Party Finder should open `/recruitments/{id}` on the picked server (or at the Website URL override, when set).
 33. **The live comparison, as the party leader**: with your listing up and matching (e.g. right after Open from my
     listing), it should say "The listing matches" with Apply disabled. Change one seat's jobs by hand in Recruitment
     Criteria and submit: only that seat should be listed, with one notification. Also check what happens to
@@ -488,10 +507,20 @@ Check, roughly in this order:
 44. **Record as another job**: register on tenebris as SCH, then sit in the party as SGE with the listing up. "tenebris
     is out of date" should list it with **Record as SGE**; Cancel in its confirmation changes nothing, and confirming
     should make the slot SGE only (on the website too) and the change go. Also for an accepted member, not just you.
+45. **No background checks**: with **Check tenebris in the background** off, `/xllog` (or the server's access log)
+    should show no `GET /api/plugin/recruitment` while no Tenebris window is open; opening the main window or the
+    panel should check once ("checked … ago", no "next in"). Tick **Keep checking**: it should check straight away and
+    then every interval; untick it: "next in" should go and the checks stop.
+46. **Close**: **Close recruitment…**, then Cancel: nothing changes; then **Close it**: the website should show it
+    closed and the plugin "… is closed on tenebris." With a tenebris that doesn't have the endpoint yet, it should say
+    to close it on the website.
+47. **Full party closes it**: with a recruitment open and 7 in the party, have the 8th join: after about 10 s the
+    plugin should notify "Recruitment closed" and show none open. Have someone leave and rejoin within 10 s first: the
+    wait should start over.
 
 ## Troubleshooting
 
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
-- "Token invalid or revoked": create a new token in tenebris.
+- "Token invalid or revoked": create a new token in tenebris (**Create one on tenebris** under Settings opens the page).
 - "Not allowed …": a `403`. Either the recruitment isn't the token owner's, or the owner is no longer a member of the
   Tenebris Discord server.

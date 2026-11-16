@@ -54,11 +54,14 @@ internal sealed record SessionSnapshot(
     ActionStatus Password,
     ActionStatus CallIn,
     ActionStatus Labels,
-    ActionStatus Job);
+    ActionStatus Job,
+    ActionStatus Close,
+    bool TokenRejected);
 
 /// <summary>
-/// The plugin's connection to tenebris: the API client, the background poll of the leader's open recruitment, and
-/// the leader's accept/decline actions. HTTP only; nothing here touches the game.
+/// The plugin's connection to tenebris: the API client, the poll of the leader's open recruitment (in the background
+/// only while <see cref="Configuration.BackgroundChecks"/> is on), and the leader's actions. HTTP only; nothing here
+/// touches the game.
 /// </summary>
 internal sealed class TenebrisSession : IDisposable
 {
@@ -85,6 +88,8 @@ internal sealed class TenebrisSession : IDisposable
     private ActionStatus callIn = ActionStatus.Idle;
     private ActionStatus labels = ActionStatus.Idle;
     private ActionStatus job = ActionStatus.Idle;
+    private ActionStatus close = ActionStatus.Idle;
+    private bool tokenRejected;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
     private Guid knownPendingRecruitmentId;
@@ -117,7 +122,8 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job);
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job,
+                this.close, this.tokenRejected);
         }
     }
 
@@ -148,6 +154,8 @@ internal sealed class TenebrisSession : IDisposable
             this.meError = null;
             this.error = null;
             this.actionError = null;
+            this.tokenRejected = false;
+            this.close = ActionStatus.Idle;
             this.state = RecruitmentState.Unknown;
             this.recruitment = null;
             this.knownPending = null;
@@ -158,6 +166,119 @@ internal sealed class TenebrisSession : IDisposable
     }
 
     public void RefreshNow() => this.poller.Poke();
+
+    /// <summary>Call after <see cref="Configuration.BackgroundChecks"/> changed: on, check now and keep checking; off, drop the next check.</summary>
+    public void OnBackgroundChecksChanged()
+    {
+        if (this.config.BackgroundChecks)
+        {
+            this.poller.Poke();
+        }
+        else
+        {
+            this.poller.Reschedule();
+        }
+    }
+
+    /// <summary>A Tenebris window came into view: without background checks, check once unless that was just done.</summary>
+    public void CheckIfStale()
+    {
+        if (this.config.BackgroundChecks
+            || (this.poller.LastSuccessAt is { } at && DateTimeOffset.UtcNow - at < RecruitmentPoller.MinimumInterval))
+        {
+            return;
+        }
+
+        this.poller.Poke();
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/close</c>: on the leader's confirmation, or by itself once the party filled up
+    /// (<paramref name="automatic"/>, which also notifies).
+    /// </summary>
+    public void CloseRecruitment(bool automatic)
+    {
+        string title;
+        lock (this.gate)
+        {
+            if (this.close.Busy || this.state != RecruitmentState.Open || this.recruitment == null)
+            {
+                return;
+            }
+
+            title = this.recruitment.Title;
+            this.close = new ActionStatus(true, null, false);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await this.api.CloseRecruitmentAsync(connection, this.cts.Token).ConfigureAwait(false);
+                this.poller.SeedNoneOpen();
+                var message = automatic
+                    ? $"Your party is full, so \"{title}\" is closed on tenebris. Open a new one any time."
+                    : $"\"{title}\" is closed on tenebris.";
+                lock (this.gate)
+                {
+                    this.SetNoneOpen();
+                    this.knownPendingRecruitmentId = Guid.Empty;
+                    this.error = null;
+                    this.close = new ActionStatus(false, message, false);
+                }
+
+                this.log.Information($"Closed recruitment \"{title}\"{(automatic ? " (the party filled up)" : "")}.");
+                if (automatic)
+                {
+                    this.notifications.Enqueue("Recruitment closed", message, NotificationType.Success);
+                }
+            }
+            catch (TenebrisApiException e)
+            {
+                var message = e.Kind == TenebrisErrorKind.Conflict
+                    ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                    : e.Message;
+                lock (this.gate)
+                {
+                    this.close = new ActionStatus(false, message, true);
+                }
+
+                if (automatic)
+                {
+                    this.notifications.Enqueue("Couldn't close the recruitment", $"Your party is full, but closing \"{title}\" failed: {message}", NotificationType.Warning);
+                }
+
+                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.Forbidden)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e) when (!this.cts.IsCancellationRequested)
+            {
+                this.log.Error(e, "Closing the recruitment failed unexpectedly");
+                lock (this.gate)
+                {
+                    this.close = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                }
+            }
+        });
+    }
+
+    public void ResetCloseStatus()
+    {
+        lock (this.gate)
+        {
+            if (!this.close.Busy)
+            {
+                this.close = ActionStatus.Idle;
+            }
+        }
+    }
 
     /// <summary>Loads the token owner's characters if they aren't yet (the draft needs them to pick the leader's).</summary>
     public void EnsureMe()
@@ -544,6 +665,7 @@ internal sealed class TenebrisSession : IDisposable
                 lock (this.gate)
                 {
                     this.me = result;
+                    this.tokenRejected = false;
                 }
             }
             catch (TenebrisApiException e)
@@ -552,6 +674,7 @@ internal sealed class TenebrisSession : IDisposable
                 {
                     this.me = null;
                     this.meError = e.Message;
+                    this.tokenRejected = e.Kind == TenebrisErrorKind.Unauthorized;
                 }
             }
             catch (OperationCanceledException)
@@ -819,7 +942,7 @@ internal sealed class TenebrisSession : IDisposable
     {
         var connection = this.config.GetConnection();
         return connection.IsComplete
-            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()))
+            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.config.BackgroundChecks)
             : null;
     }
 
@@ -837,10 +960,12 @@ internal sealed class TenebrisSession : IDisposable
             if (update.Error != null)
             {
                 this.error = update.Error.Message;
+                this.tokenRejected = update.Error.Kind == TenebrisErrorKind.Unauthorized;
                 return;
             }
 
             this.error = null;
+            this.tokenRejected = false;
             if (update.NoneOpen)
             {
                 this.state = RecruitmentState.NoneOpen;

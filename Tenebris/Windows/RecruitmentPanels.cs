@@ -23,6 +23,7 @@ namespace Tenebris.Windows;
 /// </summary>
 internal sealed class RecruitmentPanels(
     Configuration config,
+    Action saveConfig,
     TenebrisSession session,
     ListingTracker tracker,
     GameSync gameSync,
@@ -36,6 +37,7 @@ internal sealed class RecruitmentPanels(
     private string? openFromListingError;
     private string passwordInput = "";
     private int? banRequested;
+    private Guid? closeRequestedFor;
 
     public JobIconRenderer Icons => icons;
 
@@ -514,6 +516,134 @@ internal sealed class RecruitmentPanels(
         if (!busy && opener.Error is { } error)
         {
             UiText.Error(error);
+        }
+    }
+
+    /// <summary>"Refresh", the background checks toggle, and when tenebris was last checked (and, checking in the background, next).</summary>
+    public void DrawChecking(SessionSnapshot snapshot, bool compact)
+    {
+        if (ImGui.SmallButton("Refresh"))
+        {
+            session.RefreshNow();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Check tenebris now.");
+        }
+
+        ImGui.SameLine();
+        this.DrawBackgroundChecksToggle(compact ? "Keep checking" : "Keep checking in the background");
+        var checkedAt = snapshot.LastPollAt is { } at ? $"checked {UiText.Ago(at)}" : "not checked yet";
+        var next = snapshot.NextPollAt is { } n && n > DateTimeOffset.UtcNow ? $", next in {(int)(n - DateTimeOffset.UtcNow).TotalSeconds} s" : "";
+        if (!compact)
+        {
+            ImGui.SameLine();
+        }
+
+        ImGui.TextDisabled(checkedAt + next);
+    }
+
+    /// <summary>The <see cref="Configuration.BackgroundChecks"/> checkbox, saved and applied on change.</summary>
+    public void DrawBackgroundChecksToggle(string label)
+    {
+        var background = config.BackgroundChecks;
+        if (ImGui.Checkbox(label, ref background))
+        {
+            config.BackgroundChecks = background;
+            saveConfig();
+            session.OnBackgroundChecksChanged();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip($"On: check tenebris every {config.GetPollIntervalSeconds()} s while the game runs. New registrations notify you,\n"
+                             + "and each check keeps your recruitment open (it counts as a sign of life).\n"
+                             + "Off: check only when a Tenebris window opens, when you press Refresh, and after your own actions here.");
+        }
+    }
+
+    /// <summary>Where to create a plugin token, while there's none or tenebris turned it down.</summary>
+    public void DrawTokenLink(SessionSnapshot snapshot)
+    {
+        var missing = string.IsNullOrWhiteSpace(config.Token);
+        if (!missing && !snapshot.TokenRejected)
+        {
+            return;
+        }
+
+        var website = config.GetWebsiteUrl();
+        if (!Uri.TryCreate(website, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            ImGui.TextDisabled("The website URL override isn't a valid http(s) URL, so there's no link to its Settings page.");
+            return;
+        }
+
+        var url = WebsiteLinks.PluginTokens(website);
+        ImGui.TextUnformatted(missing ? "No token yet?" : "Token not accepted?");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Create one on tenebris"))
+        {
+            Util.OpenLink(url);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Opens Settings → Plugin tokens on tenebris (sign in there first):\n" + url
+                             + "\nCreate a token and paste it into Plugin token under Settings here. It's shown only once.");
+        }
+    }
+
+    /// <summary>"Close recruitment…", which asks first.</summary>
+    public void DrawClose(Recruitment recruitment, SessionSnapshot snapshot)
+    {
+        var busy = snapshot.Close.Busy;
+        if (this.closeRequestedFor != recruitment.Id)
+        {
+            using (ImRaii.Disabled(busy))
+            {
+                if (ImGui.SmallButton(busy ? "Closing…" : "Close recruitment…"))
+                {
+                    this.closeRequestedFor = recruitment.Id;
+                    session.ResetCloseStatus();
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(config.CloseWhenPartyFull
+                    ? "Close it on tenebris: nobody can register for it any more. You can open a new one any time.\nIt also closes by itself once your party is full (Settings)."
+                    : "Close it on tenebris: nobody can register for it any more. You can open a new one any time.");
+            }
+        }
+        else
+        {
+            UiText.Warning($"Close \"{recruitment.Title}\" on tenebris? Nobody can register for it any more; you can open a new one later.");
+            if (ImGui.SmallButton("Close it"))
+            {
+                session.CloseRecruitment(automatic: false);
+                this.closeRequestedFor = null;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Cancel"))
+            {
+                this.closeRequestedFor = null;
+            }
+        }
+
+        if (!busy && snapshot.Close is { Failed: true, Message: { } error })
+        {
+            UiText.Error(error);
+        }
+    }
+
+    /// <summary>With no recruitment open: that the last one was closed from here (by hand, or once the party filled up).</summary>
+    public static void DrawClosed(SessionSnapshot snapshot)
+    {
+        if (snapshot.Close is { Busy: false, Failed: false, Message: { } message })
+        {
+            UiText.Wrapped(ImGuiColors.HealerGreen, message);
         }
     }
 

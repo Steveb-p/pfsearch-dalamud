@@ -207,4 +207,67 @@ public class RecruitmentPollerTests
         Assert.NotNull(update.Fresh);
         Assert.Single(handler.Requests); // the next poll is 30 s away, and Dispose stopped the loop
     }
+
+    [Fact]
+    public async Task WithoutBackgroundPollingTheLoopOnlyPollsWhenPoked()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
+            .Respond(HttpStatusCode.NotModified);
+        using var client = new TenebrisApiClient(handler, "test");
+        var polls = new List<TaskCompletionSource>
+        {
+            new(TaskCreationOptions.RunContinuationsAsynchronously),
+            new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var count = 0;
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(15), Background: false));
+        poller.OnUpdated += _ => polls[Math.Min(Interlocked.Increment(ref count), polls.Count) - 1].TrySetResult();
+
+        poller.Start();
+        await Task.Delay(TimeSpan.FromMilliseconds(300));
+        Assert.Empty(handler.Requests);
+
+        poller.Poke();
+        await polls[0].Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(handler.Requests);
+        Assert.Null(poller.NextPollAt);
+
+        poller.Poke();
+        await polls[1].Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(TestData.ETag(17), IfNoneMatch(handler.Requests[1]));
+    }
+
+    [Fact]
+    public async Task ARescheduleDoesNotPollWithoutBackgroundPolling()
+    {
+        var handler = new StubHandler();
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(15), Background: false));
+
+        poller.Start();
+        poller.Reschedule();
+        await Task.Delay(TimeSpan.FromMilliseconds(300));
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task SeedingNoneOpenDropsTheETag()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
+            .Respond(HttpStatusCode.NoContent);
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = Poller(client);
+
+        await poller.PollOnceAsync(CancellationToken.None);
+        poller.SeedNoneOpen();
+        var after = await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Null(IfNoneMatch(handler.Requests[1]));
+        Assert.Null(poller.RecruitmentId);
+        Assert.False(after!.RecruitmentChanged); // already known to be gone
+    }
 }
