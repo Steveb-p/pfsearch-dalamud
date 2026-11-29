@@ -210,6 +210,65 @@ public sealed class TenebrisApiClient : IDisposable
     }
 
     /// <summary>
+    /// <c>POST /api/plugin/recruitment/held</c>: records who the slot at a position is held for, by name and home world
+    /// (it was held under part of their name, another world, or by job alone). Only on the leader's confirmation.
+    /// <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 (the
+    /// slot isn't held for <paramref name="heldFor"/> any more, a concurrent change) and 422 throw.
+    /// </summary>
+    /// <param name="heldFor">Who the slot is held for, as the leader saw it.</param>
+    public async Task<RecruitmentFetchResult> NameHeldAsync(TenebrisConnection connection, int position, Occupant heldFor, string name, string world, CancellationToken cancellationToken)
+    {
+        var request = new HeldNameRequest(position, name, world, new HeldForRequest(heldFor.Name, heldFor.World, heldFor.Job));
+        var json = JsonSerializer.SerializeToUtf8Bytes(request, TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/held", null, json, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? RecruitmentFetchResult.None
+            : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/slots/{position}/occupy</c>: holds the open slot at a position for someone, by the
+    /// jobs they'd play and, if given, their name and home world. <see cref="RecruitmentFetchKind.Fresh"/> on 200,
+    /// <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 (the slot is taken, a concurrent change) and 422 (a job the
+    /// slot doesn't take, no job) throw, and so does a 404, as <see cref="TenebrisErrorKind.Unsupported"/>: a tenebris
+    /// that doesn't have the endpoint yet.
+    /// </summary>
+    public Task<RecruitmentFetchResult> OccupySlotAsync(TenebrisConnection connection, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, position, "occupy",
+            JsonSerializer.SerializeToUtf8Bytes(new OccupyRequest(jobs, Blank(name), Blank(world)), TenebrisJson.Options), cancellationToken);
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/slots/{position}/vacate</c> (no body): stops holding the slot at a position for
+    /// someone, opening it again. As <see cref="OccupySlotAsync"/>; 409 also when nobody holds it.
+    /// </summary>
+    public Task<RecruitmentFetchResult> VacateSlotAsync(TenebrisConnection connection, int position, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, position, "vacate", null, cancellationToken);
+
+    private async Task<RecruitmentFetchResult> PostSlotAsync(TenebrisConnection connection, int position, string action, byte[]? json, CancellationToken cancellationToken)
+    {
+        var path = $"/api/plugin/recruitment/slots/{position.ToString(CultureInfo.InvariantCulture)}/{action}";
+        HttpResponseMessage response;
+        try
+        {
+            response = await this.SendAsync(connection, HttpMethod.Post, path, null, json, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
+        {
+            throw new TenebrisApiException(TenebrisErrorKind.Unsupported,
+                "Your tenebris doesn't support holding slots from the plugin yet. Hold or free them on the website.", e.StatusCode, e.ServerError, inner: e);
+        }
+
+        using (response)
+        {
+            return response.StatusCode == HttpStatusCode.NoContent
+                ? RecruitmentFetchResult.None
+                : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+        }
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>
     /// <c>POST /api/plugin/recruitment/call-in</c> (no body): tenebris messages the accepted members who aren't in the
     /// party. 200 gives how many and the recruitment; 204 means none is open; 409 (within 2 minutes of the last call-in)
     /// throws with the server's message saying how long to wait.

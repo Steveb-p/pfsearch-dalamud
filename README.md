@@ -17,6 +17,10 @@ This plugin runs on the leader's game client and:
   - a slot whose accepted member is already in your party: **seated** (the game seats them; nothing to recruit);
   - a slot whose accepted member is *not* in your party yet: **omitted**, i.e. reserved for them, so a random player
     can't take it; likewise a slot you held on tenebris for someone who isn't on it, until they join;
+  - once no slot is open but some are still reserved, the reserved seats **open for their members' jobs** in a listing
+    made **private with the recruitment's password**: members on other worlds can only join through the listing, and
+    the password (sent when you call them in) keeps everyone else out. When a slot opens for anyone again, it asks to
+    make the listing public;
 - compares that with your party's **live** listing (read from the game, locally) and lists what differs, under
   **Party Finder listing**; as the party leader it applies the changes when, and only when, you press **Apply to
   Party Finder**; as a member it tells you what to ask the party leader to change;
@@ -66,8 +70,8 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 4. Open your recruitment on tenebris, or straight from the game with **Open from my listing** (below). There's
    nothing to pick in the plugin: it fetches `/api/plugin/recruitment`, which is always the one open recruitment you
    lead or co-lead. By default only when the Tenebris window or panel opens (at most every 15 s), when you press
-   **Refresh**, and after your own actions in the plugin. Tick **Check tenebris in the background** (Settings), or
-   **Keep checking** next to Refresh, to have it check every 30 s (configurable, never more often than every 15 s) for
+   **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** (Settings), or **Auto-refresh every
+   30 s** next to Refresh, to have it check every 30 s (configurable, never more often than every 15 s) for
    as long as the game runs: new registrations then notify you, and each check is a sign of life that keeps the
    recruitment open (tenebris closes one by itself an hour after its start without one). It sends `If-None-Match`, so
    an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
@@ -119,9 +123,11 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   sync), and when the game's party says otherwise, both ("in the party now; tenebris says not joined yet (sync)").
   Someone who joined into a slot tenebris still shows open shows as "open on tenebris · Name@World joined (sync)", in
   orange, not as if tenebris knew.
-- **Slots** show the game's own icons: a role icon when a slot takes every level-capped job of a role (all four
-  healers is the healer icon; every job is all three role icons), job icons for the rest, and the job icon of whoever
-  holds a slot next to their name. Hover an icon for its name.
+- **Slots** come in two tables: the taken ones (whoever holds each, with their job's icon), then the open ones (the
+  jobs each takes), each row ending with the slot's position (H1, R2, …). They aren't numbered: the plugin names a
+  slot by its position, or its jobs. Open slots show the game's own icons: a role icon when a slot takes every
+  level-capped job of a role (all four healers is the healer icon; every job is all three role icons), job icons for
+  the rest. Hover an icon for its name.
 - **Beside your party's Party Finder windows**: while **Recruitment Criteria** is open (you editing yours, or a member
   viewing the party's), or the details of **your party's own listing** (the current party leader's; another party's
   listing doesn't count), a compact Tenebris panel sits next to that window (on its right, or its left when there's
@@ -141,7 +147,9 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   party's windows is open): opens the Party Finder and presses its **Recruit Members** button, as you would by hand.
   That's Recruitment Criteria (yours to edit without a listing up, the party's to view as a member) or, while you lead
   and your listing is up, **Open your listing** (its details). The plugin then reads it as when you open it yourself,
-  for the comparison and the sync. It only opens windows, on your click; it never edits, submits or closes anything.
+  for the comparison and the sync. It only opens windows, on your click; it never edits or submits anything. If the
+  Party Finder was open already and pressing its button there brings nothing up, it closes the Party Finder, opens it
+  again and presses the button once more.
 - **Party Finder listing**: how the party's listing compares with the recruitment, read live, never from a record of
   what was applied. Seats the game has given to party members are theirs and aren't compared. The free seats are
   compared as a set of masks (the game reorders open seats and moves omitted ones last), and omitted seats are
@@ -168,13 +176,24 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     **Record as SGE** (their seat's job), which asks first: confirm, and tenebris records them as SGE, with their slot
     taking SGE alone from then on (it opens for SGE if they leave). That's `POST /api/plugin/registrations/{id}/job`,
     which needs a tenebris recent enough to have it; an older one says it didn't find it.
-    One notification ("Mina Vari joined; update tenebris from the game.") per new difference, behind the usual
-    toggles, and the call-in confirmation says to sync first.
+  - A slot held on the website for someone by name is theirs once that name is in the party: with a world, that
+    character exactly; without one ("Solan Ambry"), whoever has that name, on any world and any job. One held by job
+    alone is for whoever else plays that job, or one they'd swap to ("WAR or GNB", as the website shows it). Part of a
+    name ("Avis", "Corinna") matches nobody, and isn't taken for whoever plays the held job either. Instead, under
+    someone tenebris has no slot for (or shows in an open one), the plugin asks: **Is this Avis, held for slot 7
+    (VPR)?**, for each held slot whose name their name starts with word by word ("Avis" or "A. Nim" for Avis Nim), on
+    its world if it has one (or by the whole name). **Yes, it's them** records on tenebris that the slot is held for
+    Avis Nim@Shiva (`POST /api/plugin/recruitment/held`, refused if the slot is held for someone else by then); the
+    next sync then seats them there, and the reservation stops counting against the 8 slots. **No** stops asking
+    (until the plugin restarts). The other held slots, for a name that doesn't fit at all or for a job alone, are in a
+    **Held a slot for them?** picker, which asks first.
+    One notification ("Mina Vari joined; update tenebris from the game.", or "Avis Nim joined: is this Avis?")
+    per new difference, behind the usual toggles, and the call-in confirmation says to sync first.
 - **Apply to Party Finder** (party leader only): brings the listing in line. Two modes:
   - *Edit the listing in place* (default): opens your listing, presses **Edit**, sets the slots, presses
     **Recruit Members**. No gap without a listing.
-  - *End it, then post again*: presses **End Recruitment**, confirms the game's prompt, then posts again from the
-    Party Finder window.
+  - *End it, then post again*: presses **End Recruitment**, waits for the listing to end (the game doesn't ask
+    first; a prompt, should one appear, is confirmed), then posts again from the Party Finder window.
   - With no listing up, it opens the Party Finder and posts a new one from the criteria the game remembers (duty,
     comment, etc. are whatever you used last). If no duty is selected it stops and leaves the window to you.
   - Untick **Press Recruit Members for me** to have it stop with the Recruitment Criteria window open, so you check and
@@ -184,7 +203,8 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     Criteria does (it writes `StoredRecruitmentInfo.Password`). The comparison then also flags a listing that isn't
     private, or has another password; a private password outside 1000-9999 (including "private, nothing entered", which
     the game stores as 0) is reported as set in game, not by tenebris. The plugin only ever writes 1000-9999. The
-    recruitment's reserved seats stay omitted as usual; private only decides who can see and join it.
+    recruitment's reserved seats stay omitted as usual; private only decides who can see and join it. While only
+    reserved members are left to join, the listing is made private with the password whether this is ticked or not.
 - There's no recorded "applied" state any more (no **Mark as applied** or **Forget**): the live listing is the truth.
   "Change needed" notifications stop while no recruitment is open.
 - Every step is logged under **Steps** and in `/xllog`. If a precondition fails (you're not the party leader, a window
@@ -201,8 +221,8 @@ member owns the listing tonight), the organiser adds that member as a **co-leade
   recruitment led or co-led at a time). The window says **You co-lead this**, and shows who leads it and the
   co-leaders.
 - A co-leader can do what the leader can, here and on tenebris: accept, decline and release registrations, and keep the
-  listing in line with **Apply to Party Finder**. Only the leader adds or removes co-leaders; a co-leader can step down
-  on tenebris.
+  listing in line with **Apply to Party Finder**. Only the leader adds or removes co-leaders (its co-leaders do, for one
+  led by a character nobody claimed on tenebris); a co-leader can step down on tenebris.
 - At the controls, the co-leader is seat 1 in game. Without a registration of their own they hold that seat outside
   the composition and never count as a random who took a slot (a sync records them as that seat's occupant). The tenebris leader's slot is treated like any accepted
   member's: kept omitted until they join, then reopened. So a co-leader without a slot only fits when the recruitment
@@ -210,8 +230,9 @@ member owns the listing tonight), the organiser adds that member as a **co-leade
   Registering for a slot themselves, or a sync, avoids that.
 - If the co-leader is removed or steps down, tenebris answers "none open" on the next poll and the plugin stops
   following it; an Accept or Decline in the meantime gets a `403`, which the plugin explains before refetching.
-- **Open from my listing** always makes you the leader. If you already lead or co-lead an open recruitment, tenebris
-  says so (`409`) and the plugin shows that one.
+- **Open from my listing** as a member makes the party's leader in the game the recruitment's leader, with you as a
+  co-leader (below). If you already lead or co-lead an open recruitment, tenebris says so (`409`) and the plugin shows
+  that one.
 
 ### Opening a recruitment from your listing
 
@@ -222,8 +243,16 @@ as a member, the party's Recruitment Criteria when they're fresh and consistent,
 your client last received it (its details, or a page of the list). With none usable it says why, as the sync does.
 Nothing is sent to the game server, and nothing to tenebris until you confirm.
 
-- **Slots**: your own seat first, then every open seat in order. Every other member already in the party (the party
-  leader included, when that isn't you) is sent as an **occupant**: tenebris gives each a slot of its own, taken by
+- **Who leads it**: as the party leader, you. As a member, the party's leader in the game: the plugin sends their
+  character by name and home world, and whoever claimed it on tenebris leads the recruitment, with you co-leading it
+  from the start (the leader can remove you as a co-leader on its page, and you can step down). When nobody claimed
+  it, that character leads it by name, sitting in its slot as an occupant, and you co-lead it: with no leader on
+  tenebris, its co-leaders add and remove co-leaders, and the last one can't step down (close it instead). The main
+  window then says the leader is **not on tenebris**. Tick **Lead it yourself instead** in the preview to lead it, with
+  the party leader as an occupant: for when they lead or co-lead another open recruitment, or would rather not lead
+  it. The website's form (**Open a recruitment on tenebris**) always has you lead it.
+- **Slots**: the leader's seat first, then every open seat in order. Every other member already in the party (you
+  included, when the party leader leads it) is sent as an **occupant**: tenebris gives each a slot of its own, taken by
   them. Omitted seats are left out. Each seat's jobs are mapped to tenebris job codes; base classes, Blue Mage and
   anything else not level-capped are dropped, and a seat left with no job blocks the draft.
 - **Seated members' jobs** (your slot, and every occupant) are the job the listing records for their seat, i.e. what
@@ -238,10 +267,16 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   party's call, so tanks and melee start without a position, as does a slot taking every healer. Change any of them
   in the preview; a position can only be used once. Syncs send guessed positions for the seats the same way (and
   tenebris never overwrites a position already set).
-- **Changing positions** after opening: the main window's slots table has a position picker on each slot (none, or
-  one of the eight), for the leader and co-leaders. Picking one another slot has moves it, leaving that slot without.
-  Each pick is a tenebris call (`POST /api/plugin/recruitment/labels`); a tenebris that doesn't have it yet answers
-  404, and the plugin says so. The companion panel shows positions without the picker.
+- **Changing positions** after opening: the slots tables, in the main window and the compact panel, have a position
+  picker at the end of each row (none, or one of the eight), for the leader and co-leaders. Picking one another slot
+  has moves it, leaving that slot without. Each pick is a tenebris call (`POST /api/plugin/recruitment/labels`); a
+  tenebris that doesn't have it yet answers 404, and the plugin says so.
+- **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the main
+  window's slots tables, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
+  a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`); a slot
+  held for someone has one to open it again (`…/vacate`, no body). Both answer with the recruitment, 204 when none is
+  open, 409 when the slot is taken (or, for vacate, held for nobody), 422 for jobs the slot doesn't take; a 404 says
+  the tenebris doesn't have them yet.
 - **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
   and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,
@@ -280,7 +315,9 @@ slot, and any reserved ones.
 - It reads, locally, the listing's seats and the party, and sends them in game order: each seated member as an
   occupant (name, home world, and the job their seat records, falling back to their current job as for a draft), each
   open seat with its jobs (mapped like a draft's slots; a seat with no tenebris job, or a member whose job tenebris
-  can't take, stops it with a message), omitted seats left out.
+  can't take, stops it with a message), omitted seats left out. When the seats and the slots tenebris keeps reserved
+  would come to more than 8, an open seat that takes a reserved member's job is taken to be theirs (left open in a
+  private listing for them to join through) and left out too.
 - tenebris then matches each member to their accepted registration, accepts a pending one if they're in, or records
   them as an occupant; keeps or makes the open slots; keeps the slots reserved for accepted members who aren't in the
   party; and drops the rest. Pending registrations on a dropped slot wait without a slot.
@@ -507,9 +544,9 @@ Check, roughly in this order:
 44. **Record as another job**: register on tenebris as SCH, then sit in the party as SGE with the listing up. "tenebris
     is out of date" should list it with **Record as SGE**; Cancel in its confirmation changes nothing, and confirming
     should make the slot SGE only (on the website too) and the change go. Also for an accepted member, not just you.
-45. **No background checks**: with **Check tenebris in the background** off, `/xllog` (or the server's access log)
+45. **No background checks**: with **Auto-refresh** off, `/xllog` (or the server's access log)
     should show no `GET /api/plugin/recruitment` while no Tenebris window is open; opening the main window or the
-    panel should check once ("checked … ago", no "next in"). Tick **Keep checking**: it should check straight away and
+    panel should check once ("checked … ago", no "next in"). Tick **Auto-refresh**: it should check straight away and
     then every interval; untick it: "next in" should go and the checks stop.
 46. **Close**: **Close recruitment…**, then Cancel: nothing changes; then **Close it**: the website should show it
     closed and the plugin "… is closed on tenebris." With a tenebris that doesn't have the endpoint yet, it should say

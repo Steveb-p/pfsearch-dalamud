@@ -17,9 +17,12 @@ namespace Tenebris.Core.Reconciliation;
 /// accepts their current job; if none does they're reported as unplaced.
 /// <para>
 /// A slot's occupant (someone a sync, or opening from the listing, recorded as sitting there without a registration)
-/// is seated while they're in the party. One the leader held the slot for on tenebris by job alone is whoever in the
-/// party plays that job and isn't otherwise accounted for. One the leader held it for who isn't in the party is reserved,
-/// like an accepted member. Any other who has left leaves a stale slot: it's treated as an open seat with that slot's
+/// is seated while they're in the party. One the leader held the slot for on tenebris by name alone (no world) is
+/// whoever in the party has that name, on any world; by job alone, whoever in the party plays that job, or one of the
+/// others they'd swap to (<see cref="Occupant.FlexJobs"/>), and isn't otherwise accounted for. A name that doesn't match exactly matches nobody: <see cref="HeldIdentity"/> asks the
+/// leader instead. As a sync does, accepted members are found first, then occupants by name and world, by name alone,
+/// and by job, so a hold never takes someone another slot is for. One the leader held it for who isn't in the party is
+/// reserved, like an accepted member. Any other who has left leaves a stale slot: it's treated as an open seat with that slot's
 /// jobs, and the result says tenebris wants a sync. Registrations waiting without a slot have no slot, so they change
 /// nothing here.
 /// </para>
@@ -28,6 +31,11 @@ namespace Tenebris.Core.Reconciliation;
 /// runs the listing for a recruitment someone else organised. Without an accepted registration of their own, the local
 /// player holds their seat outside the roster too, and is never taken for a random who took an open slot. The tenebris
 /// leader is matched like any accepted member: seated when in the party, reserved (omitted) until they join.
+/// </para>
+/// <para>
+/// Once no slot is open but some are reserved, the reserved seats open for their members' jobs instead, in a listing
+/// made private with the recruitment's password (<see cref="ReconcileResult.LetInReserved"/>): the party's members
+/// can't be invited from another world, so the listing is how they join, and the password keeps everyone else out.
 /// </para>
 /// </summary>
 public static class Reconciler
@@ -44,22 +52,16 @@ public static class Reconciler
             warnings.Add("This recruitment is closed in tenebris.");
         }
 
-        var roster = recruitment.Slots.Where(s => s.Accepted is { IsAccepted: true }).Select(s => s.Accepted!.Character).ToList();
-        foreach (var slot in recruitment.Slots.OrderBy(s => s.Position))
+        var ordered = recruitment.Slots.OrderBy(s => s.Position).ToList();
+        var holders = Holders(ordered, party, matched);
+        foreach (var slot in ordered)
         {
             var accepted = slot.Accepted is { IsAccepted: true } ? slot.Accepted : null;
             string? staleOccupant = null;
             if (accepted == null && slot.Occupant is { } occupant)
             {
-                var seated = occupant.IsNamed
-                    ? party.FirstOrDefault(m => !matched.Contains(m) && m.IsCharacter(occupant.Name!, occupant.World!))
-                    : party.FirstOrDefault(m => !matched.Contains(m)
-                        && !m.IsLocalPlayer
-                        && !roster.Any(c => m.IsCharacter(c.Name, c.World))
-                        && string.Equals(m.JobCode, occupant.Job, StringComparison.OrdinalIgnoreCase));
-                if (seated != null)
+                if (holders.GetValueOrDefault(slot.Position) is { } seated)
                 {
-                    matched.Add(seated);
                     slots.Add(new DesiredSlot
                     {
                         Position = slot.Position,
@@ -85,6 +87,7 @@ public static class Reconciler
                         MemberName = occupant.Name,
                         MemberWorld = occupant.World,
                         MemberJob = occupant.Job,
+                        MemberFlexJobs = occupant.OtherJobs,
                         IsOccupant = true,
                     });
                     continue;
@@ -119,14 +122,10 @@ public static class Reconciler
             }
 
             var character = accepted.Character;
-            var member = party.FirstOrDefault(m => !matched.Contains(m) && m.IsCharacter(character.Name, character.World));
-            if (member != null)
+            var member = holders.GetValueOrDefault(slot.Position);
+            if (member?.JobCode != null && !string.Equals(member.JobCode, accepted.Job, StringComparison.OrdinalIgnoreCase))
             {
-                matched.Add(member);
-                if (member.JobCode != null && !string.Equals(member.JobCode, accepted.Job, StringComparison.OrdinalIgnoreCase))
-                {
-                    warnings.Add($"{character.NameWithWorld} is on {member.JobCode} in game but registered for slot {Label(slot.Position)} as {accepted.Job}.");
-                }
+                warnings.Add($"{character.NameWithWorld} is on {member.JobCode} in game but registered for slot {Label(slot.Position)} as {accepted.Job}.");
             }
 
             slots.Add(new DesiredSlot
@@ -186,7 +185,54 @@ public static class Reconciler
             warnings.Add($"You're logged in as {self.NameWithWorld}, but this recruitment's leader character is {leader.NameWithWorld}, so that slot stays reserved for it.");
         }
 
-        return new ReconcileResult(slots, unplaced, warnings, outside, syncHints);
+        var letIn = slots.Any(s => s.Kind == SlotKind.Reserved) && slots.All(s => s.Kind != SlotKind.Open);
+        if (letIn)
+        {
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].Kind == SlotKind.Reserved)
+                {
+                    slots[i] = slots[i] with { Mask = slots[i].JoinMask };
+                }
+            }
+
+            if (ListingPassword.ToNumber(recruitment.Password) == null)
+            {
+                warnings.Add("Only reserved members are left to join, through a private listing with the recruitment's password, and it has none: "
+                             + "generate or set one first, then call them in.");
+            }
+        }
+
+        return new ReconcileResult(slots, unplaced, warnings, outside, syncHints, letIn);
+    }
+
+    /// <summary>
+    /// Who in the party sits in which slot, by position, as a sync finds them: accepted members first, then occupants
+    /// by name and world, by name alone, and by job alone (never the local player), each into the first slot they fit.
+    /// </summary>
+    private static Dictionary<int, PartyMember> Holders(IReadOnlyList<Slot> slots, IReadOnlyList<PartyMember> party, HashSet<PartyMember> matched)
+    {
+        var holders = new Dictionary<int, PartyMember>();
+        var accepted = slots.Where(s => s.Accepted is { IsAccepted: true }).ToList();
+        var occupied = slots.Where(s => s.Accepted is not { IsAccepted: true } && s.Occupant != null).ToList();
+
+        Seat(accepted, (s, m) => m.IsCharacter(s.Accepted!.Character.Name, s.Accepted.Character.World));
+        Seat(occupied.Where(s => s.Occupant!.IsNamed), (s, m) => m.IsCharacter(s.Occupant!.Name!, s.Occupant.World!));
+        Seat(occupied.Where(s => s.Occupant is { IsNamed: false, Name: not null }), (s, m) => m.HasName(s.Occupant!.Name!));
+        Seat(occupied.Where(s => s.Occupant!.Name == null), (s, m) => !m.IsLocalPlayer && s.Occupant!.Plays(m.JobCode));
+        return holders;
+
+        void Seat(IEnumerable<Slot> candidates, Func<Slot, PartyMember, bool> fits)
+        {
+            foreach (var slot in candidates)
+            {
+                if (party.FirstOrDefault(m => !matched.Contains(m) && fits(slot, m)) is { } member)
+                {
+                    matched.Add(member);
+                    holders[slot.Position] = member;
+                }
+            }
+        }
     }
 
     /// <summary>One-based, as the game and tenebris' UI number slots.</summary>

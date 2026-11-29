@@ -11,11 +11,16 @@ namespace Tenebris.Game;
 /// Opens the party's own Party Finder window when the player presses the button for it: the Party Finder, then its
 /// Recruit Members button, as by hand. That brings up Recruitment Criteria (the leader's to edit without a listing up,
 /// the party's to view as a member) or, while the leader's listing is up, its details; the plugin reads them as it does
-/// whenever they're open. Runs only from a button press; never submits, edits or closes anything.
+/// whenever they're open. When the Party Finder was open already and pressing the button there brings nothing up, it
+/// closes the Party Finder and opens it again, then presses it once more. Runs only from a button press; never submits
+/// or edits anything.
 /// </summary>
 internal sealed class PartyFinderOpener : IDisposable
 {
     private static readonly TimeSpan ShortcutRefresh = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>How long a press on a Party Finder that was open already gets before it's reopened.</summary>
+    private const int FirstTryMs = 2500;
 
     private readonly IFramework framework;
     private readonly IGameGui gameGui;
@@ -114,8 +119,15 @@ internal sealed class PartyFinderOpener : IDisposable
         string? failure = null;
         try
         {
+            var listWasOpen = await this.framework.RunOnFrameworkThread(() => GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.LookingForGroupAddon)).ConfigureAwait(false);
             failure = await this.framework.RunOnFrameworkThread(this.OpenPartyFinder).ConfigureAwait(false)
-                      ?? await this.PressRecruitMembersAsync(ct).ConfigureAwait(false);
+                      ?? await this.PressRecruitMembersAsync(listWasOpen ? FirstTryMs : PartyFinderUi.WindowTimeoutMs, ct).ConfigureAwait(false);
+            if (failure != null && listWasOpen)
+            {
+                this.log.Information($"[PF open] On the Party Finder that was open already: {failure} Reopening the Party Finder and pressing it again.");
+                failure = await this.ReopenPartyFinderAsync(ct).ConfigureAwait(false)
+                          ?? await this.PressRecruitMembersAsync(PartyFinderUi.WindowTimeoutMs, ct).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -158,10 +170,35 @@ internal sealed class PartyFinderOpener : IDisposable
         return GameUi.ShowPartyFinder(this.gameGui) ? null : "Couldn't open the Party Finder window.";
     }
 
-    /// <returns>Why it didn't open, or null once Recruitment Criteria or the listing's details are open.</returns>
-    private async Task<string?> PressRecruitMembersAsync(CancellationToken ct)
+    /// <summary>Closes the Party Finder, waits for it to go, and opens it again.</summary>
+    /// <returns>Why it couldn't, or null once it's opening again.</returns>
+    private async Task<string?> ReopenPartyFinderAsync(CancellationToken ct)
     {
+        if (!await this.framework.RunOnFrameworkThread(GameUi.HidePartyFinder).ConfigureAwait(false))
+        {
+            return "Couldn't close the Party Finder window to open it again.";
+        }
+
         var deadline = Environment.TickCount64 + PartyFinderUi.WindowTimeoutMs;
+        while (await this.framework.RunOnFrameworkThread(() => this.gameGui.GetAddonByName(PartyFinderUi.LookingForGroupAddon).IsVisible).ConfigureAwait(false))
+        {
+            if (Environment.TickCount64 >= deadline)
+            {
+                return "The Party Finder window didn't close, so it couldn't be opened again.";
+            }
+
+            await Task.Delay(PartyFinderUi.PollStepMs, ct).ConfigureAwait(false);
+        }
+
+        return await this.framework.RunOnFrameworkThread(() => GameUi.ShowPartyFinder(this.gameGui)).ConfigureAwait(false)
+            ? null
+            : "Couldn't open the Party Finder window again.";
+    }
+
+    /// <returns>Why it didn't open, or null once Recruitment Criteria or the listing's details are open.</returns>
+    private async Task<string?> PressRecruitMembersAsync(int timeoutMs, CancellationToken ct)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
         var lastError = "window not open";
         var pressed = false;
         while (Environment.TickCount64 < deadline)

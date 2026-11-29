@@ -150,7 +150,7 @@ public class SeatLayoutPlannerTests
     }
 
     [Fact]
-    public void EverythingReservedWarnsThatNobodyWouldBeRecruited()
+    public void EverythingReservedOpensTheReservedSeatForThem()
     {
         var recruitment = OpenRecruitment() with
         {
@@ -161,7 +161,9 @@ public class SeatLayoutPlannerTests
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
 
         Assert.True(plan.IsValid);
-        Assert.Contains(plan.Warnings, w => w.Contains("recruit nobody"));
+        Assert.DoesNotContain(plan.Warnings, w => w.Contains("recruit nobody"));
+        Assert.Equal(PartyFinderSlotMask.ForJob("DRK"), plan.Seats[1].Mask);
+        Assert.Equal("open for DRK, reserved for Off Tank@Omega to join with the password (slot 2)", plan.Seats[1].Description);
     }
 
     [Fact]

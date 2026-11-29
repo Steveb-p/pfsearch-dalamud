@@ -16,7 +16,7 @@ namespace Tenebris.Services;
 /// <param name="Changes">What differs (the owner's wording, or what a member asks the party leader); every slot when no listing is up.</param>
 /// <param name="Source">For a member: what the comparison read, and how old it is.</param>
 /// <param name="CriteriaWindowOpen">Recruitment Criteria is open: for the owner, the comparison reads what's in that window, not posted yet.</param>
-/// <param name="PrivacyChange">For the owner in the private mode: the listing isn't private with the recruitment's password. Also in <paramref name="Changes"/>.</param>
+/// <param name="PrivacyChange">For the owner: the listing isn't private with the recruitment's password when it should be (the private mode, or only reserved members left), or is when a slot is open for anyone. Also in <paramref name="Changes"/>.</param>
 /// <param name="Freshness">Whether tenebris is up to date with the party in game (what a sync would change); separate from the listing.</param>
 internal sealed record ListingView(
     Recruitment Recruitment,
@@ -113,7 +113,9 @@ internal sealed class ListingTracker(
 
     private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)
     {
-        var privatePassword = config.PrivateWithPassword ? recruitment.Password : null;
+        // Private with the password in the private mode, or while only reserved members are left to join.
+        var wantPrivate = config.PrivateWithPassword || result.LetInReserved;
+        var privatePassword = wantPrivate ? recruitment.Password : null;
         if (!GameUi.IsRecruiting())
         {
             var posting = ListingDiff.WithoutListing(result.Slots).ToList();
@@ -131,7 +133,11 @@ internal sealed class ListingTracker(
             ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
         var freshness = TenebrisFreshness.Compare(recruitment, result, listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null);
-        var privacy = privatePassword != null && listingReader.ReadPrivacy() is { } live ? ListingPassword.Compare(privatePassword, live) : null;
+        var live = listingReader.ReadPrivacy();
+        var privacy = live == null ? null
+            : wantPrivate ? ListingPassword.Compare(privatePassword, live)
+            : result.Slots.Any(s => s.Kind == SlotKind.Open) ? ListingPassword.ComparePublic(recruitment.Password, live)
+            : null;
         var changes = privacy == null ? comparison.ForOwner() : [.. comparison.ForOwner(), privacy];
         return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy, freshness);
     }
@@ -183,9 +189,11 @@ internal sealed class ListingTracker(
             return;
         }
 
-        var syncable = fresh.Where(c => c.Correction == null).ToList();
+        var asking = fresh.Where(c => c.LikelyIdentities.Any()).ToList();
+        var syncable = fresh.Where(c => c.Correction == null && !asking.Contains(c)).ToList();
         var parts = fresh.Where(c => c.Correction != null)
             .Select(c => $"{c.Short}: press \"Record as {c.Correction!.Job}\" in /tenebris.")
+            .Concat(asking.Select(c => $"{c.Short}: is this {c.LikelyIdentities.First().HeldFor}? Answer in /tenebris, then update tenebris from the game."))
             .ToList();
         if (syncable.Count > 0)
         {

@@ -89,12 +89,16 @@ public sealed record ListingComparison(
         var slot = m.Slot is { } s ? $"Slot {Reconciler.Label(s.Position)}: " : "";
         return m.Kind switch
         {
-            ChangeKind.JobsDiffer => $"{slot}open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}, but the listing's seat takes {PartyFinderSlotMask.Describe(m.Actual!.Value)}",
-            ChangeKind.SeatToOpen => $"{slot}open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}, but the listing omits that seat",
-            _ when m.Slot != null => $"{slot}omit it, reserved for {m.Slot.MemberNameWithWorld} ({m.Slot.MemberJob}), who isn't in the party yet; the listing has {ListingDiff.SeatName(m.Actual!.Value)} instead",
+            ChangeKind.JobsDiffer => $"{slot}open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{LetIn(m)}, but the listing's seat takes {PartyFinderSlotMask.Describe(m.Actual!.Value)}",
+            ChangeKind.SeatToOpen => $"{slot}open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{LetIn(m)}, but the listing omits that seat",
+            _ when m.Slot != null => $"{slot}omit it, {m.Slot.ReservedFor}{(m.Slot.MemberName != null ? $" ({m.Slot.MemberJob})" : "")}, who isn't in the party yet; the listing has {ListingDiff.SeatName(m.Actual!.Value)} instead",
             _ => $"The listing has {ListingDiff.SeatName(m.Actual!.Value)} that no open slot needs: omit it",
         };
     }
+
+    /// <summary>", for Solan Ambry@Shiva to join", for a reserved seat opened for its member.</summary>
+    private static string LetIn(SeatMismatch m)
+        => m.Slot is { IsLetIn: true } s ? $", for {s.Member} to join" : "";
 
     private static string AskLeader(SeatMismatch m)
     {
@@ -103,7 +107,7 @@ public sealed record ListingComparison(
         {
             ChangeKind.JobsDiffer => $"Ask the party leader to change {ListingDiff.SeatName(m.Actual!.Value)} to take {PartyFinderSlotMask.Describe(m.Expected!.Value)}{slot}",
             ChangeKind.SeatToOpen => $"Ask the party leader to open a seat for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{slot}",
-            _ when m.Slot != null => $"Ask the party leader to omit {ListingDiff.SeatName(m.Actual!.Value)} (reserved for {m.Slot.MemberNameWithWorld}, who isn't in the party yet)",
+            _ when m.Slot != null => $"Ask the party leader to omit {ListingDiff.SeatName(m.Actual!.Value)} ({m.Slot.ReservedFor}, who isn't in the party yet)",
             _ => $"Ask the party leader to omit {ListingDiff.SeatName(m.Actual!.Value)}: the recruitment has no open slot for it",
         };
     }
@@ -147,10 +151,13 @@ public static class ListingDiff
         var free = seats.Where(s => !s.Occupied).ToList();
         var extra = free.Where(s => s.Mask != PartyFinderSlotMask.Omitted).Select(s => s.Mask).ToList();
 
-        // Same masks match, whatever seat they're in.
+        // Same masks match, whatever seat they're in. A reserved member's seat in a private listing may take more than
+        // their job: only those with the password join, so a tank seat does for a DRK.
         foreach (var seat in missing.ToList())
         {
-            var index = extra.IndexOf(seat.Mask!.Value);
+            var wanted = seat.Mask!.Value;
+            var letIn = bySlot[seat.Position!.Value].IsLetIn;
+            var index = extra.FindIndex(mask => mask == wanted || (letIn && (mask & wanted) == wanted));
             if (index >= 0)
             {
                 extra.RemoveAt(index);

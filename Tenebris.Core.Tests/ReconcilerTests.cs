@@ -268,6 +268,32 @@ public class OccupantTests
     }
 
     [Fact]
+    public void AHoldByNameAloneNeverTakesAnAcceptedMemberOfThatName()
+    {
+        var recruitment = OpenRecruitment(
+            new Slot { Position = 2, AcceptedJobs = ["WHM"], Occupant = new Occupant("Some One", null, "WHM", Held: true) },
+            TakenSlot(3, ["SCH", "SGE"], Accepted(41, 3, Char(9, "Some One", "Phoenix"), "SCH")));
+
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("Some One", "Phoenix", "SCH")]);
+
+        Assert.Equal(SlotKind.Reserved, result.Slots.Single(s => s.Position == 2).Kind);
+        Assert.Equal(SlotKind.Seated, result.Slots.Single(s => s.Position == 3).Kind); // as a sync seats them: registrations first
+    }
+
+    [Fact]
+    public void AHoldByJobAloneNeverTakesSomeoneAnotherHoldNames()
+    {
+        var recruitment = OpenRecruitment(
+            new Slot { Position = 1, AcceptedJobs = ["GNB"], Occupant = new Occupant(null, null, "GNB", Held: true) },
+            new Slot { Position = 4, AcceptedJobs = ["DRK"], Occupant = new Occupant("Solan Ambry", null, "DRK", Held: true) });
+
+        var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember("Solan Ambry", "Shiva", "GNB")]);
+
+        Assert.Equal(SlotKind.Reserved, result.Slots.Single(s => s.Position == 1).Kind);
+        Assert.Equal("Solan Ambry@Shiva", result.Slots.Single(s => s.Position == 4).MemberNameWithWorld); // as a sync seats him: by name first
+    }
+
+    [Fact]
     public void AnOccupantWhoLeftLeavesAStaleSlotTreatedAsOpenWithAHintToSync()
     {
         var result = Reconciler.Compute(WithOccupant(RandomSam), [LeaderInParty()]);

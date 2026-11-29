@@ -89,7 +89,8 @@ public sealed record CriteriaCheck(bool Usable, string Reason, bool BelongsToPar
 /// </summary>
 public static class CriteriaSyncBuilder
 {
-    public static SyncDraft Build(CriteriaSnapshot criteria, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now)
+    /// <param name="reservedJobs">For each reserved slot, the jobs its member joins as: open seats left for them aren't sent (<see cref="ReservedSeats"/>).</param>
+    public static SyncDraft Build(CriteriaSnapshot criteria, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now, IReadOnlyList<ulong>? reservedJobs = null)
     {
         var check = CriteriaCheck.Evaluate(criteria, party, now);
         if (!check.Usable)
@@ -101,6 +102,10 @@ public static class CriteriaSyncBuilder
         var byId = party.Where(m => m.ContentId != 0).ToDictionary(m => m.ContentId);
         var seats = new List<SyncSeat>();
         var seatJobs = new List<SeatJob?>();
+        var aside = ReservedSeats.SetAside(
+            criteria.Seats.Where(s => s.MemberContentId == 0 && s.Mask != Jobs.PartyFinderSlotMask.Omitted).Select(s => (s.Index, s.Mask)).ToList(),
+            criteria.Seats.Count(s => s.MemberContentId != 0),
+            reservedJobs ?? []);
         foreach (var seat in criteria.Seats.OrderBy(s => s.Index))
         {
             if (seat.MemberContentId != 0)
@@ -121,7 +126,7 @@ public static class CriteriaSyncBuilder
                 continue;
             }
 
-            if (seat.Mask == Jobs.PartyFinderSlotMask.Omitted)
+            if (seat.Mask == Jobs.PartyFinderSlotMask.Omitted || aside.Contains(seat.Index))
             {
                 continue;
             }
@@ -137,7 +142,7 @@ public static class CriteriaSyncBuilder
             seatJobs.Add(null);
         }
 
-        var total = criteria.Seats.Count(s => s.MemberContentId != 0 || s.Mask != Jobs.PartyFinderSlotMask.Omitted) + reservedSlots;
+        var total = criteria.Seats.Count(s => s.MemberContentId != 0 || s.Mask != Jobs.PartyFinderSlotMask.Omitted) - aside.Count + reservedSlots;
         if (total > RecruitmentDraftBuilder.MaxSlots)
         {
             blockers.Add($"The criteria's {total - reservedSlots} seat(s) plus {reservedSlots} slot(s) reserved for accepted members who aren't in the party make {total}; "

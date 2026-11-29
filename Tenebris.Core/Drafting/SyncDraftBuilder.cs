@@ -36,10 +36,15 @@ public static class SyncDraftBuilder
     /// reserved slots). Only for the 8-slot check; tenebris decides.
     /// </param>
     /// <param name="partySize">The listing's seat count (<c>NumberOfSlotsInMainParty</c>), for guessing positions; defaults to the seats given.</param>
-    public static SyncDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, int reservedSlots, int? partySize = null)
+    /// <param name="reservedJobs">For each reserved slot, the jobs its member joins as: open seats left for them aren't sent (<see cref="ReservedSeats"/>).</param>
+    public static SyncDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, int reservedSlots, int? partySize = null, IReadOnlyList<ulong>? reservedJobs = null)
     {
         var blockers = new List<string>();
         var seating = ListingSeating.Resolve(listing, party);
+        var aside = ReservedSeats.SetAside(
+            seating.Seats.Where(s => s.Kind == SeatKind.Open).Select(s => (s.Index, s.Mask)).ToList(),
+            seating.Seats.Count(s => s.Kind == SeatKind.Member),
+            reservedJobs ?? []);
         blockers.AddRange(ListingSeating.OwnListingProblems(seating, party));
         var seats = new List<SyncSeat>();
         var seatJobs = new List<SeatJob?>();
@@ -59,6 +64,9 @@ public static class SyncDraftBuilder
                         blockers.Add(problem);
                     }
 
+                    break;
+
+                case SeatKind.Open when aside.Contains(seat.Index):
                     break;
 
                 case SeatKind.Open:
@@ -82,7 +90,7 @@ public static class SyncDraftBuilder
             blockers.Add("The listing has no seats to send.");
         }
 
-        var total = seating.Seats.Count(s => s.Kind != SeatKind.Omitted) + reservedSlots;
+        var total = seating.Seats.Count(s => s.Kind != SeatKind.Omitted) - aside.Count + reservedSlots;
         if (total > RecruitmentDraftBuilder.MaxSlots)
         {
             blockers.Add($"The listing's {total - reservedSlots} seat(s) plus {reservedSlots} slot(s) reserved for accepted members who aren't in the party make {total}; "

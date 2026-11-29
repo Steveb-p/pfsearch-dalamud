@@ -6,8 +6,12 @@ using Dalamud.Interface;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility;
+using Tenebris.Core.Drafting;
+using Tenebris.Core.Model;
 using Tenebris.Core.Ui;
 using Tenebris.Game;
 using Tenebris.Services;
@@ -212,28 +216,20 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         {
             case RecruitmentState.Unknown:
                 ImGui.TextDisabled(snapshot.Error ?? "Checking tenebris…");
-                this.panels.DrawChecking(snapshot, compact: true);
+                ImGui.Separator();
+                this.DrawFooter(null, snapshot);
                 return;
             case RecruitmentState.NoneOpen:
-                RecruitmentPanels.DrawClosed(snapshot);
-                ImGui.TextUnformatted("No open recruitment.");
-                this.panels.DrawOpenRecruitment(compact: true);
-                this.panels.DrawOpenPartyFinder();
-                if (ImGui.SmallButton("Open Tenebris"))
-                {
-                    this.openMainWindow();
-                }
-
-                this.panels.DrawChecking(snapshot, compact: true);
+                this.DrawNoRecruitment(snapshot);
                 return;
         }
 
         var recruitment = snapshot.Recruitment!;
-        ImGui.TextUnformatted(recruitment.Title);
-        if (recruitment.Full)
+        this.panels.DrawTitle(recruitment.Title);
+        if (recruitment.Full || recruitment.IsClosedAt(DateTimeOffset.UtcNow))
         {
             ImGui.SameLine();
-            ImGui.TextColored(Dalamud.Interface.Colors.ImGuiColors.HealerGreen, "[Full]");
+            UiKit.Chip(recruitment.IsClosedAt(DateTimeOffset.UtcNow) ? "Closed" : "Full", recruitment.IsClosedAt(DateTimeOffset.UtcNow) ? UiKit.Red : UiKit.Green);
         }
 
         if (recruitment.Duty != null)
@@ -242,28 +238,97 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         }
 
         this.panels.DrawPassword(recruitment, snapshot, compact: true);
-        this.panels.DrawSlotsTable(recruitment, compact: true);
+        var counts = this.panels.SlotCountsText(recruitment);
+        UiKit.RightAligned("##counts", () =>
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled(counts);
+        });
+
+        this.panels.DrawSlotsCompact(recruitment, snapshot);
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);
         ImGui.Separator();
         var view = this.panels.CurrentView(recruitment);
         this.panels.DrawListingStatusCompact(view);
-        this.panels.DrawFreshness(view, snapshot, compact: true);
+        this.panels.DrawFreshnessCompact(view, snapshot);
         this.panels.DrawOpenPartyFinder();
         this.panels.DrawSync(snapshot, compact: true);
-        this.panels.DrawClose(recruitment, snapshot);
-        if (ImGui.SmallButton("Open Tenebris"))
+        ImGui.Separator();
+        if (this.panels.CloseRequested(recruitment))
+        {
+            this.panels.DrawCloseConfirmation(recruitment);
+            return;
+        }
+
+        this.DrawFooter(recruitment, snapshot);
+    }
+
+    private void DrawNoRecruitment(SessionSnapshot snapshot)
+    {
+        RecruitmentPanels.DrawClosed(snapshot);
+        ImGui.TextUnformatted("No open recruitment.");
+        var source = this.panels.DraftSource();
+        this.panels.DrawOpenFromListing(source, primary: true);
+        ImGui.SameLine();
+        this.panels.DrawOpenOnWebsite(source, "On tenebris");
+        if (source.Kind == SyncSourceKind.None)
+        {
+            UiText.Wrapped(UiKit.Grey, source.Reason);
+        }
+
+        if (this.panels.OpenFromListingError is { } error)
+        {
+            UiText.Error(error);
+        }
+
+        this.panels.DrawOpenPartyFinder();
+        ImGui.Separator();
+        this.DrawFooter(null, snapshot);
+    }
+
+    /// <summary>Open the window, the recruitment on tenebris and Refresh as icons, when it was checked, and Close.</summary>
+    private void DrawFooter(Recruitment? recruitment, SessionSnapshot snapshot)
+    {
+        if (UiKit.IconButton("##openMain", FontAwesomeIcon.WindowMaximize, "Opens the plugin's Tenebris window."))
         {
             this.openMainWindow();
         }
 
-        if (ImGui.IsItemHovered())
+        if (recruitment != null)
         {
-            ImGui.SetTooltip("Opens the plugin's Tenebris window.");
+            ImGui.SameLine(0, 4 * UiKit.Scale);
+            var url = WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id);
+            if (UiKit.IconButton("##browser", FontAwesomeIcon.ExternalLinkAlt, "Opens this recruitment on the tenebris website:\n" + url))
+            {
+                Util.OpenLink(url);
+            }
         }
 
+        ImGui.SameLine(0, 4 * UiKit.Scale);
+        this.panels.DrawRefreshButton();
         ImGui.SameLine();
-        UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
-        this.panels.DrawChecking(snapshot, compact: true);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false).Replace("checked ", ""));
+        UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true)
+                      + (this.config.BackgroundChecks ? "" : "\nAuto-refresh is off (in the Tenebris window)."));
+        if (recruitment == null)
+        {
+            return;
+        }
+
+        const string close = "Close…";
+        UiKit.RightAligned("##close", () =>
+        {
+            using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, UiKit.Grey))
+            {
+                this.panels.DrawCloseButton(recruitment, snapshot, close);
+            }
+        });
+
+        if (!snapshot.Close.Busy && snapshot.Close is { Failed: true, Message: { } closeError })
+        {
+            UiText.Error(closeError);
+        }
     }
 }

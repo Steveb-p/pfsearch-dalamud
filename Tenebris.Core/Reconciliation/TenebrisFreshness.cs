@@ -32,7 +32,14 @@ public enum StaleKind
 /// <param name="Short">For a notification: "Mina Vari joined".</param>
 /// <param name="Key">Stable identity, to notify once per difference.</param>
 /// <param name="Correction">What fixes it when a sync can't: recording an accepted member on the job they sit on.</param>
-public sealed record StaleChange(StaleKind Kind, int? Position, string Description, string Short, string Key, JobCorrection? Correction = null);
+public sealed record StaleChange(StaleKind Kind, int? Position, string Description, string Short, string Key, JobCorrection? Correction = null)
+{
+    /// <summary>For someone tenebris has no slot for: the slots held for someone not in the party who may be them.</summary>
+    public IReadOnlyList<HeldIdentity> Identities { get; init; } = [];
+
+    /// <summary>The held slots their name fits, to ask the leader about.</summary>
+    public IEnumerable<HeldIdentity> LikelyIdentities => this.Identities.Where(i => i.Likely);
+}
 
 /// <summary>
 /// Recording an accepted member on the job their seat records, which their slot then takes alone (a sync keeps an
@@ -61,6 +68,8 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                 ? $"slot {Reconciler.Label(position)} ({slot.Label})"
                 : $"slot {Reconciler.Label(position)}";
 
+        IReadOnlyList<HeldIdentity> HeldFor(string name, string world) => HeldIdentity.Candidates(name, world, result.Slots, SlotName);
+
         var changes = new List<StaleChange>();
         foreach (var desired in result.Slots.OrderBy(s => s.Position))
         {
@@ -71,7 +80,10 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                 case SlotKind.Seated when !desired.IsRosterMember && !desired.IsOccupant:
                     changes.Add(new StaleChange(StaleKind.JoinedOpenSlot, desired.Position,
                         $"{name} ({desired.MemberJob}) joined into {SlotName(desired.Position)}; tenebris still shows it open",
-                        $"{desired.MemberName} joined", $"joined|{name}|{desired.Position}"));
+                        $"{desired.MemberName} joined", $"joined|{name}|{desired.Position}")
+                    {
+                        Identities = HeldFor(desired.MemberName!, desired.MemberWorld!),
+                    });
                     break;
 
                 case SlotKind.Seated when desired.IsOccupant && slot?.Occupant is { Held: true, InParty: false }:
@@ -118,7 +130,10 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
         {
             changes.Add(new StaleChange(StaleKind.NoSlot, null,
                 $"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party, but tenebris has no slot for them",
-                $"{member.Name} joined", $"no-slot|{member.NameWithWorld}"));
+                $"{member.Name} joined", $"no-slot|{member.NameWithWorld}")
+            {
+                Identities = HeldFor(member.Name, member.World),
+            });
         }
 
         return new TenebrisFreshness(changes);

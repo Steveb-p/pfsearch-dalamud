@@ -55,6 +55,8 @@ internal sealed record SessionSnapshot(
     ActionStatus CallIn,
     ActionStatus Labels,
     ActionStatus Job,
+    ActionStatus Held,
+    ActionStatus Slots,
     ActionStatus Close,
     bool TokenRejected);
 
@@ -88,7 +90,12 @@ internal sealed class TenebrisSession : IDisposable
     private ActionStatus callIn = ActionStatus.Idle;
     private ActionStatus labels = ActionStatus.Idle;
     private ActionStatus job = ActionStatus.Idle;
+    private ActionStatus held = ActionStatus.Idle;
+    private ActionStatus slots = ActionStatus.Idle;
     private ActionStatus close = ActionStatus.Idle;
+
+    // "Not them" answers to "is this who you held the slot for?", by recruitment and HeldIdentity.Key.
+    private readonly HashSet<string> dismissedIdentities = [];
     private bool tokenRejected;
 
     // Pending registrations already seen in the open recruitment, so only new ones notify.
@@ -123,7 +130,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
                 this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job,
-                this.close, this.tokenRejected);
+                this.held, this.slots, this.close, this.tokenRejected);
         }
     }
 
@@ -156,6 +163,8 @@ internal sealed class TenebrisSession : IDisposable
             this.actionError = null;
             this.tokenRejected = false;
             this.close = ActionStatus.Idle;
+            this.held = ActionStatus.Idle;
+            this.slots = ActionStatus.Idle;
             this.state = RecruitmentState.Unknown;
             this.recruitment = null;
             this.knownPending = null;
@@ -468,71 +477,12 @@ internal sealed class TenebrisSession : IDisposable
             return;
         }
 
-        lock (this.gate)
-        {
-            if (this.labels.Busy)
-            {
-                return;
-            }
-
-            this.labels = new ActionStatus(true, null, false);
-        }
-
-        var connection = this.config.GetConnection();
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var result = await this.api.SetLabelsAsync(connection, changes, this.cts.Token).ConfigureAwait(false);
-                if (result.Fresh is { } seed)
-                {
-                    this.poller.Seed(seed);
-                }
-
-                lock (this.gate)
-                {
-                    if (result.Fresh is { } fresh)
-                    {
-                        this.SetRecruitment(fresh.Recruitment, notify: false);
-                        this.error = null;
-                        this.labels = ActionStatus.Idle;
-                    }
-                    else
-                    {
-                        this.SetNoneOpen();
-                        this.labels = new ActionStatus(false, "You have no open recruitment on tenebris.", true);
-                    }
-                }
-            }
-            catch (TenebrisApiException e)
-            {
-                // 409: changed at the same moment (fetched again below); 404: this tenebris doesn't have the endpoint yet.
-                var message = e.Kind == TenebrisErrorKind.Conflict
-                    ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
-                    : e.Message;
-                lock (this.gate)
-                {
-                    this.labels = new ActionStatus(false, message, true);
-                }
-
-                if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.Forbidden)
-                {
-                    this.poller.ForgetETag();
-                    this.poller.Poke();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e) when (!this.cts.IsCancellationRequested)
-            {
-                this.log.Error(e, "Changing positions failed unexpectedly");
-                lock (this.gate)
-                {
-                    this.labels = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
-                }
-            }
-        });
+        this.CallForRecruitment(
+            () => this.labels, status => this.labels = status, "Changing positions",
+            (connection, token) => this.api.SetLabelsAsync(connection, changes, token),
+            e => e.Kind == TenebrisErrorKind.Conflict
+                ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                : e.Message);
     }
 
     public void ResetCallInStatus()
@@ -803,15 +753,100 @@ internal sealed class TenebrisSession : IDisposable
     /// slot then takes alone. Only once the leader has confirmed it.
     /// </summary>
     public void RecordJob(JobCorrection correction)
+        => this.CallForRecruitment(
+            () => this.job, status => this.job = status, "Recording a job",
+            async (connection, token) => new RecruitmentFetchResult(RecruitmentFetchKind.Fresh,
+                await this.api.RecordJobAsync(connection, correction.RegistrationId, correction.Job, token).ConfigureAwait(false)),
+            e => $"Recording {correction.Name} as {correction.Job} failed: " + e.Kind switch
+            {
+                TenebrisErrorKind.Conflict => $"{e.Message} Fetched the recruitment again; check, then try again.",
+                // The registration is gone, or this tenebris doesn't have the endpoint yet.
+                TenebrisErrorKind.NotFound => "tenebris didn't find it: the registration is gone, or this tenebris doesn't record jobs yet.",
+                _ => e.Message,
+            },
+            () => this.log.Information($"Recorded {correction.Name} as {correction.Job} (registration {correction.RegistrationId})."));
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/held</c>: records the party member as who the slot is held for, by their name and
+    /// home world, so the plugin and a sync seat them there. Only on the leader's answer that it's them.
+    /// </summary>
+    public void NameHeld(HeldIdentity identity)
+        => this.CallForRecruitment(
+            () => this.held, status => this.held = status, "Naming who a slot is held for",
+            (connection, token) => this.api.NameHeldAsync(connection, identity.Position, identity.Hold, identity.Name, identity.World, token),
+            e => $"Recording {identity.NameWithWorld} for {identity.Slot} failed: " + (e.Kind == TenebrisErrorKind.Conflict
+                // 409: the slot isn't held for who it was any more, or changed at the same moment.
+                ? $"{e.Message} Fetched the recruitment again; check, then try again."
+                : e.Message),
+            () => this.log.Information($"Recorded {identity.Slot}, held for {identity.HeldFor}, as {identity.NameWithWorld}."));
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/slots/{position}/occupy</c>: holds an open slot for someone who isn't on tenebris,
+    /// as the website does. Only on the leader's press.
+    /// </summary>
+    /// <param name="slot">"slot 3 (MT)", for the messages.</param>
+    public void OccupySlot(int position, string slot, IReadOnlyList<string> jobs, string? name, string? world)
+        => this.CallForRecruitment(
+            () => this.slots, status => this.slots = status, "Holding a slot",
+            (connection, token) => this.api.OccupySlotAsync(connection, position, jobs, name, world, token),
+            e => $"Holding {slot} failed: " + (e.Kind == TenebrisErrorKind.Conflict
+                ? $"{e.Message} Fetched the recruitment again; check, then try again."
+                : e.Message),
+            () => this.log.Information($"Held {slot} for {(string.IsNullOrWhiteSpace(name) ? "someone" : name)} on {string.Join("/", jobs)}."));
+
+    /// <summary><c>POST /api/plugin/recruitment/slots/{position}/vacate</c>: stops holding a slot, opening it again. Only on the leader's press.</summary>
+    public void VacateSlot(int position, string slot)
+        => this.CallForRecruitment(
+            () => this.slots, status => this.slots = status, "Freeing a slot",
+            (connection, token) => this.api.VacateSlotAsync(connection, position, token),
+            e => $"Opening {slot} again failed: " + (e.Kind == TenebrisErrorKind.Conflict
+                ? $"{e.Message} Fetched the recruitment again; check, then try again."
+                : e.Message),
+            () => this.log.Information($"Opened {slot} again."));
+
+    /// <summary>The leader said the party member isn't who the slot is held for: stop asking, for this recruitment.</summary>
+    public void DismissIdentity(HeldIdentity identity)
     {
         lock (this.gate)
         {
-            if (this.job.Busy)
+            this.dismissedIdentities.Add(this.IdentityKey(identity));
+        }
+    }
+
+    public bool IsDismissed(HeldIdentity identity)
+    {
+        lock (this.gate)
+        {
+            return this.dismissedIdentities.Contains(this.IdentityKey(identity));
+        }
+    }
+
+    private string IdentityKey(HeldIdentity identity) => $"{this.recruitment?.Id}|{identity.Key}";
+
+    /// <summary>
+    /// Runs a tenebris call answering with the open recruitment, one at a time for its action: takes the recruitment it
+    /// answers with, or puts the failure in the action's status, and fetches the recruitment again after a 403, 404 or
+    /// 409.
+    /// </summary>
+    /// <param name="what">"Recording a job", for the log.</param>
+    /// <param name="failed">The status message for a failed call.</param>
+    /// <param name="succeeded">Once the recruitment is taken.</param>
+    private void CallForRecruitment(
+        Func<ActionStatus> status,
+        Action<ActionStatus> setStatus,
+        string what,
+        Func<TenebrisConnection, CancellationToken, Task<RecruitmentFetchResult>> call,
+        Func<TenebrisApiException, string> failed,
+        Action? succeeded = null)
+    {
+        lock (this.gate)
+        {
+            if (status().Busy)
             {
                 return;
             }
 
-            this.job = new ActionStatus(true, null, false);
+            setStatus(new ActionStatus(true, null, false));
         }
 
         var connection = this.config.GetConnection();
@@ -819,28 +854,37 @@ internal sealed class TenebrisSession : IDisposable
         {
             try
             {
-                var result = await this.api.RecordJobAsync(connection, correction.RegistrationId, correction.Job, this.cts.Token).ConfigureAwait(false);
-                this.poller.Seed(result);
-                lock (this.gate)
+                var result = await call(connection, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } seed)
                 {
-                    this.SetRecruitment(result.Recruitment, notify: false);
-                    this.job = ActionStatus.Idle;
+                    this.poller.Seed(seed);
                 }
 
-                this.log.Information($"Recorded {correction.Name} as {correction.Job} (registration {correction.RegistrationId}).");
+                lock (this.gate)
+                {
+                    if (result.Fresh is { } fresh)
+                    {
+                        this.SetRecruitment(fresh.Recruitment, notify: false);
+                        this.error = null;
+                        setStatus(ActionStatus.Idle);
+                    }
+                    else
+                    {
+                        this.SetNoneOpen();
+                        setStatus(new ActionStatus(false, "You have no open recruitment on tenebris.", true));
+                    }
+                }
+
+                if (result.Fresh != null)
+                {
+                    succeeded?.Invoke();
+                }
             }
             catch (TenebrisApiException e)
             {
-                // 404: the registration is gone, or this tenebris doesn't have the endpoint yet.
-                var message = e.Kind switch
-                {
-                    TenebrisErrorKind.Conflict => $"{e.Message} Fetched the recruitment again; check, then try again.",
-                    TenebrisErrorKind.NotFound => "tenebris didn't find it: the registration is gone, or this tenebris doesn't record jobs yet.",
-                    _ => e.Message,
-                };
                 lock (this.gate)
                 {
-                    this.job = new ActionStatus(false, $"Recording {correction.Name} as {correction.Job} failed: {message}", true);
+                    setStatus(new ActionStatus(false, failed(e), true));
                 }
 
                 if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.NotFound or TenebrisErrorKind.Forbidden)
@@ -854,10 +898,10 @@ internal sealed class TenebrisSession : IDisposable
             }
             catch (Exception e) when (!this.cts.IsCancellationRequested)
             {
-                this.log.Error(e, "Recording a job failed unexpectedly");
+                this.log.Error(e, $"{what} failed unexpectedly");
                 lock (this.gate)
                 {
-                    this.job = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                    setStatus(new ActionStatus(false, $"Unexpected error: {e.Message}", true));
                 }
             }
         });
@@ -983,6 +1027,16 @@ internal sealed class TenebrisSession : IDisposable
     /// <summary>Caller holds the lock.</summary>
     private void SetRecruitment(Recruitment fresh, bool notify)
     {
+        if (this.recruitment?.Id != fresh.Id && !this.held.Busy)
+        {
+            this.held = ActionStatus.Idle; // a failure naming a slot was about another recruitment
+        }
+
+        if (this.recruitment?.Id != fresh.Id && !this.slots.Busy)
+        {
+            this.slots = ActionStatus.Idle;
+        }
+
         this.state = RecruitmentState.Open;
         this.recruitment = fresh;
 
@@ -995,7 +1049,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.notifications.Enqueue(
                     "New registration",
                     registration.Position is { } wanted
-                        ? $"{registration.Character.NameWithWorld} wants slot {wanted + 1} as {registration.Job} in \"{fresh.Title}\"."
+                        ? $"{registration.Character.NameWithWorld} wants {(fresh.GetSlot(wanted)?.Label is { } label ? $"the {label} slot" : "a slot")} as {registration.Job} in \"{fresh.Title}\"."
                         : $"{registration.Character.NameWithWorld} is waiting without a slot as {registration.Job} in \"{fresh.Title}\".",
                     NotificationType.Info);
             }

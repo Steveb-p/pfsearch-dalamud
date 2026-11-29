@@ -54,6 +54,15 @@ public static class ListingPassword
             : Change("password", password!, $"The listing's password is {current.ToString(CultureInfo.InvariantCulture)}, not the recruitment's {password}");
     }
 
+    /// <summary>
+    /// A listing still private with the recruitment's password once a slot is open for anyone again (the reserved
+    /// members it was made private for joined, or someone left): nobody without the password can take it.
+    /// </summary>
+    public static PendingChange? ComparePublic(string? password, ListingPrivacy live)
+        => ToNumber(password) is { } wanted && live is { IsPrivate: true, Password: { } current } && current == wanted
+            ? Change("public", password!, $"The listing is still private with the recruitment's password {password}, but a slot is open for anyone: make it public")
+            : null;
+
     private static PendingChange Change(string what, string password, string description)
         => new(-1, ChangeKind.PrivacyDiffers, true, description, $"{ChangeKind.PrivacyDiffers}|{what}|{password}");
 }

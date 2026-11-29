@@ -105,7 +105,7 @@ public static class SeatLayoutPlanner
             return new SeatLayoutPlan([], errors, warnings);
         }
 
-        if (open.Count == 0)
+        if (open.Count == 0 && !desired.Any(s => s.IsLetIn))
         {
             warnings.Add("No slot is open: the listing would recruit nobody, and the game may refuse to post it.");
         }
@@ -133,8 +133,11 @@ public static class SeatLayoutPlanner
             if (reservedIndex < reserved.Count)
             {
                 var slot = reserved[reservedIndex++];
-                seats.Add(new SeatAssignment(seat, PartyFinderSlotMask.Omitted, slot.Position,
-                    $"omitted, reserved for {slot.MemberNameWithWorld} (slot {Reconciler.Label(slot.Position)})"));
+                seats.Add(slot.IsLetIn
+                    ? new SeatAssignment(seat, slot.Mask, slot.Position,
+                        $"open for {PartyFinderSlotMask.Describe(slot.Mask)}, {slot.ReservedFor} to join with the password (slot {Reconciler.Label(slot.Position)})")
+                    : new SeatAssignment(seat, PartyFinderSlotMask.Omitted, slot.Position,
+                        $"omitted, {slot.ReservedFor} (slot {Reconciler.Label(slot.Position)})"));
                 continue;
             }
 

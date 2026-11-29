@@ -20,12 +20,13 @@ public static class MemberSyncBuilder
 {
     /// <param name="party">Everyone in the party in party order, with the party leader marked.</param>
     /// <param name="reservedSlots">Slots tenebris will keep on top of the seats (accepted members not in the party).</param>
-    public static SyncDraft Build(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now)
+    /// <param name="reservedJobs">For each reserved slot, the jobs its member joins as: open seats left for them aren't sent (<see cref="ReservedSeats"/>).</param>
+    public static SyncDraft Build(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now, IReadOnlyList<ulong>? reservedJobs = null)
     {
-        return BuildSeats(listing, party, reservedSlots, now).WithGuessedLabels(listing.PartySize);
+        return BuildSeats(listing, party, reservedSlots, now, reservedJobs ?? []).WithGuessedLabels(listing.PartySize);
     }
 
-    private static SyncDraft BuildSeats(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now)
+    private static SyncDraft BuildSeats(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now, IReadOnlyList<ulong> reservedJobs)
     {
         var blockers = new List<string>();
         var warnings = new List<string>();
@@ -60,6 +61,10 @@ public static class MemberSyncBuilder
         var exact = filled.All(s => s.MemberContentId != 0 && byId.ContainsKey(s.MemberContentId))
                     && filled.Select(s => s.MemberContentId).Distinct().Count() == filled.Count;
 
+        var aside = ReservedSeats.SetAside(
+            shown.Select((s, i) => (Seat: s, Index: i)).Where(x => !x.Seat.IsFilled && x.Seat.Mask != PartyFinderSlotMask.Omitted).Select(x => (x.Index, x.Seat.Mask)).ToList(),
+            filled.Count,
+            reservedJobs);
         var unassigned = party.ToList();
         var seats = new List<SyncSeat>();
         var seatJobs = new List<SeatJob?>();
@@ -94,7 +99,7 @@ public static class MemberSyncBuilder
                 continue;
             }
 
-            if (seat.Mask == PartyFinderSlotMask.Omitted)
+            if (seat.Mask == PartyFinderSlotMask.Omitted || aside.Contains(i))
             {
                 continue;
             }
@@ -110,7 +115,7 @@ public static class MemberSyncBuilder
             seatJobs.Add(null);
         }
 
-        var total = shown.Count(s => s.IsFilled || s.Mask != PartyFinderSlotMask.Omitted) + reservedSlots;
+        var total = shown.Count(s => s.IsFilled || s.Mask != PartyFinderSlotMask.Omitted) - aside.Count + reservedSlots;
         if (total > RecruitmentDraftBuilder.MaxSlots)
         {
             blockers.Add($"The listing's {total - reservedSlots} seat(s) plus {reservedSlots} slot(s) reserved for accepted members who aren't in the party make {total}; "

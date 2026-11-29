@@ -102,7 +102,9 @@ internal sealed class GameSync(
 
         var party = partyProvider.Capture();
         tracker.Update(force: true);
-        var reserved = tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
+        var reservedSlots = tracker.Current?.Result.Slots.Where(s => s.Kind == SlotKind.Reserved).ToList() ?? [];
+        var reserved = reservedSlots.Count;
+        var reservedJobs = reservedSlots.Select(s => s.JoinMask).ToList();
 
         SyncDraft draft;
         if (source.Kind == SyncSourceKind.Criteria)
@@ -112,7 +114,7 @@ internal sealed class GameSync(
                 return "The Recruitment Criteria aren't available any more.";
             }
 
-            draft = CriteriaSyncBuilder.Build(criteria, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow);
+            draft = CriteriaSyncBuilder.Build(criteria, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
         }
         else if (source.Kind == SyncSourceKind.OwnListing)
         {
@@ -121,7 +123,7 @@ internal sealed class GameSync(
                 return error;
             }
 
-            draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved);
+            draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved, reservedJobs: reservedJobs);
         }
         else if (source.Kind == SyncSourceKind.Party)
         {
@@ -134,7 +136,7 @@ internal sealed class GameSync(
                 return "The party's listing isn't available any more.";
             }
 
-            draft = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow);
+            draft = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
         }
 
         if (!draft.CanSend)

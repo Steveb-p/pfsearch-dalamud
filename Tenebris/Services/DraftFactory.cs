@@ -20,7 +20,8 @@ internal sealed class DraftFactory(
     public SyncSource Source() => gameSync.GameSource(partyProvider.Capture(), DateTimeOffset.UtcNow);
 
     /// <returns>The draft (which may still carry blockers), or null with why none could be made.</returns>
-    public RecruitmentDraft? Build(out string error)
+    /// <param name="leadYourself">For a member: the local player leads it, rather than the party leader.</param>
+    public RecruitmentDraft? Build(out string error, bool leadYourself = false)
     {
         var now = DateTimeOffset.UtcNow;
         var party = partyProvider.Capture();
@@ -44,7 +45,8 @@ internal sealed class DraftFactory(
                     criteria.Duty ?? ResolvedDuty.None("The criteria have no duty."),
                     criteria.Comment,
                     criteria.Seats.Count,
-                    "the party's Recruitment Criteria");
+                    "the party's Recruitment Criteria",
+                    leadYourself);
 
             case SyncSourceKind.CapturedListing when listingCapture.Latest is { } captured:
                 return RecruitmentDraftBuilder.FromSeats(
@@ -53,7 +55,8 @@ internal sealed class DraftFactory(
                     captured.Duty,
                     captured.Comment,
                     captured.PartySize,
-                    captured.FromDetails ? "the party's listing details" : "the party's listing in the Party Finder");
+                    captured.FromDetails ? "the party's listing details" : "the party's listing in the Party Finder",
+                    leadYourself);
 
             default:
                 error = source.Kind == SyncSourceKind.None ? source.Reason : "That data isn't available any more.";

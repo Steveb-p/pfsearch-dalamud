@@ -12,8 +12,10 @@ public sealed record PartyMember(string Name, string World, string? JobCode, boo
 
     /// <summary>Same character: names are unique per home world, compared case-insensitively.</summary>
     public bool IsCharacter(string name, string world)
-        => string.Equals(this.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)
-           && string.Equals(this.World.Trim(), world.Trim(), StringComparison.OrdinalIgnoreCase);
+        => this.HasName(name) && string.Equals(this.World.Trim(), world.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Same name, on any world: for someone held for by name alone.</summary>
+    public bool HasName(string name) => string.Equals(this.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase);
 }
 
 public enum SlotKind
@@ -51,6 +53,12 @@ public sealed record DesiredSlot
     /// <summary>The job the member holds the slot with.</summary>
     public string? MemberJob { get; init; }
 
+    /// <summary>For a reserved held occupant: the other jobs they'd swap to (<see cref="Model.Occupant.FlexJobs"/>).</summary>
+    public IReadOnlyList<string> MemberFlexJobs { get; init; } = [];
+
+    /// <summary><see cref="MemberJob"/>, or "SCH or SGE" for a held occupant who'd swap.</summary>
+    public string? MemberJobs => this.MemberJob == null ? null : Model.Occupant.DescribeJobs([this.MemberJob, .. this.MemberFlexJobs]);
+
     public int? RegistrationId { get; init; }
 
     /// <summary>For <see cref="SlotKind.Seated"/>: an accepted registration (true) or a party member not on the roster (false).</summary>
@@ -64,8 +72,30 @@ public sealed record DesiredSlot
 
     public string? MemberNameWithWorld => this.MemberName == null ? null : this.MemberWorld == null ? this.MemberName : $"{this.MemberName}@{this.MemberWorld}";
 
-    /// <summary>"Name@World", or "someone on PCT" for an occupant held for by job alone.</summary>
-    public string? Member => this.MemberNameWithWorld ?? (this.MemberJob != null ? $"someone on {this.MemberJob}" : null);
+    /// <summary>"Name@World", or "someone on PCT" (or "on SCH or SGE") for an occupant held for by job alone.</summary>
+    public string? Member => this.MemberNameWithWorld ?? (this.MemberJob != null ? $"someone on {this.MemberJobs}" : null);
+
+    /// <summary>
+    /// A reserved slot open in the listing for its member's job(s), while only reserved members are left to join:
+    /// the listing is private then, so only those given the password take it (<see cref="ReconcileResult.LetInReserved"/>).
+    /// </summary>
+    public bool IsLetIn => this.Kind == SlotKind.Reserved && this.Mask != PartyFinderSlotMask.Omitted;
+
+    /// <summary>
+    /// The jobs a reserved member joins as: their registered job (and the others a slot was held for them on), or
+    /// the slot's jobs when that's unknown.
+    /// </summary>
+    public ulong JoinMask
+    {
+        get
+        {
+            var mask = this.MemberJob != null ? PartyFinderSlotMask.ForJobs([this.MemberJob, .. this.MemberFlexJobs]) : PartyFinderSlotMask.Omitted;
+            return mask != PartyFinderSlotMask.Omitted ? mask : PartyFinderSlotMask.ForJobs(this.AcceptedJobs);
+        }
+    }
+
+    /// <summary>"reserved for Solan Ambry@Shiva", or "held for someone on PLD" for an occupant held for by job alone.</summary>
+    public string ReservedFor => this.MemberName == null ? $"held for {this.Member}" : $"reserved for {this.MemberNameWithWorld}";
 
     public string Describe() => this.Kind switch
     {
@@ -73,8 +103,9 @@ public sealed record DesiredSlot
         SlotKind.Open => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)}",
         SlotKind.Seated when this.IsRosterMember || this.IsOccupant => $"{this.MemberNameWithWorld} ({this.MemberJob}) is in the party",
         SlotKind.Seated => $"taken by {this.MemberNameWithWorld} ({this.MemberJob ?? "?"}), not on the roster",
+        SlotKind.Reserved when this.IsLetIn => $"open for {PartyFinderSlotMask.Describe(this.Mask)}, private, {this.ReservedFor} to join",
         SlotKind.Reserved when this.MemberName == null => $"omitted, held for {this.Member}",
-        SlotKind.Reserved => $"omitted, reserved for {this.MemberNameWithWorld} ({this.MemberJob})",
+        SlotKind.Reserved => $"omitted, reserved for {this.MemberNameWithWorld} ({this.MemberJobs})",
         _ => this.Kind.ToString(),
     };
 }
@@ -84,9 +115,14 @@ public sealed record DesiredSlot
 /// an accepted registration nor an occupied slot, e.g. as a co-leader.
 /// </param>
 /// <param name="SyncHints">Where tenebris is behind the game in a way only a sync fixes (an occupant who left).</param>
+/// <param name="LetInReserved">
+/// Every slot is taken but some by members not in the party yet: their seats are open for their jobs instead of
+/// omitted, and the listing private with the recruitment's password, so they (and only they) can join.
+/// </param>
 public sealed record ReconcileResult(
     IReadOnlyList<DesiredSlot> Slots,
     IReadOnlyList<PartyMember> UnplacedMembers,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<PartyMember> OutsideRoster,
-    IReadOnlyList<string> SyncHints);
+    IReadOnlyList<string> SyncHints,
+    bool LetInReserved = false);

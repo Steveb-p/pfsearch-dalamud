@@ -37,7 +37,8 @@ internal sealed record ApplyContext(Recruitment Recruitment, PartySnapshot Party
 /// and the desired slots fit the party at all.</item>
 /// <item>Open the Party Finder window and press its Recruit Members button (node 46). With a listing up that opens
 /// your listing's details: press Edit (109) — or, in <see cref="ApplyMode.EndThenRepost"/>, End Recruitment (110),
-/// confirm the game's prompt, and press Recruit Members again. Without a listing it opens Recruitment Criteria.</item>
+/// wait for the listing to end (confirming a prompt should the game show one), and press Recruit Members again.
+/// Without a listing it opens Recruitment Criteria.</item>
 /// <item>In Recruitment Criteria: read the game's seating from <c>StoredRecruitmentInfo.MemberContentIds</c>, plan the
 /// seats (<see cref="SeatLayoutPlanner"/>), write the masks into <c>StoredRecruitmentInfo.SlotFlags</c>, and call
 /// <c>PopulateRecruitmentCriteriaPopup</c> so the window reflects them.</item>
@@ -154,6 +155,8 @@ internal sealed class PartyFinderApplier : IDisposable
 
             if (pre.Recruiting)
             {
+                // A details window still open from before can take the click while the game reopens it, and drop it.
+                await Task.Delay(PartyFinderUi.SettleMs, ct).ConfigureAwait(false);
                 if (editing)
                 {
                     if (!await this.WaitAndClickAsync(PartyFinderUi.DetailAddon, PartyFinderUi.DetailEditButtonId, "Your listing → Edit", ct).ConfigureAwait(false))
@@ -192,10 +195,16 @@ internal sealed class PartyFinderApplier : IDisposable
             }
 
             await this.framework.DelayTicks(2, ct).ConfigureAwait(false);
+            if (!await this.WaitForCriteriaAgainAsync(ct).ConfigureAwait(false))
+            {
+                return;
+            }
+
             var submitError = await this.framework.RunOnFrameworkThread(() => this.Submit(write)).ConfigureAwait(false);
             if (submitError != null)
             {
-                this.Finish(ApplyState.Failed, submitError + " The Recruitment Criteria window is still open with the slots written.");
+                var stillOpen = await this.framework.RunOnFrameworkThread(() => GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.ConditionAddon)).ConfigureAwait(false);
+                this.Finish(ApplyState.Failed, submitError + (stillOpen ? " The Recruitment Criteria window is still open with the slots written." : " Nothing was submitted."));
                 return;
             }
 
@@ -270,8 +279,17 @@ internal sealed class PartyFinderApplier : IDisposable
         return new Preconditions(null, GameUi.IsRecruiting());
     }
 
+    /// <summary>
+    /// Opens the Party Finder fresh: one that was open already, or still closing after the listing ended, can take the
+    /// Recruit Members press with nothing coming up (seen in game), so it's closed first.
+    /// </summary>
     private async Task<bool> OpenPartyFinderAsync(bool requireDataCenterTab, CancellationToken ct)
     {
+        if (!await this.ClosePartyFinderAsync(ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         var opened = await this.framework.RunOnFrameworkThread(this.ShowPartyFinder).ConfigureAwait(false);
 
         if (!opened || !await this.WaitForAddonAsync(PartyFinderUi.LookingForGroupAddon, "Party Finder", ct).ConfigureAwait(false))
@@ -295,8 +313,35 @@ internal sealed class PartyFinderApplier : IDisposable
             }
         }
 
+        // Its buttons can be there a frame before they take a press.
+        await Task.Delay(PartyFinderUi.SettleMs, ct).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>Closes the Party Finder window, as its close button does, and waits for it to go. True when it's closed.</summary>
+    private async Task<bool> ClosePartyFinderAsync(CancellationToken ct)
+    {
+        if (!await this.framework.RunOnFrameworkThread(this.PartyFinderVisible).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (!await this.framework.RunOnFrameworkThread(GameUi.HidePartyFinder).ConfigureAwait(false))
+        {
+            this.Finish(ApplyState.Failed, "Couldn't close the Party Finder window to open it again.");
+            return false;
+        }
+
+        if (!await this.WaitUntilAsync(() => !this.PartyFinderVisible(), "the Party Finder window to close", ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        this.Step("Closed the Party Finder window, to open it again.");
+        return true;
+    }
+
+    private bool PartyFinderVisible() => this.gameGui.GetAddonByName(PartyFinderUi.LookingForGroupAddon).IsVisible;
 
     private async Task<bool> EndListingAsync(CancellationToken ct)
     {
@@ -305,37 +350,75 @@ internal sealed class PartyFinderApplier : IDisposable
             return false;
         }
 
-        // The game asks for confirmation. The leader asked for end-and-repost by pressing Apply in this mode, so the
-        // prompt that appears right after our End click is confirmed; its text goes into the step log.
+        // The game ended the listing at once when tried (2026-11-29), with no prompt. Should it ask first, the leader asked
+        // for end-and-repost by pressing Apply in this mode, so a yes/no that appears right after the End click is
+        // confirmed; its text goes into the step log.
         var deadline = Environment.TickCount64 + PartyFinderUi.WindowTimeoutMs;
         var confirmed = false;
-        while (!confirmed && Environment.TickCount64 < deadline)
+        while (Environment.TickCount64 < deadline)
         {
             ct.ThrowIfCancellationRequested();
-            var result = await this.framework.RunOnFrameworkThread(this.TryConfirmYesNo).ConfigureAwait(false);
-            if (result.Done)
+            if (!await this.framework.RunOnFrameworkThread(GameUi.IsRecruiting).ConfigureAwait(false))
             {
-                this.Step($"Confirmed: \"{result.Prompt}\"");
-                confirmed = true;
-                break;
+                this.Step("Listing ended.");
+
+                // The game closes its Party Finder windows as the listing ends; let that finish before reopening them.
+                await Task.Delay(PartyFinderUi.SettleMs, ct).ConfigureAwait(false);
+                return true;
+            }
+
+            if (!confirmed)
+            {
+                var result = await this.framework.RunOnFrameworkThread(this.TryConfirmYesNo).ConfigureAwait(false);
+                if (result.Done)
+                {
+                    this.Step($"Confirmed: \"{result.Prompt}\"");
+                    confirmed = true;
+                }
             }
 
             await Task.Delay(PartyFinderUi.PollStepMs, ct).ConfigureAwait(false);
         }
 
-        if (!confirmed)
+        this.Finish(ApplyState.Failed, "Pressed End Recruitment, but the listing is still up. Check the game; nothing else was done.");
+        return false;
+    }
+
+    /// <summary>
+    /// Waits for Recruitment Criteria to be ready again before submitting: refreshing it after writing the slots can
+    /// set it up anew, and for a moment it isn't there to press.
+    /// </summary>
+    private async Task<bool> WaitForCriteriaAgainAsync(CancellationToken ct)
+    {
+        var deadline = Environment.TickCount64 + PartyFinderUi.WindowTimeoutMs;
+        var waited = false;
+        while (Environment.TickCount64 < deadline)
         {
-            this.Finish(ApplyState.Failed, "Pressed End Recruitment but no confirmation prompt appeared. Check the game; nothing else was done.");
-            return false;
+            ct.ThrowIfCancellationRequested();
+            if (await this.framework.RunOnFrameworkThread(() => GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.ConditionAddon)).ConfigureAwait(false))
+            {
+                if (waited)
+                {
+                    this.Step("Recruitment Criteria window is back.");
+                }
+
+                return true;
+            }
+
+            if (!waited)
+            {
+                this.Step("Recruitment Criteria window went away after the slots were written; waiting for it.");
+                waited = true;
+            }
+
+            await Task.Delay(PartyFinderUi.PollStepMs, ct).ConfigureAwait(false);
         }
 
-        if (!await this.WaitUntilAsync(() => !GameUi.IsRecruiting(), "the listing to end", ct).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        this.Step("Listing ended.");
-        return true;
+        this.Finish(ApplyState.Failed, "The Recruitment Criteria window closed after the slots were written, so nothing was submitted."
+                                       + (this.config.RefreshCriteriaWindowAfterWrite
+                                           ? " Refreshing it may be what closes it: untick \"Refresh criteria window after writing\" in the Debug tab and press Apply again."
+                                           : ""));
+        return false;
     }
 
     /// <param name="Password">The raw password value written (private mode), or null to leave the game's as it is.</param>
@@ -398,9 +481,12 @@ internal sealed class PartyFinderApplier : IDisposable
             return new WriteResult(string.Join(" ", plan.Errors), context, plan, false);
         }
 
-        // Private mode: the recruitment's password, as ticking Private and typing it in this window would set it.
+        // Private (the private mode, or only reserved members left to join): the recruitment's password, as ticking
+        // Private and typing it in this window would set it. Public again once a slot is open for anyone, if it was
+        // private with that password.
         ushort? password = null;
-        if (this.config.PrivateWithPassword && context.Recruitment.Password is { } wanted)
+        var wantPrivate = this.config.PrivateWithPassword || context.Result.LetInReserved;
+        if (wantPrivate && context.Recruitment.Password is { } wanted)
         {
             password = PartyFinderUi.EncodePassword(wanted, out var passwordError);
             if (password == null)
@@ -408,13 +494,23 @@ internal sealed class PartyFinderApplier : IDisposable
                 return new WriteResult(passwordError, context, plan, false);
             }
         }
+        else if (context.Result.LetInReserved)
+        {
+            return new WriteResult("Only reserved members are left to join, through a private listing with the recruitment's password, and it has none. "
+                                   + "Generate or set one in the Recruitment tab first.", context, plan, false);
+        }
+        else if (context.Result.Slots.Any(s => s.Kind == SlotKind.Open)
+                 && ListingPassword.ToNumber(context.Recruitment.Password) is { } current && info->Password == current)
+        {
+            password = PartyFinderUi.PasswordNotPrivate;
+        }
 
         var before = Enumerable.Range(0, seatCount).Select(i => PartyFinderSlotMask.ToHex(info->SlotFlags[i])).ToList();
         WriteMasks(info, plan);
         if (password is { } raw)
         {
             info->Password = raw;
-            this.Step("Private, with the recruitment's password.");
+            this.Step(raw == PartyFinderUi.PasswordNotPrivate ? "Public: a slot is open for anyone." : "Private, with the recruitment's password.");
         }
 
         this.Step($"Seats before: {string.Join(", ", before)}");

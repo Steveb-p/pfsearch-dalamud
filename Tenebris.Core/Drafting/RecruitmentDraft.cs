@@ -34,8 +34,12 @@ public sealed class RecruitmentDraft
         int? partySize = null,
         string source = "",
         SeatJob? leaderSeatJob = null,
-        IReadOnlyList<SeatJob>? occupantSeatJobs = null)
+        IReadOnlyList<SeatJob>? occupantSeatJobs = null,
+        DraftLeader? partyLeader = null,
+        bool ledByPartyLeader = false)
     {
+        this.PartyLeader = partyLeader;
+        this.LedByPartyLeader = ledByPartyLeader;
         this.LeaderSeatJob = leaderSeatJob;
         this.OccupantSeatJobs = occupantSeatJobs ?? [];
         this.Slots = slots;
@@ -105,6 +109,15 @@ public sealed class RecruitmentDraft
 
     public DraftLeader Leader { get; }
 
+    /// <summary>For a member's draft: the party's leader in the game, who can lead it on tenebris instead of the local player.</summary>
+    public DraftLeader? PartyLeader { get; }
+
+    /// <summary>
+    /// <see cref="Leader"/> is the party's leader, not the local player: tenebris has whoever claimed that character lead
+    /// it, and the token owner co-lead it.
+    /// </summary>
+    public bool LedByPartyLeader { get; }
+
     /// <summary>The leader's current job, when it's one a tenebris slot can take.</summary>
     public string? LeaderJob { get; }
 
@@ -137,11 +150,11 @@ public sealed class RecruitmentDraft
     {
         var problems = new List<string>(this.Blockers);
 
-        if (claimedCharacters == null)
+        if (!this.LedByPartyLeader && claimedCharacters == null)
         {
             problems.Add("Your tenebris characters aren't loaded yet.");
         }
-        else if (this.FindLeaderCharacter(claimedCharacters) == null)
+        else if (!this.LedByPartyLeader && this.FindLeaderCharacter(claimedCharacters!) == null)
         {
             problems.Add($"{this.Leader.NameWithWorld} isn't one of your characters on tenebris. Claim it there first.");
         }
@@ -176,7 +189,7 @@ public sealed class RecruitmentDraft
     }
 
     /// <summary>The request body. Throws when <see cref="Problems"/> isn't empty.</summary>
-    public CreateRecruitmentRequest ToRequest(DateTimeOffset now, IReadOnlyList<Character> claimedCharacters)
+    public CreateRecruitmentRequest ToRequest(DateTimeOffset now, IReadOnlyList<Character>? claimedCharacters)
     {
         var problems = this.Problems(now, claimedCharacters);
         if (problems.Count > 0)
@@ -191,7 +204,8 @@ public sealed class RecruitmentDraft
             DutyExternalId = this.Duty.ContentFinderConditionId,
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
-            LeaderCharacterId = this.FindLeaderCharacter(claimedCharacters)!.Id,
+            LeaderCharacterId = this.LedByPartyLeader ? null : this.FindLeaderCharacter(claimedCharacters!)!.Id,
+            LeaderCharacter = this.LedByPartyLeader ? new CharacterName(this.Leader.Name, this.Leader.World) : null,
             Slots = this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i))).ToList(),
             LeaderPosition = this.LeaderPosition,
             LeaderJob = this.LeaderJob!,

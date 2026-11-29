@@ -1,5 +1,7 @@
 using System;
 using Dalamud.Game.Command;
+using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -42,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly CriteriaWatcher criteriaWatcher;
     private readonly FullPartyCloser fullPartyCloser;
     private readonly IChatGui chatGui;
+    private readonly IFontHandle titleFont;
 
     public Plugin(
         IDalamudPluginInterface pluginInterface,
@@ -101,8 +104,9 @@ public sealed class Plugin : IDalamudPlugin
         this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
-        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons);
-        var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons);
+        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory);
+        this.titleFont = pluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit => toolkit.AddDalamudDefaultFont(UiBuilder.DefaultFontSizePx * 1.3f, null)));
+        var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -158,6 +162,7 @@ public sealed class Plugin : IDalamudPlugin
         this.criteriaWatcher.Dispose();
         this.applier.Dispose();
         this.session.Dispose();
+        this.titleFont.Dispose();
     }
 
     private void OnCommand(string command, string args)

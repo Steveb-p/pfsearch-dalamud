@@ -21,10 +21,11 @@ public sealed class Configuration : IPluginConfiguration
     public const int MinimumPollIntervalSeconds = 15;
     public const int MaximumPollIntervalSeconds = 600;
 
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     // 2: recruitments replaced runs; SelectedRunId is gone.
     // 3: the server is picked (Server); BaseUrl only overrides it, and one naming a server became that Server (Migrate).
+    // 4: a WebsiteUrl naming a server, left over from typing the URLs in, is cleared: links follow the picked Server (Migrate).
     public int Version { get; set; } = CurrentVersion;
 
     /// <summary>Which tenebris server to use, unless <see cref="BaseUrl"/> overrides it. The test server while the plugin is being tested.</summary>
@@ -120,6 +121,12 @@ public sealed class Configuration : IPluginConfiguration
         {
             this.Server = server;
             this.BaseUrl = "";
+        }
+
+        // Until 4 a website URL naming a server stayed as the override, so links kept going there after picking another server.
+        if (string.IsNullOrWhiteSpace(this.BaseUrl) && TenebrisServers.Match(this.WebsiteUrl) != null)
+        {
+            this.WebsiteUrl = "";
         }
 
         this.Version = CurrentVersion;

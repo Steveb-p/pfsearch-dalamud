@@ -45,7 +45,7 @@ public static class RecruitmentDraftBuilder
         // Your slot takes the job your seat records (what you posted the listing as), not what you're on now.
         var leaderSeat = seating.Seats.FirstOrDefault(s => s.Member?.IsLocalPlayer == true);
         var leaderSeatJob = self == null ? null : leaderSeat != null ? SeatJob.FromMask(self, leaderSeat.Mask) : SeatJob.Current(self);
-        var leaderJob = LeaderJob(leaderSeatJob, blockers);
+        var leaderJob = LeaderJob(leaderSeatJob, null, blockers);
         slots.Add(new DraftSlot(leaderSeat?.Index ?? 0, leaderJob != null ? [leaderJob] : [], [], true));
 
         var occupantJobs = new List<SeatJob>();
@@ -95,7 +95,8 @@ public static class RecruitmentDraftBuilder
     }
 
     /// <summary>The leader slot's job from the seat job, or null with a blocker saying why it can't be one.</summary>
-    private static string? LeaderJob(SeatJob? seatJob, List<string> blockers)
+    /// <param name="who">The leader when it isn't the local player, for the blocker's wording.</param>
+    private static string? LeaderJob(SeatJob? seatJob, string? who, List<string> blockers)
     {
         if (seatJob == null)
         {
@@ -108,20 +109,25 @@ public static class RecruitmentDraftBuilder
         }
 
         blockers.Add(seatJob.FromListing
-            ? $"Your seat is registered as {seatJob.Job}, which a tenebris slot can't take."
-            : $"You're on {seatJob.Job ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first.");
+            ? $"{(who == null ? "Your" : who + "'s")} seat is registered as {seatJob.Job}, which a tenebris slot can't take."
+            : who == null
+                ? $"You're on {seatJob.Job ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first."
+                : $"{who} is on {seatJob.Job ?? "a non-combat job"}, which a tenebris slot can't take.");
         return null;
     }
 
     /// <summary>
     /// Drafts a recruitment for a party member who isn't the party leader, from the seats one of the member sources
-    /// gave (the party's Recruitment Criteria, or the party leader's listing): the local player's own seat becomes the
-    /// leader slot, with the job that seat records (their current job only when it records none); every other seated
-    /// member, the party leader included, an occupant with their seat's job; open seats become slots, in order.
+    /// gave (the party's Recruitment Criteria, or the party leader's listing). The party leader's seat becomes the
+    /// leader slot (tenebris has whoever claimed that character lead it, and the local player co-lead it), or with
+    /// <paramref name="leadYourself"/> the local player's own; either with the job that seat records (their current
+    /// job only when it records none). Every other seated member is an occupant with their seat's job; open seats
+    /// become slots, in order.
     /// </summary>
     /// <param name="seats">The seats as the sync builders made them (game order, omitted seats left out).</param>
     /// <param name="source">Where they came from, for the preview.</param>
-    public static RecruitmentDraft FromSeats(SyncDraft seats, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, string comment, int? partySize, string source)
+    /// <param name="leadYourself">The local player leads it, the party leader being an occupant.</param>
+    public static RecruitmentDraft FromSeats(SyncDraft seats, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, string comment, int? partySize, string source, bool leadYourself = false)
     {
         var blockers = seats.Blockers.ToList();
         var warnings = seats.Warnings.ToList();
@@ -129,33 +135,36 @@ public static class RecruitmentDraftBuilder
         var occupants = new List<Occupant>();
 
         var self = party.FirstOrDefault(m => m.IsLocalPlayer);
-        var leader = self == null ? new DraftLeader("", "", null, 0) : new DraftLeader(self.Name, self.World, self.JobCode, self.ContentId);
         if (self == null)
         {
             blockers.Add("Log in to a character first.");
         }
 
-        var ownSeat = self == null
+        var partyLeader = party.FirstOrDefault(m => m.IsPartyLeader && !m.IsLocalPlayer);
+        var leading = !leadYourself && partyLeader != null ? partyLeader : self;
+        var other = leading == self ? null : leading!.NameWithWorld;
+        var leader = leading == null ? new DraftLeader("", "", null, 0) : new DraftLeader(leading.Name, leading.World, leading.JobCode, leading.ContentId);
+        var leaderSeat = leading == null
             ? -1
             : seats.Seats.ToList().FindIndex(s => s.Occupant is { } o
-                                                && string.Equals(o.Name, self.Name, StringComparison.OrdinalIgnoreCase)
-                                                && string.Equals(o.World, self.World, StringComparison.OrdinalIgnoreCase));
-        if (ownSeat < 0 && seats.Seats.Count > 0)
+                                                && string.Equals(o.Name, leading.Name, StringComparison.OrdinalIgnoreCase)
+                                                && string.Equals(o.World, leading.World, StringComparison.OrdinalIgnoreCase));
+        if (leaderSeat < 0 && seats.Seats.Count > 0)
         {
-            blockers.Add("Your own seat isn't in that data.");
+            blockers.Add(other == null ? "Your own seat isn't in that data." : $"{other}'s seat isn't in that data.");
         }
 
         SeatJob? JobOfSeat(int index) => seats.SeatJobs is { } jobs && index >= 0 && index < jobs.Count ? jobs[index] : null;
 
-        // Your slot takes the job your seat records (what you joined as), not what you're on now.
-        var leaderSeatJob = self == null ? null : JobOfSeat(ownSeat) ?? SeatJob.Current(self);
-        var leaderJob = LeaderJob(leaderSeatJob, blockers);
-        slots.Add(new DraftSlot(Math.Max(ownSeat, 0), leaderJob != null ? [leaderJob] : [], [], true));
+        // The leader's slot takes the job their seat records (what they joined or posted as), not what they're on now.
+        var leaderSeatJob = leading == null ? null : JobOfSeat(leaderSeat) ?? SeatJob.Current(leading);
+        var leaderJob = LeaderJob(leaderSeatJob, other, blockers);
+        slots.Add(new DraftSlot(Math.Max(leaderSeat, 0), leaderJob != null ? [leaderJob] : [], [], true));
         var occupantJobs = new List<SeatJob>();
         for (var i = 0; i < seats.Seats.Count; i++)
         {
             var seat = seats.Seats[i];
-            if (i == ownSeat)
+            if (i == leaderSeat)
             {
                 continue;
             }
@@ -177,7 +186,9 @@ public static class RecruitmentDraftBuilder
         }
 
         return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
-            PrefillTitle(duty, comment), PrefillNotes(comment), partySize, source, leaderSeatJob, occupantJobs);
+            PrefillTitle(duty, comment), PrefillNotes(comment), partySize, source, leaderSeatJob, occupantJobs,
+            partyLeader == null ? null : new DraftLeader(partyLeader.Name, partyLeader.World, partyLeader.JobCode, partyLeader.ContentId),
+            other != null);
     }
 
     /// <summary>The seat's tenebris jobs (in tenebris order), and everything else it takes.</summary>

@@ -176,6 +176,29 @@ public class ApiClientTests
     }
 
     [Fact]
+    public async Task ALeaderWhoIsntOnTenebrisIsReadByName()
+    {
+        var json = OtherRecruitmentJson.Replace(
+            """
+            "leader": { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
+                          "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
+            """,
+            """
+            "leader": { "user": null, "character": { "name": "Random Player", "world": "Cerberus" } },
+            """,
+            StringComparison.Ordinal);
+        Assert.NotEqual(OtherRecruitmentJson, json);
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, json, TestData.OtherETag(2));
+
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+
+        Assert.False(recruitment.Leader.IsOnTenebris);
+        Assert.Equal("Random Player@Cerberus", recruitment.Leader.Character.NameWithWorld);
+        Assert.False(recruitment.IsLeadersOwn(new Registration { User = new User { Id = 7 }, Character = new Character { Id = 9 } }));
+        Assert.True(recruitment.IsCoLeader);
+    }
+
+    [Fact]
     public async Task WithoutCoLeaderFieldsItIsYourOwnRecruitment()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """

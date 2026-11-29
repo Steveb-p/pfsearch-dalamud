@@ -54,6 +54,19 @@ internal static unsafe class GameUi
         return true;
     }
 
+    /// <summary>Closes the Party Finder window, as its close button does. False without its agent.</summary>
+    public static bool HidePartyFinder()
+    {
+        var agent = AgentLookingForGroup.Instance();
+        if (agent == null)
+        {
+            return false;
+        }
+
+        agent->Hide();
+        return true;
+    }
+
     /// <summary>Clicks the button if its window is open and it's visible and enabled; otherwise says why not.</summary>
     public static (bool Clicked, string Error) TryClick(IGameGui gameGui, string addonName, uint buttonId)
     {

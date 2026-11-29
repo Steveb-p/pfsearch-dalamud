@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Tenebris.Core.Api;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
@@ -29,13 +31,70 @@ public class MemberDraftTests
         new ListingSeat(7, 0, 0),
     ], Now, true, Dancing, "P3 LC / LPDU\nForgive us father for we have simmed");
 
-    private static RecruitmentDraft FromCriteria()
-        => RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), Party, 0, Now), Party, Dancing, Criteria().Comment, 8, "the party's Recruitment Criteria");
+    private static RecruitmentDraft FromCriteria(bool leadYourself = false)
+        => RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), Party, 0, Now), Party, Dancing, Criteria().Comment, 8, "the party's Recruitment Criteria", leadYourself);
 
     [Fact]
-    public void TheLocalPlayersSeatIsTheLeaderSlotAndEveryoneElseAnOccupant()
+    public void ThePartyLeadersSeatIsTheLeaderSlotAndEveryoneElseAnOccupant()
     {
         var draft = FromCriteria();
+
+        Assert.Empty(draft.Blockers);
+        Assert.True(draft.LedByPartyLeader);
+        Assert.Equal("Morwen Ka'lir", draft.Leader.Name);
+        Assert.Equal("Morwen Ka'lir", draft.PartyLeader!.Name);
+        Assert.Equal(["VPR"], draft.Slots[0].Jobs);
+        Assert.True(draft.Slots[0].IsLeader);
+        Assert.Equal(["Clarissa Fenwood", "Corinna Wexley"], draft.Occupants.Select(o => o.Name)); // you included
+        Assert.Equal("SGE", draft.Occupants[0].Job);
+    }
+
+    [Fact]
+    public void ARecruitmentThePartyLeaderLeadsNamesThemAndNeedsNoneOfYourCharacters()
+    {
+        var draft = FromCriteria();
+
+        Assert.Empty(draft.Problems(Now, null));
+        var request = draft.ToRequest(Now, null);
+        Assert.Null(request.LeaderCharacterId);
+        Assert.Equal(new CharacterName("Morwen Ka'lir", "Twintania"), request.LeaderCharacter);
+        Assert.Equal("VPR", request.LeaderJob);
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(request, TenebrisJson.Options));
+        var leader = json.RootElement.GetProperty("leaderCharacter");
+        Assert.Equal("Morwen Ka'lir", leader.GetProperty("name").GetString());
+        Assert.Equal("Twintania", leader.GetProperty("world").GetString());
+        Assert.False(json.RootElement.TryGetProperty("leaderCharacterId", out _));
+    }
+
+    [Fact]
+    public void LeadingItYourselfNeedsYourCharacter()
+    {
+        var draft = FromCriteria(leadYourself: true);
+
+        Assert.False(draft.LedByPartyLeader);
+        Assert.Equal("Morwen Ka'lir", draft.PartyLeader!.Name);
+        Assert.Contains("Your tenebris characters aren't loaded yet.", draft.Problems(Now, null));
+        var request = draft.ToRequest(Now, [new Character { Id = 7, Name = "Clarissa Fenwood", World = "Twintania" }]);
+        Assert.Equal(7, request.LeaderCharacterId);
+        Assert.Null(request.LeaderCharacter);
+    }
+
+    [Fact]
+    public void AsThePartyLeaderNobodyElseCanLeadIt()
+    {
+        IReadOnlyList<SeatedMember> party = [Morwen with { IsLocalPlayer = true }, Clarissa with { IsLocalPlayer = false }, Corinna];
+
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), party, 0, Now), party, Dancing, "", 8, "x");
+
+        Assert.False(draft.LedByPartyLeader);
+        Assert.Null(draft.PartyLeader);
+    }
+
+    [Fact]
+    public void LeadingItYourselfYourSeatIsTheLeaderSlotAndEveryoneElseAnOccupant()
+    {
+        var draft = FromCriteria(leadYourself: true);
 
         Assert.Empty(draft.Blockers);
         Assert.Equal(["SGE"], draft.Slots[0].Jobs);
@@ -53,7 +112,7 @@ public class MemberDraftTests
         // Clarissa joined as SGE and switched to WHM; Morwen joined as VPR and is on RPR now.
         IReadOnlyList<SeatedMember> party = [Morwen with { JobCode = "RPR" }, Clarissa with { JobCode = "WHM" }, Corinna];
 
-        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), party, 0, Now), party, Dancing, "", 8, "x");
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), party, 0, Now), party, Dancing, "", 8, "x", leadYourself: true);
 
         Assert.Empty(draft.Blockers);
         Assert.Equal(["SGE"], draft.Slots[0].Jobs);
@@ -71,7 +130,7 @@ public class MemberDraftTests
         var criteria = Criteria() with { Seats = Criteria().Seats.Select(s => s.Index == 1 ? s with { Mask = Mask("WHM", "SGE") } : s).ToList() };
         IReadOnlyList<SeatedMember> party = [Morwen, Clarissa with { JobCode = "WHM" }, Corinna];
 
-        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(criteria, party, 0, Now), party, Dancing, "", 8, "x");
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(criteria, party, 0, Now), party, Dancing, "", 8, "x", leadYourself: true);
 
         Assert.Equal(["WHM"], draft.Slots[0].Jobs);
         Assert.Equal("WHM (current job)", draft.LeaderSeatJob!.Describe());
@@ -88,7 +147,7 @@ public class MemberDraftTests
         { Duty = Dancing, PartySize = 8 };
         IReadOnlyList<SeatedMember> party = [Morwen, Clarissa with { JobCode = "WHM" }, Corinna];
 
-        var draft = RecruitmentDraftBuilder.FromSeats(MemberSyncBuilder.Build(listing, party, 0, Now), party, listing.Duty, "", listing.PartySize, "x");
+        var draft = RecruitmentDraftBuilder.FromSeats(MemberSyncBuilder.Build(listing, party, 0, Now), party, listing.Duty, "", listing.PartySize, "x", leadYourself: true);
 
         Assert.Empty(draft.Blockers);
         Assert.Equal("SGE", draft.LeaderJob);
@@ -109,7 +168,7 @@ public class MemberDraftTests
     [Fact]
     public void PositionsAreGuessedOverSlotsThenOccupants()
     {
-        var draft = FromCriteria();
+        var draft = FromCriteria(leadYourself: true);
 
         // H1/H2/R1/R2 by convention; the two tanks and the melee occupants start without one (the party decides).
         Assert.Equal(["H2", null, null, "H1", "R1"], Enumerable.Range(0, draft.Slots.Count).Select(draft.SlotLabel));

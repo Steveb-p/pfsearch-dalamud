@@ -91,6 +91,15 @@ public sealed record Slot
     /// <summary>Taken: an accepted registration or an occupant holds it.</summary>
     public bool IsTaken => this.Accepted != null || this.Occupant != null;
 
+    /// <summary>Who has it: the accepted member's character, or the occupant; null while it's open.</summary>
+    public string? Holder => this.Accepted?.Character.NameWithWorld ?? this.Occupant?.NameWithWorld;
+
+    /// <summary>The jobs it takes, e.g. <c>SCH/SGE</c>.</summary>
+    public string Jobs() => this.AcceptedJobs.Count == 0 ? "no job" : string.Join("/", this.AcceptedJobs);
+
+    /// <summary>The slot as the plugin shows it, without a number: its position and jobs (<c>H2: SCH/SGE</c>), or the jobs alone.</summary>
+    public string Describe() => this.Label is { } label ? $"{label}: {this.Jobs()}" : this.Jobs();
+
     public bool Takes(string job) => this.AcceptedJobs.Any(j => string.Equals(j, job, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -105,19 +114,40 @@ public sealed record Occupant(
     string? World,
     string Job,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Held = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InParty = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InParty = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? FlexJobs = null)
 {
     [JsonIgnore]
     public bool IsNamed => this.Name != null && this.World != null;
 
+    /// <summary>The jobs a held occupant would swap to (<c>flexJobs</c>), in tank, healer, DPS order; none for the plugin's own.</summary>
     [JsonIgnore]
-    public string NameWithWorld => this.IsNamed ? $"{this.Name}@{this.World}" : this.Name ?? $"someone on {this.Job}";
+    public IReadOnlyList<string> OtherJobs => this.FlexJobs ?? [];
+
+    /// <summary>Their job, then <see cref="OtherJobs"/>.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Jobs => [this.Job, .. this.OtherJobs];
+
+    [JsonIgnore]
+    public string NameWithWorld => this.IsNamed ? $"{this.Name}@{this.World}" : this.Name ?? $"someone on {DescribeJobs(this.Jobs)}";
+
+    public bool Plays(string? job)
+        => job != null && (string.Equals(this.Job, job, StringComparison.OrdinalIgnoreCase)
+                           || this.OtherJobs.Any(j => string.Equals(j, job, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>"SCH", or "SCH or SGE" for someone who'd swap, as tenebris shows them.</summary>
+    public static string DescribeJobs(IEnumerable<string> jobs) => string.Join(" or ", jobs);
 }
 
 public sealed record RecruitmentLeader
 {
-    public User User { get; init; } = new();
+    /// <summary>Null when the leader isn't on tenebris: <see cref="Character"/> then has just a name and world.</summary>
+    public User? User { get; init; } = new();
+
     public Character Character { get; init; } = new();
+
+    [JsonIgnore]
+    public bool IsOnTenebris => this.User != null;
 }
 
 /// <summary>The token owner's part in a recruitment (<c>yourRole</c>).</summary>
@@ -178,8 +208,11 @@ public sealed record Recruitment
 
     /// <summary>The leader's own registration (their slot): it can be released, but never blocked.</summary>
     public bool IsLeadersOwn(Registration registration)
-        => (registration.User.Id != 0 && registration.User.Id == this.Leader.User.Id)
+        => (registration.User.Id != 0 && registration.User.Id == this.Leader.User?.Id)
            || (registration.Character.Id != 0 && registration.Character.Id == this.Leader.Character.Id);
+
+    /// <summary>The slot at a position, or null when there's none there (or no position is given).</summary>
+    public Slot? GetSlot(int? position) => position is { } p ? this.Slots.FirstOrDefault(s => s.Position == p) : null;
 
     /// <summary>The token owner co-leads it (someone else organised it on tenebris).</summary>
     public bool IsCoLeader => string.Equals(this.YourRole, RecruitmentRole.CoLeader, StringComparison.OrdinalIgnoreCase);
@@ -223,7 +256,13 @@ public sealed record CreateRecruitmentRequest
 
     public DateTimeOffset? EarliestStart { get; init; }
 
-    public int LeaderCharacterId { get; init; }
+    /// <summary>One of the token owner's characters, who leads it; null when <see cref="LeaderCharacter"/> names the party's leader instead.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LeaderCharacterId { get; init; }
+
+    /// <summary>The party's leader in the game when it isn't the token owner: whoever claimed it on tenebris leads it, and the token owner co-leads it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CharacterName? LeaderCharacter { get; init; }
 
     /// <summary>The slots in order: the jobs each takes, and its position label.</summary>
     public IReadOnlyList<SlotRequest> Slots { get; init; } = [];
@@ -235,6 +274,9 @@ public sealed record CreateRecruitmentRequest
     /// <summary>The other members already in the party; each gets a slot of its own after <see cref="Slots"/>.</summary>
     public IReadOnlyList<OccupantRequest> Occupants { get; init; } = [];
 }
+
+/// <summary>A character in the game, by name and home world.</summary>
+public sealed record CharacterName(string Name, string World);
 
 /// <summary>A slot to open: the jobs it takes, and its position (or null).</summary>
 public sealed record SlotRequest(IReadOnlyList<string> Jobs, string? Label = null);
@@ -279,6 +321,22 @@ public sealed record AcceptRequest(int Position);
 
 /// <summary>The body of recording an accepted member on the job they play: their slot then takes it alone.</summary>
 public sealed record JobRequest(string Job);
+
+/// <summary>
+/// The body of <c>POST /api/plugin/recruitment/held</c>: who a held slot is for, by character name and home world, and
+/// who the plugin saw it held for, so tenebris refuses it once the slot is held for someone else.
+/// </summary>
+public sealed record HeldNameRequest(int Position, string Name, string World, HeldForRequest HeldFor);
+
+/// <summary>Who a slot is held for, as tenebris had them: a name and a world, either missing, and a job.</summary>
+public sealed record HeldForRequest(string? Name, string? World, string Job);
+
+/// <summary>
+/// The body of <c>POST /api/plugin/recruitment/slots/{position}/occupy</c>: an open slot held for someone, as the
+/// website's "Hold it for someone" does: the jobs they'd play (some of the slot's, at least one), and their name and home
+/// world only if the leader gives them.
+/// </summary>
+public sealed record OccupyRequest(IReadOnlyList<string> Jobs, string? Name, string? World);
 
 /// <summary>
 /// Keeping a declined member from asking again (the decline's optional body): for some minutes (5 to 1440), or for as
