@@ -364,7 +364,7 @@ internal sealed class RecruitmentPanels(
 
     /// <summary>
     /// The compact panel's slots: one line each, taken ones first, with who's in it (or the jobs it takes), a status
-    /// dot, and the slot's position, which the leader can change here too.
+    /// dot, the slot's position, which the leader can change here too, and holding or freeing it.
     /// </summary>
     public void DrawSlotsCompact(Recruitment recruitment, SessionSnapshot snapshot)
     {
@@ -375,7 +375,12 @@ internal sealed class RecruitmentPanels(
             UiText.Error(labelsMessage);
         }
 
-        using var table = ImRaii.Table("##slotsCompact", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
+        if (editPositions && snapshot.Slots is { Failed: true, Message: { } slotsMessage })
+        {
+            UiText.Error(slotsMessage);
+        }
+
+        using var table = ImRaii.Table("##slotsCompact", editPositions ? 4 : 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
             return;
@@ -384,6 +389,11 @@ internal sealed class RecruitmentPanels(
         ImGui.TableSetupColumn("##who", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("##dot", ImGuiTableColumnFlags.WidthFixed, 10 * UiKit.Scale);
         ImGui.TableSetupColumn("##pos", ImGuiTableColumnFlags.WidthFixed, (editPositions ? 56 : 26) * UiKit.Scale);
+        if (editPositions)
+        {
+            ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 24 * UiKit.Scale);
+        }
+
         var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: StateOf(s, view))).OrderBy(r => r.State.Name == null).ToList();
         foreach (var (slot, state) in rows)
         {
@@ -411,6 +421,8 @@ internal sealed class RecruitmentPanels(
             if (editPositions)
             {
                 this.DrawPositionCombo(recruitment, slot, snapshot.Labels.Busy);
+                ImGui.TableNextColumn();
+                this.DrawHoldButton(slot, snapshot.Slots.Busy);
             }
             else
             {

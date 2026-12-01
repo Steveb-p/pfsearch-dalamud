@@ -271,8 +271,8 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   picker at the end of each row (none, or one of the eight), for the leader and co-leaders. Picking one another slot
   has moves it, leaving that slot without. Each pick is a tenebris call (`POST /api/plugin/recruitment/labels`); a
   tenebris that doesn't have it yet answers 404, and the plugin says so.
-- **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the main
-  window's slots tables, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
+- **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the slots
+  tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
   a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`); a slot
   held for someone has one to open it again (`…/vacate`, no body). Both answer with the recruitment, 204 when none is
   open, 409 when the slot is taken (or, for vacate, held for nobody), 422 for jobs the slot doesn't take; a 404 says

@@ -4,3 +4,6 @@ obj/
 bin/
 *.user
 TestResults/
+
+docs/mockup/icons/
+docs/mockup/data.js
