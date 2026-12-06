@@ -60,7 +60,7 @@ public static class ListingPassword
     /// </summary>
     public static PendingChange? ComparePublic(string? password, ListingPrivacy live)
         => ToNumber(password) is { } wanted && live is { IsPrivate: true, Password: { } current } && current == wanted
-            ? Change("public", password!, $"The listing is still private with the recruitment's password {password}, but a slot is open for anyone: make it public")
+            ? Change("public", password!, $"The listing is still private with the recruitment's password {password}, but a slot is open for anyone: make it public, or update tenebris from the game to hold it for whoever has the password")
             : null;
 
     private static PendingChange Change(string what, string password, string description)

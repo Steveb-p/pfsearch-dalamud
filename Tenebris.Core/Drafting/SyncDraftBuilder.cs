@@ -26,7 +26,8 @@ public sealed record SyncDraft(IReadOnlyList<SyncSeat> Seats, IReadOnlyList<stri
 /// <summary>
 /// Builds <c>POST /api/plugin/recruitment/sync</c>'s body from the live listing and the party: the seats in game
 /// order, each either the party member sitting there (an occupant, with their current job) or open for its jobs
-/// (mapped like a draft's slots), omitted seats left out.
+/// (mapped like a draft's slots), omitted seats left out. In a private listing an open seat is for whoever the leader
+/// gave the password, so it's sent as held for its jobs instead, once the reserved members' seats are set aside.
 /// </summary>
 public static class SyncDraftBuilder
 {
@@ -37,14 +38,22 @@ public static class SyncDraftBuilder
     /// </param>
     /// <param name="partySize">The listing's seat count (<c>NumberOfSlotsInMainParty</c>), for guessing positions; defaults to the seats given.</param>
     /// <param name="reservedJobs">For each reserved slot, the jobs its member joins as: open seats left for them aren't sent (<see cref="ReservedSeats"/>).</param>
-    public static SyncDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, int reservedSlots, int? partySize = null, IReadOnlyList<ulong>? reservedJobs = null)
+    /// <param name="privateListing">The listing is private (with any password): its open seats are sent as held.</param>
+    public static SyncDraft Build(
+        ListingSnapshot listing,
+        IReadOnlyList<SeatedMember> party,
+        int reservedSlots,
+        int? partySize = null,
+        IReadOnlyList<ulong>? reservedJobs = null,
+        bool privateListing = false)
     {
         var blockers = new List<string>();
         var seating = ListingSeating.Resolve(listing, party);
         var aside = ReservedSeats.SetAside(
             seating.Seats.Where(s => s.Kind == SeatKind.Open).Select(s => (s.Index, s.Mask)).ToList(),
             seating.Seats.Count(s => s.Kind == SeatKind.Member),
-            reservedJobs ?? []);
+            reservedJobs ?? [],
+            privateListing);
         blockers.AddRange(ListingSeating.OwnListingProblems(seating, party));
         var seats = new List<SyncSeat>();
         var seatJobs = new List<SeatJob?>();
@@ -77,7 +86,7 @@ public static class SyncDraftBuilder
                     }
                     else
                     {
-                        seats.Add(SyncSeat.OpenFor(jobs));
+                        seats.Add(privateListing ? SyncSeat.HeldFor(jobs) : SyncSeat.OpenFor(jobs));
                         seatJobs.Add(null);
                     }
 

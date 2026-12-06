@@ -32,7 +32,11 @@ public class MemberDraftTests
     ], Now, true, Dancing, "P3 LC / LPDU\nForgive us father for we have simmed");
 
     private static RecruitmentDraft FromCriteria(bool leadYourself = false)
-        => RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), Party, 0, Now), Party, Dancing, Criteria().Comment, 8, "the party's Recruitment Criteria", leadYourself);
+    {
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), Party, 0, Now), Party, Dancing, Criteria().Comment, 8, "the party's Recruitment Criteria", leadYourself);
+        draft.HoldRest = false;
+        return draft;
+    }
 
     [Fact]
     public void ThePartyLeadersSeatIsTheLeaderSlotAndEveryoneElseAnOccupant()
@@ -225,7 +229,8 @@ public class PrefillTests
     private static readonly SeatedMember Me = new("Tessa Ulmo", "Twintania", "PLD", 0xAA, IsLocalPlayer: true, IsPartyLeader: true);
 
     private static RecruitmentDraft Draft(string comment = "Bring P3 strats.")
-        => RecruitmentDraftBuilder.Build(
+    {
+        var draft = RecruitmentDraftBuilder.Build(
             new ListingSnapshot([
                 new ListingSeat(0, PartyFinderSlotMask.ForJob("PLD"), 0xAA),
                 new ListingSeat(1, PartyFinderSlotMask.ForJobs(TestData.Tanks), 0),
@@ -234,6 +239,9 @@ public class PrefillTests
             [Me],
             new ResolvedDuty(1006, "Futures Rewritten (Ultimate)", ""),
             partySize: 8);
+        draft.HoldRest = false;
+        return draft;
+    }
 
     [Fact]
     public void ThePrefillIsTheBodyWithTheLeaderByNameAndWorld()

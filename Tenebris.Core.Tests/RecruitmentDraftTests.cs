@@ -33,13 +33,15 @@ public class RecruitmentDraftTests
 
     private static readonly SeatedMember Member = new("Early Bird", "Lich", "SAM", MemberId);
 
-    /// <summary>The party: the leader, plus the other member when the listing seats them.</summary>
+    /// <summary>The party: the leader, plus the other member when the listing seats them. The seats it leaves out aren't held.</summary>
     private static RecruitmentDraft Build(ListingSnapshot listing, ResolvedDuty? duty = null, DraftLeader? leader = null, IReadOnlyList<SeatedMember>? party = null)
     {
         var l = leader ?? Leader;
         var self = new SeatedMember(l.Name, l.World, l.JobCode, l.ContentId, IsLocalPlayer: true);
         party ??= listing.Seats.Any(s => s.MemberContentId == MemberId) ? [self, Member] : [self];
-        return RecruitmentDraftBuilder.Build(listing, party, duty ?? Fru);
+        var draft = RecruitmentDraftBuilder.Build(listing, party, duty ?? Fru);
+        draft.HoldRest = false;
+        return draft;
     }
 
     [Fact]

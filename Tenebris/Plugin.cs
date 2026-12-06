@@ -101,7 +101,7 @@ public sealed class Plugin : IDalamudPlugin
         this.partyFinderOpener = new PartyFinderOpener(framework, gameGui, condition, log, partyProvider, this.listingCapture, () => this.applier.IsBusy);
 
         this.chatGui = chatGui;
-        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
+        this.gameSync = new GameSync(this.config, this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory);

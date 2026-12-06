@@ -1158,7 +1158,7 @@ internal sealed class MainWindow : Window, IDisposable
         var party = this.partyProvider.Capture();
         var reserved = this.tracker.Current?.Result.Slots.Count(s => s.Kind == SlotKind.Reserved) ?? 0;
         var sync = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, now);
-        this.callbackLogger.Add("Member sync would send: " + string.Join(", ", sync.Seats.Select(s => s.Occupant is { } o ? $"{o.NameWithWorld} ({o.Job})" : "open " + string.Join("/", s.Open!))));
+        this.callbackLogger.Add("Member sync would send: " + string.Join(", ", sync.Seats.Select(s => s.Occupant is { } o ? $"{o.NameWithWorld} ({o.Job})" : (s.Held != null ? "held " : "open ") + string.Join("/", s.Jobs))));
         foreach (var line in sync.Blockers.Concat(sync.Warnings))
         {
             this.callbackLogger.Add("  " + line);

@@ -20,7 +20,8 @@ This plugin runs on the leader's game client and:
   - once no slot is open but some are still reserved, the reserved seats **open for their members' jobs** in a listing
     made **private with the recruitment's password**: members on other worlds can only join through the listing, and
     the password (sent when you call them in) keeps everyone else out. When a slot opens for anyone again, it asks to
-    make the listing public;
+    make the listing public, or to update tenebris from the game, which holds the private listing's open seats for
+    whoever has the password;
 - compares that with your party's **live** listing (read from the game, locally) and lists what differs, under
   **Party Finder listing**; as the party leader it applies the changes when, and only when, you press **Apply to
   Party Finder**; as a member it tells you what to ask the party leader to change;
@@ -271,6 +272,17 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   picker at the end of each row (none, or one of the eight), for the leader and co-leaders. Picking one another slot
   has moves it, leaving that slot without. Each pick is a tenebris call (`POST /api/plugin/recruitment/labels`); a
   tenebris that doesn't have it yet answers 404, and the plugin says so.
+- **Holding the rest of the party**: when an 8-seat listing leaves seats of the standard setup out (two tanks, a pure
+  and a shield healer, two melee, a physical ranged and a caster), say because only you are online and you recruit
+  for one melee, the preview asks whether to hold them on tenebris for the rest of your party ("Your listing leaves 6
+  seat(s) out: 2 tanks, a pure healer, a melee, a physical ranged and a caster"), and won't open until you answer.
+  **Yes, hold them** adds a slot for each, held by job alone for whoever plays its jobs (`"held": true` in `slots`),
+  with H1/H2/R1/R2 guessed as for the others (change them in the preview): nobody can register for them, your listing
+  keeps them omitted, and once the open slots fill, the plugin makes the listing private with the password, those
+  seats open for their jobs, for your party to join through. **No, open it as it is** opens only the listing's
+  slots. Each slot of the standard setup is matched to one of yours first by jobs it takes all of, then by any it
+  takes; when one of yours matches none left (three "any healer" seats), or for any other party size, it doesn't
+  ask. The website's form gets them held too, unless you said no (free any there).
 - **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the slots
   tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
   a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`); a slot
@@ -321,6 +333,13 @@ slot, and any reserved ones.
 - tenebris then matches each member to their accepted registration, accepts a pending one if they're in, or records
   them as an occupant; keeps or makes the open slots; keeps the slots reserved for accepted members who aren't in the
   party; and drops the rest. Pending registrations on a dropped slot wait without a slot.
+- **A private listing** (yours, private with any password, while **Private, with the recruitment's password** is
+  unticked): its open seats are for whoever you gave the password, not for anyone on tenebris, so the sync sends them
+  as held (`"held": [jobs]`): tenebris holds a slot for whoever plays each seat's jobs, reusing a slot held so already
+  or an open one taking exactly those jobs. Seats open for members tenebris keeps reserved are left out first, as many
+  as there are. Until then, tenebris counts as out of date ("slot 3 (WHM/AST) is open for anyone on tenebris, but
+  your listing is private"). With the private mode ticked, the private listing is for tenebris's registrants and its
+  seats stay open slots. A member's sync can't tell whether the listing is private, so it sends open seats.
 - On success the plugin follows the result straight away and records your listing as matching it, so no Party Finder
   changes are pending. If none is open (`204`), there's a concurrent change (`409`, fetched again), or tenebris refuses
   the body (`422`), it says so.

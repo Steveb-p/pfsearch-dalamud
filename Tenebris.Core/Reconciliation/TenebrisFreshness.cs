@@ -26,6 +26,9 @@ public enum StaleKind
 
     /// <summary>An accepted member sits in the party on a job their slot doesn't take: they hold another seat than tenebris has.</summary>
     OtherSeat,
+
+    /// <summary>The listing is private, but tenebris has the slot open for anyone: a sync holds it for whoever has the password.</summary>
+    OpenInPrivateListing,
 }
 
 /// <summary>One way tenebris is behind the game.</summary>
@@ -60,7 +63,11 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
     /// where; used to spot an accepted member sitting on another job than their slot takes. Empty when unknown: their
     /// current job isn't used, since people switch job after joining.
     /// </param>
-    public static TenebrisFreshness Compare(Recruitment recruitment, ReconcileResult result, IReadOnlyDictionary<string, string>? seatJobs = null)
+    /// <param name="heldListing">
+    /// The owner's listing is private without being meant for tenebris's registrants (the private mode): its open
+    /// seats are for whoever has the password, so tenebris should hold the slots it has open.
+    /// </param>
+    public static TenebrisFreshness Compare(Recruitment recruitment, ReconcileResult result, IReadOnlyDictionary<string, string>? seatJobs = null, bool heldListing = false)
     {
         var slots = recruitment.Slots.ToDictionary(s => s.Position);
         string SlotName(int position)
@@ -122,6 +129,12 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                     changes.Add(new StaleChange(StaleKind.OccupantLeft, desired.Position,
                         $"{desired.StaleOccupant} left the party; tenebris still shows them in {SlotName(desired.Position)}",
                         $"{slot?.Occupant?.Name ?? desired.StaleOccupant} left", $"occupant-left|{desired.StaleOccupant}"));
+                    break;
+
+                case SlotKind.Open when heldListing:
+                    changes.Add(new StaleChange(StaleKind.OpenInPrivateListing, desired.Position,
+                        $"{SlotName(desired.Position)} ({PartyFinderSlotMask.DescribeCodes(desired.AcceptedJobs)}) is open for anyone on tenebris, but your listing is private: a sync holds it for whoever has the password",
+                        $"{SlotName(desired.Position)} is open on tenebris but private in game", $"private-open|{desired.Position}"));
                     break;
             }
         }

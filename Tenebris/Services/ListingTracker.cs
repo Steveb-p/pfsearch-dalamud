@@ -132,8 +132,9 @@ internal sealed class ListingTracker(
         var comparison = listing != null
             ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
-        var freshness = TenebrisFreshness.Compare(recruitment, result, listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null);
         var live = listingReader.ReadPrivacy();
+        var freshness = TenebrisFreshness.Compare(recruitment, result, listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null,
+            HoldsOpenSeats(config, live));
         var privacy = live == null ? null
             : wantPrivate ? ListingPassword.Compare(privatePassword, live)
             : result.Slots.Any(s => s.Kind == SlotKind.Open) ? ListingPassword.ComparePublic(recruitment.Password, live)
@@ -152,6 +153,12 @@ internal sealed class ListingTracker(
         return new ListingView(recruitment, party, result, false, false, comparison, comparison.ForMember(), source.Description, criteriaOpen,
             Freshness: TenebrisFreshness.Compare(recruitment, result, source.SeatJobs));
     }
+
+    /// <summary>
+    /// The owner's listing is private for the people the leader gave the password, not for tenebris's registrants (the
+    /// private mode): its open seats are held, and a sync sends them so.
+    /// </summary>
+    public static bool HoldsOpenSeats(Configuration config, ListingPrivacy? live) => live is { IsPrivate: true } && !config.PrivateWithPassword;
 
     private static HashSet<ulong> PartyIds(PartySnapshot party) => party.ContentIds.Where(id => id != 0).ToHashSet();
 

@@ -53,12 +53,26 @@ public sealed class RecruitmentDraft
         this.Notes = notes;
         this.Source = source;
 
-        // Positions: guessed over the slots, then the occupants, in the order they're sent (8-seat parties only).
-        var guessed = Positions.Guess(slots.Select(s => s.Jobs).Concat(occupants.Select(o => (IReadOnlyList<string>)[o.Job])).ToList(), partySize);
+        var taken = slots.Select(s => s.Jobs).Concat(occupants.Select(o => (IReadOnlyList<string>)[o.Job])).ToList();
+        this.HeldSlots = StandardHolds.Missing(taken, partySize);
+
+        // Positions: guessed over the slots, the occupants, then the slots to hold, in the order they're sent (8-seat parties only).
+        var guessed = Positions.Guess(taken.Concat(this.HeldSlots.Select(h => h.Jobs)).ToList(), partySize);
         this.labels = guessed.ToArray();
     }
 
     private readonly string?[] labels;
+
+    /// <summary>
+    /// The seats of the standard setup the listing leaves out, which can be held on tenebris for the rest of the party
+    /// (by job alone, for whoever plays them): empty unless it's an 8-seat party some of them are missing from.
+    /// </summary>
+    public IReadOnlyList<HeldDraftSlot> HeldSlots { get; }
+
+    /// <summary>The leader's answer to holding <see cref="HeldSlots"/>: null until they give one.</summary>
+    public bool? HoldRest { get; set; }
+
+    private bool Holds => this.HoldRest == true && this.HeldSlots.Count > 0;
 
     /// <summary>The job your slot takes and where it came from (your seat in the listing, or your current job).</summary>
     public SeatJob? LeaderSeatJob { get; }
@@ -81,9 +95,21 @@ public sealed class RecruitmentDraft
     /// <summary>Sets an occupant's position; refuses one another slot or occupant already has.</summary>
     public bool TrySetOccupantLabel(int index, string? label) => this.TrySetLabel(this.Slots.Count + index, label);
 
+    /// <summary>The position of held slot <paramref name="index"/> (in <see cref="HeldSlots"/>), or null.</summary>
+    public string? HeldLabel(int index) => this.labels[this.HeldLabelIndex(index)];
+
+    /// <summary>Sets a held slot's position; refuses one another slot or occupant already has.</summary>
+    public bool TrySetHeldLabel(int index, string? label) => this.TrySetLabel(this.HeldLabelIndex(index), label);
+
+    /// <summary>Where held slot <paramref name="index"/> is among the positions: after the slots and the occupants.</summary>
+    public int HeldLabelIndex(int index) => this.Slots.Count + this.Occupants.Count + index;
+
     /// <summary>Whether a position is free for the slot or occupant at <paramref name="labelIndex"/> (null always is).</summary>
     public bool IsLabelFree(string? label, int labelIndex)
-        => label == null || !this.labels.Where((l, i) => i != labelIndex && l == label).Any();
+        => label == null || !this.labels.Where((l, i) => i != labelIndex && this.IsSent(i) && l == label).Any();
+
+    /// <summary>Whether the slot at <paramref name="labelIndex"/> is sent: a held one only once the leader says to hold them.</summary>
+    private bool IsSent(int labelIndex) => labelIndex < this.HeldLabelIndex(0) || this.Holds;
 
     private bool TrySetLabel(int labelIndex, string? label)
     {
@@ -174,7 +200,12 @@ public sealed class RecruitmentDraft
             problems.Add($"The notes are {this.Notes.Length} characters long; {NotesMaxLength} at most.");
         }
 
-        var given = this.labels.Where(l => l != null).ToList();
+        if (this.HeldSlots.Count > 0 && this.HoldRest == null)
+        {
+            problems.Add($"Say whether to hold the seats your listing leaves out ({StandardHolds.Describe(this.HeldSlots)}) for the rest of your party.");
+        }
+
+        var given = this.labels.Where((l, i) => l != null && this.IsSent(i)).ToList();
         if (given.Count != given.Distinct().Count())
         {
             problems.Add("Each position can be given to one slot only.");
@@ -206,17 +237,24 @@ public sealed class RecruitmentDraft
             EarliestStart = this.EarliestStart,
             LeaderCharacterId = this.LedByPartyLeader ? null : this.FindLeaderCharacter(claimedCharacters!)!.Id,
             LeaderCharacter = this.LedByPartyLeader ? new CharacterName(this.Leader.Name, this.Leader.World) : null,
-            Slots = this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i))).ToList(),
+            Slots = this.SlotRequests(this.Holds),
             LeaderPosition = this.LeaderPosition,
             LeaderJob = this.LeaderJob!,
             Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),
         };
     }
 
+    /// <summary>The slots, then the held ones when <paramref name="hold"/>.</summary>
+    private List<SlotRequest> SlotRequests(bool hold)
+        => this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i)))
+            .Concat(hold ? this.HeldSlots.Select((h, i) => new SlotRequest(h.Jobs.ToList(), this.HeldLabel(i), true)) : [])
+            .ToList();
+
     /// <summary>
     /// What the website's <c>/recruitments/new?draft=</c> form is prefilled with: the request body, but with the
     /// leader's character by name and home world (the form picks it when it's one of the signed-in member's). Sent even
-    /// with problems: the form leaves out what doesn't hold up, and validates what's submitted.
+    /// with problems: the form leaves out what doesn't hold up, and validates what's submitted. The seats to hold are
+    /// held there unless the leader said not to: the form lets them free any.
     /// </summary>
     public RecruitmentPrefill ToPrefill()
     {
@@ -228,7 +266,7 @@ public sealed class RecruitmentDraft
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
             LeaderCharacter = new PrefillCharacter(this.Leader.Name, this.Leader.World),
-            Slots = this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i))).ToList(),
+            Slots = this.SlotRequests(this.HoldRest != false && this.HeldSlots.Count > 0),
             LeaderPosition = this.LeaderPosition,
             LeaderJob = this.LeaderJob,
             Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),

@@ -258,6 +258,7 @@ internal sealed class OpenRecruitmentWindow : Window
     private void DrawSlots(RecruitmentDraft d)
     {
         UiKit.Section("Slots", "positions are optional");
+        DrawHoldQuestion(d);
         using var table = ImRaii.Table("##draftslots", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
@@ -327,6 +328,56 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.TextUnformatted(occupant.NameWithWorld);
             UiKit.Tooltip("Already in the party: a slot of their own, taken by them.");
         }
+
+        if (d.HoldRest != true)
+        {
+            return;
+        }
+
+        for (var i = 0; i < d.HeldSlots.Count; i++)
+        {
+            var held = d.HeldSlots[i];
+            var labelIndex = d.HeldLabelIndex(i);
+            using var id = ImRaii.PushId($"held{i}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled((labelIndex + 1).ToString());
+            ImGui.TableNextColumn();
+            this.DrawLabelCombo(d, d.HeldLabel(i), labelIndex, label => d.TrySetHeldLabel(i, label));
+            ImGui.TableNextColumn();
+            this.icons.DrawJobs(held.Jobs, 22);
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(UiKit.Yellow, "held");
+            UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs. Free it in the slots table once it's open.");
+        }
+    }
+
+    /// <summary>For a listing that leaves standard seats out: whether to hold them for the rest of the party, asked before opening.</summary>
+    private static void DrawHoldQuestion(RecruitmentDraft d)
+    {
+        if (d.HeldSlots.Count == 0)
+        {
+            return;
+        }
+
+        UiText.Wrapped(d.HoldRest == null ? UiKit.Orange : ImGui.GetStyle().Colors[(int)ImGuiCol.Text],
+            $"Your listing leaves {d.HeldSlots.Count} seat(s) out: {StandardHolds.Describe(d.HeldSlots)}. Hold them on tenebris for the rest of your party?");
+        if (ImGui.RadioButton("Yes, hold them", d.HoldRest == true))
+        {
+            d.HoldRest = true;
+        }
+
+        UiKit.Tooltip("Each is held for whoever plays its jobs, as the website's \"Hold it for someone\" does: nobody can register for it, "
+                      + "your listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password.");
+        ImGui.SameLine();
+        if (ImGui.RadioButton("No, open it as it is", d.HoldRest == false))
+        {
+            d.HoldRest = false;
+        }
+
+        UiKit.Tooltip("Opens only the slots your listing has.");
     }
 
     /// <summary>Whether the character you'd lead it with is one of yours on tenebris.</summary>
@@ -365,6 +416,7 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.Title = current.Title;
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
+        redrafted.HoldRest = current.HoldRest;
         this.draft = redrafted;
         this.redraftError = null;
         this.session.ResetCreateStatus();

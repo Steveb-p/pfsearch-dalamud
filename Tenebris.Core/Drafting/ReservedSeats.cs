@@ -11,14 +11,16 @@ public static class ReservedSeats
 {
     /// <summary>
     /// The open seats to leave out, only as many as the seats and the reserved slots together go over what a
-    /// recruitment holds: for each reserved member in turn, the first open seat that takes one of their jobs.
+    /// recruitment holds (every one there's a reserved member for, in a private listing): for each reserved member in
+    /// turn, the first open seat that takes one of their jobs.
     /// </summary>
     /// <param name="openSeats">The listing's open seats, by seat index, with the jobs each takes.</param>
     /// <param name="takenSeats">Seats with someone in them.</param>
     /// <param name="reservedJobs">For each reserved slot, the jobs its member joins as.</param>
-    public static IReadOnlySet<int> SetAside(IReadOnlyList<(int Index, ulong Mask)> openSeats, int takenSeats, IReadOnlyList<ulong> reservedJobs)
+    /// <param name="privateListing">The listing is private: its open seats are for whoever has the password, the reserved members first.</param>
+    public static IReadOnlySet<int> SetAside(IReadOnlyList<(int Index, ulong Mask)> openSeats, int takenSeats, IReadOnlyList<ulong> reservedJobs, bool privateListing = false)
     {
-        var excess = takenSeats + openSeats.Count + reservedJobs.Count - RecruitmentDraftBuilder.MaxSlots;
+        var excess = privateListing ? reservedJobs.Count : takenSeats + openSeats.Count + reservedJobs.Count - RecruitmentDraftBuilder.MaxSlots;
         var aside = new HashSet<int>();
         foreach (var jobs in reservedJobs)
         {

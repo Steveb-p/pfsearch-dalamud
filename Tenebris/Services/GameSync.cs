@@ -20,6 +20,7 @@ namespace Tenebris.Services;
 /// party fills the recruitment and the game closes the listing, the party alone, for either of them.
 /// </remarks>
 internal sealed class GameSync(
+    Configuration config,
     TenebrisSession session,
     ListingTracker tracker,
     PartySnapshotProvider partyProvider,
@@ -123,7 +124,8 @@ internal sealed class GameSync(
                 return error;
             }
 
-            draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved, reservedJobs: reservedJobs);
+            draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved, reservedJobs: reservedJobs,
+                privateListing: ListingTracker.HoldsOpenSeats(config, listingReader.ReadPrivacy()));
         }
         else if (source.Kind == SyncSourceKind.Party)
         {

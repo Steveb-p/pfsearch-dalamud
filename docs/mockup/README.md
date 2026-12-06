@@ -7,6 +7,10 @@ Screenshots of the plugin's windows drawn outside the game:
 - `party-finder.png`: the Party Finder tab, comparing the listing and tenebris with the party.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
 - `none.png`: the main window with no recruitment open.
+- `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
+  hold them.
+- `open-hold.png`: the same, holding them, with the answer's tooltip.
+- `private-sync.png`: the Party Finder tab while the listing is private and tenebris still has its seats open.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
 does (`JobIconSet`). The windows follow Dalamud's default style as it looks in game, with the plugin's own colours (`UiKit`), and the
@@ -17,8 +21,9 @@ Regenerate them with the game installed (XIVLauncher.Core's default path shown):
 
 ```bash
 dotnet run -c Release --project docs/mockup/tool -- ~/.xlcore/ffxiv/game/sqpack docs/mockup
-for s in recruitment hold party-finder; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
+for s in recruitment hold party-finder open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,460 --screenshot=$PWD/docs/mockup/none.png "file://$PWD/docs/mockup/mockup.html?shot=none"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,820 --screenshot=$PWD/docs/mockup/open-hold.png "file://$PWD/docs/mockup/mockup.html?shot=open-hold"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1340,660 --screenshot=$PWD/docs/mockup/compact.png "file://$PWD/docs/mockup/mockup.html?shot=compact"
 ```
 
