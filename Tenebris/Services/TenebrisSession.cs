@@ -794,6 +794,20 @@ internal sealed class TenebrisSession : IDisposable
                 : e.Message),
             () => this.log.Information($"Held {slot} for {(string.IsNullOrWhiteSpace(name) ? "someone" : name)} on {string.Join("/", jobs)}."));
 
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/slots/{position}/held</c>: changes who a held slot is held for (their jobs, name
+    /// and world), as the website's Edit does. Only on the leader's press.
+    /// </summary>
+    /// <param name="slot">"slot 3 (MT)", for the messages.</param>
+    public void ChangeHeld(int position, string slot, IReadOnlyList<string> jobs, string? name, string? world)
+        => this.CallForRecruitment(
+            () => this.slots, status => this.slots = status, "Changing a held slot",
+            (connection, token) => this.api.ChangeHeldAsync(connection, position, jobs, name, world, token),
+            e => $"Changing who {slot} is held for failed: " + (e.Kind == TenebrisErrorKind.Conflict
+                ? $"{e.Message} Fetched the recruitment again; check, then try again."
+                : e.Message),
+            () => this.log.Information($"{slot} is held for {(string.IsNullOrWhiteSpace(name) ? "someone" : name)} on {string.Join("/", jobs)} now."));
+
     /// <summary><c>POST /api/plugin/recruitment/slots/{position}/vacate</c>: stops holding a slot, opening it again. Only on the leader's press.</summary>
     public void VacateSlot(int position, string slot)
         => this.CallForRecruitment(

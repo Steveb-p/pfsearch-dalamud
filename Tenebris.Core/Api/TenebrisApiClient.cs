@@ -238,6 +238,15 @@ public sealed class TenebrisApiClient : IDisposable
             JsonSerializer.SerializeToUtf8Bytes(new OccupyRequest(jobs, Blank(name), Blank(world)), TenebrisJson.Options), cancellationToken);
 
     /// <summary>
+    /// <c>POST /api/plugin/recruitment/slots/{position}/held</c>: changes who the slot at a position is held for: the
+    /// jobs they'd play, and their name and home world, or none. As <see cref="OccupySlotAsync"/>; 409 when the slot
+    /// isn't held (any more).
+    /// </summary>
+    public Task<RecruitmentFetchResult> ChangeHeldAsync(TenebrisConnection connection, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, position, "held",
+            JsonSerializer.SerializeToUtf8Bytes(new OccupyRequest(jobs, Blank(name), Blank(world)), TenebrisJson.Options), cancellationToken);
+
+    /// <summary>
     /// <c>POST /api/plugin/recruitment/slots/{position}/vacate</c> (no body): stops holding the slot at a position for
     /// someone, opening it again. As <see cref="OccupySlotAsync"/>; 409 also when nobody holds it.
     /// </summary>

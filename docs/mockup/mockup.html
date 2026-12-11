@@ -203,12 +203,12 @@ const footer = () => `<div class="sep"></div><div class="row">${btn("Apply to Pa
 const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? btn("Change ▾") : ""}</div>`;
 
 function slotTable(header, rows, hold) {
-  return `<table><tr><th>${header}</th><th style="width:92px"></th><th style="width:60px">Position</th><th style="width:30px"></th></tr>
+  return `<table><tr><th>${header}</th><th style="width:92px"></th><th style="width:60px">Position</th><th style="width:58px"></th></tr>
     ${rows.map((s, i) => `<tr class="${i % 2 ? "alt" : ""} line">
       <td>${s.name ? member(s.job, s.name, s.status === "In party" ? null : s.color, 22) : jobsIcons(s.jobs, 22)}</td>
       <td>${chip(s.status, s.color)}</td>
       <td>${combo(s.label, 56)}</td>
-      <td>${s.name ? (s.name.startsWith("Avis") ? `<span id="vacate-${s.label}">${iconBtn("user-minus")}</span>` : "") : `<span id="hold-${s.label}">${iconBtn("user-plus", hold === s.label ? "hover" : "")}</span>`}</td>
+      <td>${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap"><span id="change-${s.label}">${iconBtn("user-pen", hold === s.label ? "hover" : "")}</span><span id="vacate-${s.label}">${iconBtn("user-minus")}</span></span>` : "") : `<span id="hold-${s.label}">${iconBtn("user-plus", hold === s.label ? "hover" : "")}</span>`}</td>
     </tr>`).join("")}</table>`;
 }
 
@@ -266,12 +266,12 @@ function compactPanel() {
     <div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}<span class="grow"></span>
       <span class="dim">${counts.in} in · ${counts.reserved} reserved · ${counts.open} open</span></div>
     <table>${rows.map((s, i) => `<tr class="${i % 2 ? "alt" : ""}">
-      <td style="height:24px">${s.name
-        ? `<span class="row tight">${member(s.job, s.name.split("@")[0], s.status === "In party" ? null : s.color, 18)}${s.status === "In party" ? "" : `<span class="dim">${s.status.toLowerCase()}</span>`}</span>`
+      <td style="height:24px;white-space:nowrap;overflow:hidden;max-width:0">${s.name
+        ? `<span class="row tight" style="flex-wrap:nowrap">${member(s.job, s.name.split("@")[0], s.status === "In party" ? null : s.color, 18)}${s.status === "In party" ? "" : `<span class="dim">${s.status.toLowerCase()}</span>`}</span>`
         : `<span class="row tight">${jobsIcons(s.jobs, 18)}<span class="dim">open</span></span>`}</td>
       <td style="width:12px">${dot(s.status === "Open" ? "muted" : s.color)}</td>
       <td style="width:58px">${combo(s.label, 54)}</td>
-      <td style="width:28px">${s.name ? (s.name.startsWith("Avis") ? iconBtn("user-minus") : "") : `<span id="chold-${s.label}">${iconBtn("user-plus")}</span>`}</td></tr>`).join("")}</table>
+      <td style="width:56px">${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap">${iconBtn("user-pen")}${iconBtn("user-minus")}</span>` : "") : `<span id="chold-${s.label}">${iconBtn("user-plus")}</span>`}</td></tr>`).join("")}</table>
     <div class="sep"></div>
     <div class="row"><span>Pending</span>${chip("2", "violet")}</div>
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
@@ -313,6 +313,22 @@ function holdPopup(anchor) {
     <div class="row tight"><span class="input" style="width:170px">Luna Starfall</span><span class="input" style="width:110px">Phoenix</span></div>
     <span class="dim wrap">With their name and world, they're known when they join; without, whoever joins on one of the jobs takes it.</span>
     <div class="row tight">${btn("Hold it", "accept")}${btn("Cancel")}</div>`;
+  document.body.appendChild(pop);
+}
+
+function changePopup(anchor) {
+  const slot = R.slots.find(s => s.label === "M2");
+  const r = document.getElementById(anchor).getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  pop.style.left = (r.left - 330) + "px";
+  pop.style.top = (r.bottom + 2) + "px";
+  pop.style.width = "360px";
+  pop.innerHTML = `<span>Change who slot 6 (M2) is held for (now Avis)</span><span class="dim">The jobs they'd play:</span>
+    <div class="row">${slot.jobs.map(j => check(j, true)).join("")}</div>
+    <div class="row tight"><span class="input" style="width:170px">Avis Nim</span><span class="input" style="width:110px">Shiva</span></div>
+    <span class="dim wrap">With their name and world, they're known when they join; without, whoever joins on one of the jobs takes it.</span>
+    <div class="row tight">${btn("Save", "accept")}${btn("Cancel")}</div>`;
   document.body.appendChild(pop);
 }
 
@@ -409,6 +425,13 @@ switch (shot) {
     stage.innerHTML = mainWindow("recruitment", recruitmentTab("H2"));
     holdPopup("hold-H2");
     const r = document.getElementById("hold-H2").getBoundingClientRect();
+    cursorAt(r.left + 14, r.top + 12);
+    break;
+  }
+  case "change-held": {
+    stage.innerHTML = mainWindow("recruitment", recruitmentTab("M2"));
+    changePopup("change-M2");
+    const r = document.getElementById("change-M2").getBoundingClientRect();
     cursorAt(r.left + 14, r.top + 12);
     break;
   }

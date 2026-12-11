@@ -4,6 +4,7 @@ Screenshots of the plugin's windows drawn outside the game:
 
 - `recruitment.png`: the main window's Recruitment tab, with the slots, their positions, and pending registrations.
 - `hold.png`: holding an open slot for someone from the slots table.
+- `change-held.png`: changing who a held slot is held for (their name, world and jobs) from the slots table.
 - `party-finder.png`: the Party Finder tab, comparing the listing and tenebris with the party.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
 - `none.png`: the main window with no recruitment open.
@@ -21,7 +22,7 @@ Regenerate them with the game installed (XIVLauncher.Core's default path shown):
 
 ```bash
 dotnet run -c Release --project docs/mockup/tool -- ~/.xlcore/ffxiv/game/sqpack docs/mockup
-for s in recruitment hold party-finder open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
+for s in recruitment hold change-held party-finder open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,460 --screenshot=$PWD/docs/mockup/none.png "file://$PWD/docs/mockup/mockup.html?shot=none"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,820 --screenshot=$PWD/docs/mockup/open-hold.png "file://$PWD/docs/mockup/mockup.html?shot=open-hold"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1340,660 --screenshot=$PWD/docs/mockup/compact.png "file://$PWD/docs/mockup/mockup.html?shot=compact"

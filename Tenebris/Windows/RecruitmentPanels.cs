@@ -206,7 +206,7 @@ internal sealed class RecruitmentPanels(
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, (editPositions ? 60 : 30) * UiKit.Scale);
         if (editPositions)
         {
-            ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 28 * UiKit.Scale);
+            ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 56 * UiKit.Scale);
         }
 
         ImGui.TableHeadersRow();
@@ -244,14 +244,26 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>The jobs and name an open slot is about to be held for, while its popup is open.</summary>
-    private sealed class OccupyDraft(IEnumerable<string> jobs)
+    /// <summary>
+    /// The jobs and name an open slot is about to be held for, or a held one changed to, while its popup is open.
+    /// </summary>
+    /// <param name="held">Who the slot is held for now, when changing it; null to hold an open one.</param>
+    private sealed class OccupyDraft(IEnumerable<string> jobs, Occupant? held = null)
     {
-        public HashSet<string> Jobs { get; } = [.. jobs];
+        public HashSet<string> Jobs { get; } = [.. held?.Jobs ?? jobs];
 
-        public string Name = "";
+        public string Name = held?.Name ?? "";
 
-        public string World = "";
+        public string World = held?.World ?? "";
+
+        public Occupant? Held => held;
+
+        /// <summary>Whether it says something else than who the slot is held for now.</summary>
+        public bool Changes(IReadOnlyList<string> jobs)
+            => held == null
+               || !string.Equals(this.Name.Trim(), held.Name ?? "", StringComparison.Ordinal)
+               || !string.Equals(this.World.Trim(), held.World ?? "", StringComparison.Ordinal)
+               || !jobs.ToHashSet().SetEquals(held.Jobs);
     }
 
     private static string SlotName(Slot slot)
@@ -259,7 +271,8 @@ internal sealed class RecruitmentPanels(
 
     /// <summary>
     /// For an open slot, holding it for someone who isn't on tenebris (as the website's "Hold it for someone" does); for
-    /// a slot held for someone, opening it again. Each a tenebris call, on the leader's confirmation in a popup.
+    /// a slot held for someone, changing who (their name, world and jobs) or opening it again. Each a tenebris call, on
+    /// the leader's confirmation in a popup.
     /// </summary>
     private void DrawHoldButton(Slot slot, bool busy)
     {
@@ -286,6 +299,17 @@ internal sealed class RecruitmentPanels(
 
         using (ImRaii.Disabled(busy))
         {
+            if (UiKit.IconButton("##changeHeld", FontAwesomeIcon.UserEdit, $"Change who {name} is held for: their name, world or jobs."))
+            {
+                this.occupyDrafts[slot.Position] = new OccupyDraft(slot.AcceptedJobs, held);
+                ImGui.OpenPopup("##occupyPopup");
+            }
+        }
+
+        this.DrawOccupyPopup(slot, name);
+        ImGui.SameLine(0, 2 * UiKit.Scale);
+        using (ImRaii.Disabled(busy))
+        {
             if (UiKit.IconButton("##vacate", FontAwesomeIcon.UserMinus, $"Open {name} again: stop holding it for {held.NameWithWorld}."))
             {
                 ImGui.OpenPopup("##vacatePopup");
@@ -307,7 +331,7 @@ internal sealed class RecruitmentPanels(
             return;
         }
 
-        ImGui.TextUnformatted($"Hold {name} for someone");
+        ImGui.TextUnformatted(draft.Held is { } held ? $"Change who {name} is held for (now {held.NameWithWorld})" : $"Hold {name} for someone");
         ImGui.TextDisabled("The jobs they'd play:");
         var column = 0;
         foreach (var job in slot.AcceptedJobs)
@@ -341,18 +365,27 @@ internal sealed class RecruitmentPanels(
         ImGui.Spacing();
 
         var jobs = slot.AcceptedJobs.Where(draft.Jobs.Contains).ToList();
-        using (ImRaii.Disabled(jobs.Count == 0))
+        var changes = draft.Changes(jobs);
+        using (ImRaii.Disabled(jobs.Count == 0 || !changes))
         {
-            if (UiKit.ColoredButton("Hold it", UiKit.AcceptButton))
+            if (UiKit.ColoredButton(draft.Held == null ? "Hold it" : "Save", UiKit.AcceptButton))
             {
-                session.OccupySlot(slot.Position, name, jobs, draft.Name, draft.World);
+                if (draft.Held == null)
+                {
+                    session.OccupySlot(slot.Position, name, jobs, draft.Name, draft.World);
+                }
+                else
+                {
+                    session.ChangeHeld(slot.Position, name, jobs, draft.Name, draft.World);
+                }
+
                 ImGui.CloseCurrentPopup();
             }
         }
 
-        if (jobs.Count == 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        if ((jobs.Count == 0 || !changes) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Tick at least one job.");
+            ImGui.SetTooltip(jobs.Count == 0 ? "Tick at least one job." : "Nothing changed yet.");
         }
 
         ImGui.SameLine();
@@ -391,7 +424,7 @@ internal sealed class RecruitmentPanels(
         ImGui.TableSetupColumn("##pos", ImGuiTableColumnFlags.WidthFixed, (editPositions ? 56 : 26) * UiKit.Scale);
         if (editPositions)
         {
-            ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 24 * UiKit.Scale);
+            ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 52 * UiKit.Scale);
         }
 
         var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: StateOf(s, view))).OrderBy(r => r.State.Name == null).ToList();

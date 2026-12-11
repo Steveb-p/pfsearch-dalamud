@@ -285,10 +285,12 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   ask. The website's form gets them held too, unless you said no (free any there).
 - **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the slots
   tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
-  a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`); a slot
-  held for someone has one to open it again (`…/vacate`, no body). Both answer with the recruitment, 204 when none is
-  open, 409 when the slot is taken (or, for vacate, held for nobody), 422 for jobs the slot doesn't take; a 404 says
-  the tenebris doesn't have them yet.
+  a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`). A slot
+  held for someone has two: one to change who it's held for, in the same popup filled in with their jobs, name and
+  world (`…/held`, same body; clear the name and world to hold it for whoever plays the jobs), and one to open it
+  again (`…/vacate`, no body). Each answers with the recruitment, 204 when none is open, 409 when the slot is taken
+  (or, for held and vacate, not held), 422 for jobs the slot doesn't take; a 404 says the tenebris doesn't have them
+  yet. Someone a sync found in the party stays so while their name and world don't change.
 - **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
   and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,

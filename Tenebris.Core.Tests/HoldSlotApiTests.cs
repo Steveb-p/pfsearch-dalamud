@@ -4,7 +4,7 @@ using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Core.Tests;
 
-/// <summary><c>POST /api/plugin/recruitment/slots/{position}/occupy</c> and <c>…/vacate</c>.</summary>
+/// <summary><c>POST /api/plugin/recruitment/slots/{position}/occupy</c>, <c>…/held</c> and <c>…/vacate</c>.</summary>
 public class HoldSlotApiTests
 {
     private static readonly TenebrisConnection Connection = new("https://tenebris.example.com", "secret-token");
@@ -33,6 +33,18 @@ public class HoldSlotApiTests
         await Client(handler).OccupySlotAsync(Connection, 0, ["SGE"], "", "  ", CancellationToken.None);
 
         Assert.Equal("""{"jobs":["SGE"],"name":null,"world":null}""", handler.Bodies[0].Body);
+    }
+
+    [Fact]
+    public async Task ChangingWhoASlotIsHeldForPostsTheSameBodyToHeld()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
+
+        var result = await Client(handler).ChangeHeldAsync(Connection, 4, ["DRK"], "Solan Ambry", " ", CancellationToken.None);
+
+        Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/4/held", Assert.Single(handler.Requests).RequestUri!.ToString());
+        Assert.Equal("""{"jobs":["DRK"],"name":"Solan Ambry","world":null}""", handler.Bodies[0].Body);
     }
 
     [Fact]
