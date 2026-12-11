@@ -1,0 +1,155 @@
+name: Release
+
+# Publishing a GitHub release tagged v<major.minor.patch> builds that version, attaches Tenebris-<version>.zip to the
+# release, and uploads it to every tenebris server set up for it, with the release's notes and the zip's Tenebris.json,
+# for the plugin repository Dalamud installs it from. Run it by hand to upload a
+# release again, after editing its notes or setting a server up, say: it takes the zip already attached to the release
+# then, since servers refuse another build of a version they have.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, like v0.1.0
+        required: true
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      # Attaching the zip to the release
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Check the version
+        id: version
+        run: |
+          version="${TAG#v}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags are v<major>.<minor>.<patch>, like v0.1.0; got ${TAG}."
+            exit 1
+          fi
+          project=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Tenebris/Tenebris.csproj)
+          if [[ "$project" != "${version}.0" ]]; then
+            echo "::error file=Tenebris/Tenebris.csproj::Tenebris.csproj has Version ${project}. Set it to ${version}.0 before releasing ${TAG}."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Take the zip already attached to the release
+        id: attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download "$TAG" --pattern "Tenebris-${{ steps.version.outputs.version }}.zip" --dir "$RUNNER_TEMP/release"; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.attached.outputs.found != 'true'
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download Dalamud
+        if: steps.attached.outputs.found != 'true'
+        run: |
+          curl -sSfL https://goatcorp.github.io/dalamud-distrib/latest.zip -o "$RUNNER_TEMP/dalamud.zip"
+          unzip -q "$RUNNER_TEMP/dalamud.zip" -d "$RUNNER_TEMP/dalamud"
+          echo "DALAMUD_HOME=$RUNNER_TEMP/dalamud" >> "$GITHUB_ENV"
+
+      - name: Build
+        if: steps.attached.outputs.found != 'true'
+        run: dotnet build Tenebris.slnx -c Release -warnaserror
+
+      - name: Run tests
+        if: steps.attached.outputs.found != 'true'
+        run: dotnet test Tenebris.slnx -c Release --no-build
+
+      - name: Package
+        if: steps.attached.outputs.found != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          cp Tenebris/bin/x64/Release/Tenebris/latest.zip "$RUNNER_TEMP/release/Tenebris-${{ steps.version.outputs.version }}.zip"
+
+      - name: Attach to the release
+        if: steps.attached.outputs.found != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/release/Tenebris-${{ steps.version.outputs.version }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tenebris-${{ steps.version.outputs.version }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  upload:
+    name: Upload to ${{ matrix.server }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [production, test]
+    # Each environment holds its server's TENEBRIS_URL variable and TENEBRIS_RELEASE_TOKEN secret
+    # (tenebris-server's docs/plugin-releases.md says how to make one)
+    environment:
+      name: ${{ matrix.server }}
+      url: ${{ vars.TENEBRIS_URL && format('{0}/plugin/downloads', vars.TENEBRIS_URL) || '' }}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      TENEBRIS_URL: ${{ vars.TENEBRIS_URL }}
+      TENEBRIS_RELEASE_TOKEN: ${{ secrets.TENEBRIS_RELEASE_TOKEN }}
+    steps:
+      - name: Check the server is set up
+        id: server
+        run: |
+          if [[ -z "$TENEBRIS_URL" || -z "$TENEBRIS_RELEASE_TOKEN" ]]; then
+            echo "::warning::The ${{ matrix.server }} environment has no TENEBRIS_URL variable or TENEBRIS_RELEASE_TOKEN secret, so ${VERSION} wasn't uploaded there."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.server.outputs.ready == 'true'
+        with:
+          name: Tenebris-${{ env.VERSION }}
+          path: release
+
+      - name: Read the release notes and the manifest
+        if: steps.server.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.txt
+          unzip -p "release/Tenebris-${VERSION}.zip" Tenebris.json > manifest.json
+
+      - name: Upload
+        if: steps.server.outputs.ready == 'true'
+        run: |
+          curl --silent --show-error --fail-with-body \
+            --header "Authorization: Bearer ${TENEBRIS_RELEASE_TOKEN}" \
+            --form-string "version=${VERSION}" \
+            --form "notes=<notes.txt" \
+            --form "manifest=<manifest.json" \
+            --form "package=@release/Tenebris-${VERSION}.zip;type=application/zip" \
+            "${TENEBRIS_URL%/}/api/plugin-releases"

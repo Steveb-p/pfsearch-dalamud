@@ -411,6 +411,45 @@ Projects:
 | `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
 | `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
 
+## Releasing
+
+Members install the plugin from a tenebris server's custom plugin repository, whose address its `/plugin/downloads`
+page gives to those with recruitment access: added under `/xlsettings` → Experimental → Custom Plugin Repositories,
+Dalamud installs Tenebris from `/xlplugins` and keeps it up to date. A GitHub release puts a version there:
+
+1. Set `<Version>` in `Tenebris/Tenebris.csproj` to the new version with a fourth `.0` (`0.2.0.0` for 0.2.0), and
+   merge that into `main`.
+2. On GitHub, draft a release from `main` with a new tag, `v0.2.0`, write its notes (members see them on the downloads
+   page), and publish it.
+
+The **Release** workflow then checks the tag against the project's version, builds and tests the plugin, attaches
+`Tenebris-0.2.0.zip` to the release, and uploads it, with its `Tenebris.json` and the release's notes (Dalamud's
+changelog), to each tenebris server set up for it: the `production` and
+`test` environments, each with a `TENEBRIS_URL` variable and a `TENEBRIS_RELEASE_TOKEN` secret (tenebris-server's
+`docs/plugin-releases.md` says how to make the token). A server that isn't set up is skipped with a warning.
+
+Run the workflow by hand with the tag to upload a release again, after editing its notes or setting up a server, say.
+It takes the zip already attached to the release then: a server refuses another build of a version it has, and only
+updates the notes for the same one.
+
+### Publishing from your machine
+
+`scripts/publish.sh` builds the plugin and publishes it to one tenebris server, with that server's release token in
+`TENEBRIS_RELEASE_TOKEN` (it needs `dotnet`, `curl`, `jq` and `unzip`):
+
+```bash
+TENEBRIS_RELEASE_TOKEN=… scripts/publish.sh https://test.pfsear.ch
+```
+
+By default that's a testing build: numbered after the server's latest release (`0.1.0.1`, `0.1.0.2`…, whatever
+`<Version>` says), with the commit as its notes, or `--notes`. Dalamud offers it only to those who turned testing builds
+on for Tenebris (in `/xlsettings` → Experimental, **Get plugin testing builds**, then right-click Tenebris in
+`/xlplugins` → **Receive plugin testing versions**), and moves them on to the next release when it comes. With
+`--release` it publishes `<Version>` as a release for everyone instead, as a GitHub release would, but with no GitHub
+release behind it.
+
+It builds into a temporary folder, so the `bin/` folders a dev plugin loads from stay as they are.
+
 ## Loading it as a dev plugin (XIVLauncher.Core on Linux)
 
 1. Build (Debug is fine).
@@ -419,6 +458,10 @@ Projects:
    `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\Tenebris\bin\x64\Debug\Tenebris.dll`. Save.
 3. `/xlplugins` → **Dev Tools** → **Installed Dev Plugins**, enable **Tenebris**. Rebuild and use the reload button
    to pick up changes.
+
+With Tenebris also installed from a tenebris server's repository, keep only one of the two enabled: disable the
+installed one under **Installed Plugins** before enabling the dev build, and the other way round to go back. Both
+would register the same commands and windows.
 
 ## In-game checklist for the owner
 
