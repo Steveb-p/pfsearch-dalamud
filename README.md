@@ -55,11 +55,11 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 
 ## Setup
 
-1. On tenebris ([test.pfsear.ch](https://test.pfsear.ch) while the plugin is being tested, or [pfsear.ch](https://pfsear.ch)), open
+1. On tenebris ([pfsear.ch](https://pfsear.ch), or [test.pfsear.ch](https://test.pfsear.ch) to try changes not released yet), open
    **Settings** and create a **plugin token**. It's shown once; copy it. (With no token yet, **Create one on
    tenebris** under the plugin's Settings opens that page on the server picked there, `/me/settings#plugin`.)
 2. In game, type `/tenebris` (or open the plugin's settings from `/xlplugins`).
-3. Under **Settings**, pick the **Server** (`test.pfsear.ch`, the default for now, or `pfsear.ch`) and paste the token: each
+3. Under **Settings**, pick the **Server** (`pfsear.ch`, the default, or `test.pfsear.ch`) and paste the token: each
    server has its own tokens. Press **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to,
    by their first-claimed character ("a member" with none).
 

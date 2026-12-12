@@ -28,8 +28,8 @@ public sealed class Configuration : IPluginConfiguration
     // 4: a WebsiteUrl naming a server, left over from typing the URLs in, is cleared: links follow the picked Server (Migrate).
     public int Version { get; set; } = CurrentVersion;
 
-    /// <summary>Which tenebris server to use, unless <see cref="BaseUrl"/> overrides it. The test server while the plugin is being tested.</summary>
-    public TenebrisServer Server { get; set; } = TenebrisServer.Test;
+    /// <summary>Which tenebris server to use, unless <see cref="BaseUrl"/> overrides it.</summary>
+    public TenebrisServer Server { get; set; } = TenebrisServer.Production;
 
     /// <summary>Debug override of <see cref="Server"/>'s URL, e.g. http://localhost:8124; empty uses the server's.</summary>
     public string BaseUrl { get; set; } = "";
