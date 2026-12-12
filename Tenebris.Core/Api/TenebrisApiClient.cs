@@ -147,6 +147,47 @@ public sealed class TenebrisApiClient : IDisposable
     }
 
     /// <summary>
+    /// <c>GET /api/plugin/recruitments/by-listing</c>: the open recruitments for a Party Finder listing, by its owner and,
+    /// when known, its id. 422 (no owner, an id that isn't the game's) throws.
+    /// </summary>
+    public async Task<ListingRecruitments> FindListingRecruitmentsAsync(TenebrisConnection connection, CharacterName owner, ulong? listingId, CancellationToken cancellationToken)
+    {
+        var path = $"/api/plugin/recruitments/by-listing?name={Uri.EscapeDataString(owner.Name)}&world={Uri.EscapeDataString(owner.World)}";
+        if (ListingIds.Format(listingId) is { } id)
+        {
+            path += $"&listingId={id}";
+        }
+
+        using var response = await this.SendAsync(connection, HttpMethod.Get, path, null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<ListingRecruitments>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitments/{id}/co-leaders/me</c> (no body): makes the token's owner a co-leader of a
+    /// recruitment whose party they're in. 403 (not in its party, blocked), 404 and 409 (closed, already leading one) throw.
+    /// </summary>
+    public async Task<RecruitmentWithETag> JoinAsCoLeaderAsync(TenebrisConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
+    {
+        var path = $"/api/plugin/recruitments/{recruitmentId:D}/co-leaders/me";
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/listing</c>: records the listing the open recruitment fills now, once its owner
+    /// posted it again. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on
+    /// 204; 409 and 422 throw.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> RecordListingAsync(TenebrisConnection connection, ListingRequest body, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/listing", null, json, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? RecruitmentFetchResult.None
+            : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
     /// <c>POST /api/plugin/recruitment/sync</c>: reshapes the open recruitment to the listing's seats as they are in
     /// game. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204;
     /// 409 (a concurrent change) and 422 (the body doesn't hold up) throw.

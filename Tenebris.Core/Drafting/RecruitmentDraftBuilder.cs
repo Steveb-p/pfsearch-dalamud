@@ -17,7 +17,8 @@ public static class RecruitmentDraftBuilder
 
     /// <param name="party">Everyone in the party, the local player (the leader) included, in party order.</param>
     /// <param name="partySize">The listing's seat count, for guessing positions; defaults to the seats given.</param>
-    public static RecruitmentDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, int? partySize = null)
+    /// <param name="listingId">The game's id of the listing, when known.</param>
+    public static RecruitmentDraft Build(ListingSnapshot listing, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, int? partySize = null, ulong? listingId = null)
     {
         var blockers = new List<string>();
         var warnings = new List<string>();
@@ -91,7 +92,7 @@ public static class RecruitmentDraftBuilder
 
         return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
             PrefillTitle(duty, listing.Comment), PrefillNotes(listing.Comment), partySize ?? listing.Seats.Count, "your own listing",
-            leaderSeatJob, occupantJobs);
+            leaderSeatJob, occupantJobs, listingId: listingId);
     }
 
     /// <summary>The leader slot's job from the seat job, or null with a blocker saying why it can't be one.</summary>
@@ -127,7 +128,8 @@ public static class RecruitmentDraftBuilder
     /// <param name="seats">The seats as the sync builders made them (game order, omitted seats left out).</param>
     /// <param name="source">Where they came from, for the preview.</param>
     /// <param name="leadYourself">The local player leads it, the party leader being an occupant.</param>
-    public static RecruitmentDraft FromSeats(SyncDraft seats, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, string comment, int? partySize, string source, bool leadYourself = false)
+    /// <param name="listingId">The game's id of the listing the seats were read from, when known.</param>
+    public static RecruitmentDraft FromSeats(SyncDraft seats, IReadOnlyList<SeatedMember> party, ResolvedDuty duty, string comment, int? partySize, string source, bool leadYourself = false, ulong? listingId = null)
     {
         var blockers = seats.Blockers.ToList();
         var warnings = seats.Warnings.ToList();
@@ -188,7 +190,7 @@ public static class RecruitmentDraftBuilder
         return new RecruitmentDraft(slots, occupants, leader, leaderJob, duty, blockers, warnings,
             PrefillTitle(duty, comment), PrefillNotes(comment), partySize, source, leaderSeatJob, occupantJobs,
             partyLeader == null ? null : new DraftLeader(partyLeader.Name, partyLeader.World, partyLeader.JobCode, partyLeader.ContentId),
-            other != null);
+            other != null, listingId);
     }
 
     /// <summary>The seat's tenebris jobs (in tenebris order), and everything else it takes.</summary>

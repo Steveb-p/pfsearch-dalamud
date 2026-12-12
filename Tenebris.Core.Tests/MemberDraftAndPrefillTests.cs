@@ -53,6 +53,29 @@ public class MemberDraftTests
         Assert.Equal("SGE", draft.Occupants[0].Job);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheListingIsThePartyLeadersWhoeverLeadsIt(bool leadYourself)
+    {
+        var draft = RecruitmentDraftBuilder.FromSeats(CriteriaSyncBuilder.Build(Criteria(), Party, 0, Now), Party, Dancing, "", 8, "x", leadYourself, listingId: 42);
+        draft.HoldRest = false;
+
+        var request = draft.ToRequest(Now, [new Character { Id = 7, Name = "Clarissa Fenwood", World = "Twintania" }]);
+
+        Assert.Equal(new CharacterName("Morwen Ka'lir", "Twintania"), request.ListingOwner);
+        Assert.Equal("42", request.ListingId);
+    }
+
+    [Fact]
+    public void RecruitmentCriteriaGiveNoListingId()
+    {
+        var request = FromCriteria().ToRequest(Now, null);
+
+        Assert.Null(request.ListingId);
+        Assert.NotNull(request.ListingOwner);
+    }
+
     [Fact]
     public void ARecruitmentThePartyLeaderLeadsNamesThemAndNeedsNoneOfYourCharacters()
     {

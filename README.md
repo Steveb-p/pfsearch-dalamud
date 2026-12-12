@@ -303,7 +303,24 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
 - **You**: your logged-in character, matched by name and home world against your claimed tenebris characters. If it
   isn't claimed, the preview says so and links to tenebris instead of sending.
 
-The preview's **Open recruitment** button is the only thing that sends (`POST /api/plugin/recruitments`). On success
+- **The listing**: the draft names whose listing it fills (the party's leader in the game) and, when the game gives
+  it, the listing's own id: your listing's from `AgentLookingForGroup.OwnListingId`, a received listing's from the
+  list or its details; Recruitment Criteria have none. Syncs send the id too, so tenebris keeps up with the listing
+  the party is in. When the party leader ends their listing and posts it again, their plugin sees the new id and
+  records it on the open recruitment (`POST /api/plugin/recruitment/listing`, body `{listingId, listingOwner}`).
+
+**Already on tenebris**: as the preview opens, it asks tenebris which open recruitments fill that listing
+(`GET /api/plugin/recruitments/by-listing?name=&world=&listingId=`): those with the listing's id ("this listing"),
+or by the same party leader ("same party leader", most likely the same listing posted again), oldest first. It
+doesn't stop you opening another. With none it says so above the form, with **Check again**. With some, each shows
+its title, leaders, how many slots are taken, when it opened, and a link to its page; the form folds away under
+**Open another recruitment for this listing**. **Join as co-leader** (`POST /api/plugin/recruitments/{id}/co-leaders/me`)
+makes you a co-leader of one, and the plugin follows it straight away. tenebris only lets you when it sees you in that
+party: registered and accepted in it, or the listing's leader or one of the members a sync recorded, by name and home
+world. Otherwise, or when you lead another open recruitment or its leaders blocked you, the card says why instead of
+offering the button. A recruitment you can't see is mentioned without its details.
+
+The preview's **Open recruitment** button is the only thing that opens one (`POST /api/plugin/recruitments`). On success
 the plugin follows the new recruitment straight away and records your listing as already matching it. If you already
 have one open (`409`) it says so and shows that one; if tenebris refuses the body (`422`) it lists why.
 

@@ -10,6 +10,8 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
+using Tenebris.Core.Ui;
 using Tenebris.Services;
 
 namespace Tenebris.Windows;
@@ -17,7 +19,8 @@ namespace Tenebris.Windows;
 /// <summary>
 /// Preview of a recruitment drafted from the party's listing as this client has it (your own, or for a member the
 /// party's Recruitment Criteria or the party leader's listing). The leader checks the slots and edits the title,
-/// notes, earliest start and positions; its "Open recruitment" button is the only thing that sends anything.
+/// notes, earliest start and positions; its "Open recruitment" button is the only thing that opens one. Above it, the
+/// recruitments already open for the listing, which can be joined as a co-leader instead.
 /// </summary>
 internal sealed class OpenRecruitmentWindow : Window
 {
@@ -30,6 +33,7 @@ internal sealed class OpenRecruitmentWindow : Window
     private string? redraftError;
     private bool hasEarliestStart;
     private string earliestStartText = "";
+    private bool openAnother;
 
     public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory)
         : base("Open a tenebris recruitment from your listing###TenebrisOpenRecruitment")
@@ -51,10 +55,23 @@ internal sealed class OpenRecruitmentWindow : Window
         this.redraftError = null;
         this.hasEarliestStart = false;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
+        this.openAnother = false;
         this.session.ResetCreateStatus();
+        this.session.ResetListingLookup();
         this.session.EnsureMe();
+        this.LookUp(newDraft);
         this.IsOpen = true;
     }
+
+    private void LookUp(RecruitmentDraft d)
+    {
+        if (!string.IsNullOrWhiteSpace(d.ListingOwner.Name))
+        {
+            this.session.LookUpListing(ListingOwnerOf(d), d.ListingId);
+        }
+    }
+
+    private static CharacterName ListingOwnerOf(RecruitmentDraft d) => new(d.ListingOwner.Name, d.ListingOwner.World);
 
     public override void Draw()
     {
@@ -65,6 +82,17 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         var snapshot = this.session.GetSnapshot();
+        if (snapshot.Join.Succeeded)
+        {
+            ImGui.TextColored(UiKit.Green, "You co-lead it now. The Tenebris window is following it.");
+            if (ImGui.Button("Close"))
+            {
+                this.IsOpen = false;
+            }
+
+            return;
+        }
+
         if (snapshot.Create.Succeeded)
         {
             ImGui.TextColored(ImGuiColors.HealerGreen, "Recruitment opened. The Tenebris window is following it now.");
@@ -84,13 +112,27 @@ internal sealed class OpenRecruitmentWindow : Window
             problems.Add("Fix the earliest start, or untick it.");
         }
 
-        var footer = FooterMessages(d, problems, snapshot);
+        var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
+        var existing = lookup.Found?.Recruitments ?? [];
+        var drafting = existing.Count == 0 || this.openAnother;
+        var footer = drafting ? FooterMessages(d, problems, snapshot) : [];
         using (var body = ImRaii.Child("##body", new Vector2(0, -FooterHeight(footer)), false))
         {
             if (body.Success)
             {
-                this.DrawForm(d, snapshot);
-                this.DrawSlots(d);
+                this.DrawExisting(d, lookup, snapshot);
+                if (existing.Count > 0)
+                {
+                    ImGui.Spacing();
+                    ImGui.SetNextItemOpen(this.openAnother);
+                    this.openAnother = ImGui.CollapsingHeader("Open another recruitment for this listing");
+                }
+
+                if (drafting)
+                {
+                    this.DrawForm(d, snapshot);
+                    this.DrawSlots(d);
+                }
             }
         }
 
@@ -98,6 +140,16 @@ internal sealed class OpenRecruitmentWindow : Window
         foreach (var (text, color) in footer)
         {
             UiText.Wrapped(color, text);
+        }
+
+        if (!drafting)
+        {
+            if (ImGui.Button("Cancel"))
+            {
+                this.IsOpen = false;
+            }
+
+            return;
         }
 
         using (ImRaii.Disabled(problems.Count > 0 || snapshot.Create.Busy || (characters == null && !d.LedByPartyLeader)))
@@ -112,6 +164,123 @@ internal sealed class OpenRecruitmentWindow : Window
         if (ImGui.Button("Cancel"))
         {
             this.IsOpen = false;
+        }
+    }
+
+    /// <summary>The recruitments already open for the listing, or where looking them up stands.</summary>
+    private void DrawExisting(RecruitmentDraft d, ListingLookup lookup, SessionSnapshot snapshot)
+    {
+        var owner = d.ListingOwner.NameWithWorld;
+        if (lookup.Busy)
+        {
+            UiText.Wrapped(UiKit.Grey, $"Checking whether {owner}'s listing already recruits on tenebris…");
+            ImGui.Spacing();
+            return;
+        }
+
+        if (lookup.Error != null)
+        {
+            UiText.Error($"Couldn't check whether {owner}'s listing already recruits on tenebris: {lookup.Error}");
+            this.DrawCheckAgain(d);
+            ImGui.Spacing();
+            return;
+        }
+
+        if (lookup.Found is not { } found)
+        {
+            return;
+        }
+
+        if (found.Recruitments.Count == 0)
+        {
+            UiText.Wrapped(UiKit.Grey, found.OthersHidden
+                ? $"{owner}'s listing already recruits on tenebris, in a recruitment you can't see. Ask its leaders to make you a co-leader, or open another below."
+                : $"No tenebris recruitment for {owner}'s listing yet.");
+            this.DrawCheckAgain(d);
+            ImGui.Spacing();
+            return;
+        }
+
+        UiKit.Section("Already on tenebris", $"for {owner}'s listing");
+        foreach (var recruitment in found.Recruitments)
+        {
+            using var id = ImRaii.PushId(recruitment.Id.ToString());
+            UiKit.Framed(() => this.DrawFound(recruitment, snapshot.Join));
+            ImGui.Spacing();
+        }
+
+        if (found.OthersHidden)
+        {
+            UiText.Wrapped(UiKit.Grey, "There's another for it too, which you can't see.");
+        }
+
+        this.DrawCheckAgain(d);
+    }
+
+    private void DrawCheckAgain(RecruitmentDraft d)
+    {
+        if (ImGui.SmallButton("Check again"))
+        {
+            this.LookUp(d);
+        }
+
+        UiKit.Tooltip("Asks tenebris again which recruitments are open for this listing.");
+    }
+
+    /// <summary>One recruitment open for the listing: who runs it, how full it is, and joining it as a co-leader.</summary>
+    private void DrawFound(ListingRecruitment recruitment, JoinStatus join)
+    {
+        ImGui.TextUnformatted(recruitment.Title);
+        ImGui.SameLine();
+        if (recruitment.ExactListing)
+        {
+            UiKit.Chip("this listing", UiKit.Green, "tenebris has this very listing's id for it.");
+        }
+        else
+        {
+            UiKit.Chip("same party leader", UiKit.Grey, "It's for a listing by the same party leader: most likely this one, posted again since.");
+        }
+
+        var leaders = "Led by " + recruitment.Leader.Character.NameWithWorld;
+        if (recruitment.CoLeaders.Count > 0)
+        {
+            leaders += ", with " + string.Join(", ", recruitment.CoLeaders.Select(c => c.Describe()));
+        }
+
+        UiText.Wrapped(UiKit.Grey, leaders);
+        var details = $"{recruitment.Taken} of {recruitment.Slots} slots taken · opened {UiText.Ago(recruitment.OpenedAt)}";
+        if (recruitment.EarliestStart is { } earliest)
+        {
+            details += $" · not before {earliest.ToLocalTime():HH:mm}";
+        }
+
+        UiText.Wrapped(UiKit.Grey, recruitment.Duty is { } duty ? $"{duty.Name} · {details}" : details);
+
+        var joining = join.Busy && join.RecruitmentId == recruitment.Id;
+        if (recruitment.CanJoin)
+        {
+            using (ImRaii.Disabled(join.Busy))
+            {
+                if (UiKit.ColoredButton(joining ? "Joining…" : "Join as co-leader", UiKit.PrimaryButton))
+                {
+                    this.session.JoinAsCoLeader(recruitment.Id);
+                }
+            }
+
+            UiKit.Tooltip("You run it with its leaders: accept and decline members, and keep the listing in line with it.\n"
+                          + "The Tenebris window follows it from then on.");
+            ImGui.SameLine();
+        }
+
+        UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
+        if (!recruitment.CanJoin)
+        {
+            UiText.Wrapped(UiKit.Yellow, recruitment.WhyNot ?? "You can't join it.");
+        }
+
+        if (!join.Busy && join.RecruitmentId == recruitment.Id && join.Error != null)
+        {
+            UiText.Error(join.Error);
         }
     }
 

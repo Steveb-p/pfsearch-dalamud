@@ -108,6 +108,7 @@ internal sealed class GameSync(
         var reservedJobs = reservedSlots.Select(s => s.JoinMask).ToList();
 
         SyncDraft draft;
+        ulong? listingId = null;
         if (source.Kind == SyncSourceKind.Criteria)
         {
             if (criteriaWatcher.Current() is not { } criteria)
@@ -126,6 +127,7 @@ internal sealed class GameSync(
 
             draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved, reservedJobs: reservedJobs,
                 privateListing: ListingTracker.HoldsOpenSeats(config, listingReader.ReadPrivacy()));
+            listingId = listingReader.ReadListingId();
         }
         else if (source.Kind == SyncSourceKind.Party)
         {
@@ -139,6 +141,7 @@ internal sealed class GameSync(
             }
 
             draft = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
+            listingId = captured.ListingId;
         }
 
         if (!draft.CanSend)
@@ -146,7 +149,7 @@ internal sealed class GameSync(
             return string.Join(" ", draft.Blockers);
         }
 
-        session.Sync(draft.ToRequest(), fromCommand
+        session.Sync(draft.ToRequest() with { ListingId = ListingIds.Format(listingId) }, fromCommand
             ? (outcome, ok) => notifications.Enqueue("Update tenebris from the game", outcome, ok ? NotificationType.Success : NotificationType.Warning)
             : null);
         return null;

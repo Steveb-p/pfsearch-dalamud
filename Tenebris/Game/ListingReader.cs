@@ -33,6 +33,13 @@ internal sealed unsafe class ListingReader(GameLookups gameData)
         return new ListingRead(listing, dutyType, dutyId, gameData.Duty(dutyType, dutyId));
     }
 
+    /// <summary>The game's id of the local player's own listing while it's up (<c>AgentLookingForGroup.OwnListingId</c>), or null.</summary>
+    public ulong? ReadListingId()
+    {
+        var agent = AgentLookingForGroup.Instance();
+        return agent == null || agent->OwnListingId == 0 ? null : agent->OwnListingId;
+    }
+
     /// <summary>The listing's privacy: <c>StoredRecruitmentInfo.Password</c>, decoded (see <see cref="PartyFinderUi.DecodePassword"/>).</summary>
     public ListingPrivacy? ReadPrivacy()
     {

@@ -37,6 +37,18 @@ internal sealed record ActionStatus(bool Busy, string? Message, bool Failed)
     public static ActionStatus Idle { get; } = new(false, null, false);
 }
 
+/// <summary>Where looking up the open recruitments for the party's listing stands, for the listing it was asked about.</summary>
+internal sealed record ListingLookup(CharacterName? Owner, ulong? ListingId, bool Busy, ListingRecruitments? Found, string? Error)
+{
+    public static ListingLookup Idle { get; } = new(null, null, false, null, null);
+}
+
+/// <summary>Where joining a recruitment found for the listing as a co-leader stands.</summary>
+internal sealed record JoinStatus(Guid? RecruitmentId, bool Busy, bool Succeeded, string? Error)
+{
+    public static JoinStatus Idle { get; } = new(null, false, false, null);
+}
+
 /// <summary>Everything the window shows about tenebris, captured at one moment.</summary>
 internal sealed record SessionSnapshot(
     Me? Me,
@@ -58,7 +70,9 @@ internal sealed record SessionSnapshot(
     ActionStatus Held,
     ActionStatus Slots,
     ActionStatus Close,
-    bool TokenRejected);
+    bool TokenRejected,
+    ListingLookup Lookup,
+    JoinStatus Join);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the poll of the leader's open recruitment (in the background
@@ -93,6 +107,8 @@ internal sealed class TenebrisSession : IDisposable
     private ActionStatus held = ActionStatus.Idle;
     private ActionStatus slots = ActionStatus.Idle;
     private ActionStatus close = ActionStatus.Idle;
+    private ListingLookup lookup = ListingLookup.Idle;
+    private JoinStatus join = JoinStatus.Idle;
 
     // "Not them" answers to "is this who you held the slot for?", by recruitment and HeldIdentity.Key.
     private readonly HashSet<string> dismissedIdentities = [];
@@ -130,7 +146,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
                 this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job,
-                this.held, this.slots, this.close, this.tokenRejected);
+                this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join);
         }
     }
 
@@ -589,6 +605,158 @@ internal sealed class TenebrisSession : IDisposable
                         this.create = this.create with { Busy = false };
                     }
                 }
+            }
+        });
+    }
+
+    /// <summary>Forgets the last lookup and join, as the preview window opens for another draft.</summary>
+    public void ResetListingLookup()
+    {
+        lock (this.gate)
+        {
+            this.lookup = ListingLookup.Idle;
+            this.join = JoinStatus.Idle;
+        }
+    }
+
+    /// <summary>
+    /// <c>GET /api/plugin/recruitments/by-listing</c> for the party's listing, when the leader drafts a recruitment from
+    /// it: the ones already open for it, to join instead.
+    /// </summary>
+    public void LookUpListing(CharacterName owner, ulong? listingId)
+    {
+        lock (this.gate)
+        {
+            if (this.lookup.Busy && this.lookup.Owner == owner && this.lookup.ListingId == listingId)
+            {
+                return;
+            }
+
+            this.lookup = new ListingLookup(owner, listingId, true, null, null);
+            this.join = JoinStatus.Idle;
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            ListingLookup outcome;
+            try
+            {
+                var found = await this.api.FindListingRecruitmentsAsync(connection, owner, listingId, this.cts.Token).ConfigureAwait(false);
+                outcome = new ListingLookup(owner, listingId, false, found, null);
+            }
+            catch (TenebrisApiException e)
+            {
+                outcome = new ListingLookup(owner, listingId, false, null, e.Message);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Looking up the listing's recruitments failed unexpectedly");
+                outcome = new ListingLookup(owner, listingId, false, null, $"Unexpected error: {e.Message}");
+            }
+
+            lock (this.gate)
+            {
+                if (this.lookup.Owner == owner && this.lookup.ListingId == listingId)
+                {
+                    this.lookup = outcome;
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitments/{id}/co-leaders/me</c>, only from the preview window's "Join as co-leader"
+    /// button. On 200 the recruitment is followed straight away, as one just opened is.
+    /// </summary>
+    public void JoinAsCoLeader(Guid recruitmentId)
+    {
+        lock (this.gate)
+        {
+            if (this.join.Busy)
+            {
+                return;
+            }
+
+            this.join = new JoinStatus(recruitmentId, true, false, null);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            JoinStatus outcome;
+            try
+            {
+                var result = await this.api.JoinAsCoLeaderAsync(connection, recruitmentId, this.cts.Token).ConfigureAwait(false);
+                this.poller.Seed(result);
+                lock (this.gate)
+                {
+                    this.SetRecruitment(result.Recruitment, notify: false);
+                    this.error = null;
+                }
+
+                this.log.Information($"Joined recruitment {recruitmentId} \"{result.Recruitment.Title}\" as a co-leader.");
+                outcome = new JoinStatus(recruitmentId, false, true, null);
+            }
+            catch (TenebrisApiException e)
+            {
+                outcome = new JoinStatus(recruitmentId, false, false, e.Message);
+                if (e.Kind == TenebrisErrorKind.Conflict)
+                {
+                    this.poller.ForgetETag();
+                    this.poller.Poke();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Joining a recruitment failed unexpectedly");
+                outcome = new JoinStatus(recruitmentId, false, false, $"Unexpected error: {e.Message}");
+            }
+
+            lock (this.gate)
+            {
+                this.join = outcome;
+            }
+        });
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/listing</c>: the open recruitment fills the listing its owner posted again. Sent by
+    /// the listing's owner's plugin once it sees the game's id for it change; failures are only logged.
+    /// </summary>
+    public void RecordListing(CharacterName owner, ulong listingId)
+    {
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await this.api.RecordListingAsync(connection, new ListingRequest(ListingIds.Format(listingId), owner), this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } fresh)
+                {
+                    this.poller.Seed(fresh);
+                    lock (this.gate)
+                    {
+                        this.SetRecruitment(fresh.Recruitment, notify: false);
+                    }
+                }
+
+                this.log.Information($"Recorded listing {listingId} by {owner.Name}@{owner.World} on tenebris.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                this.log.Warning(e, $"Recording listing {listingId} on tenebris failed");
             }
         });
     }

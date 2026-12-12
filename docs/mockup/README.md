@@ -11,6 +11,9 @@ Screenshots of the plugin's windows drawn outside the game:
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
+- `open-found.png`: a member of the party opening one for its leader's listing, which already recruits on tenebris:
+  one recruitment to join as a co-leader (its button hovered), an older one for the leader's previous listing that
+  tenebris doesn't see you in the party of, and the form folded away.
 - `private-sync.png`: the Party Finder tab while the listing is private and tenebris still has its seats open.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
@@ -25,6 +28,7 @@ dotnet run -c Release --project docs/mockup/tool -- ~/.xlcore/ffxiv/game/sqpack 
 for s in recruitment hold change-held party-finder open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,460 --screenshot=$PWD/docs/mockup/none.png "file://$PWD/docs/mockup/mockup.html?shot=none"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,820 --screenshot=$PWD/docs/mockup/open-hold.png "file://$PWD/docs/mockup/mockup.html?shot=open-hold"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,520 --screenshot=$PWD/docs/mockup/open-found.png "file://$PWD/docs/mockup/mockup.html?shot=open-found"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1340,660 --screenshot=$PWD/docs/mockup/compact.png "file://$PWD/docs/mockup/mockup.html?shot=compact"
 ```
 

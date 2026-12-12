@@ -378,6 +378,8 @@ function openPreview(answer) {
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>` : "";
   return win("Open a tenebris recruitment from your listing", 640, answer === true ? 760 : 600, `
     <div class="body">
+      <span class="grey">No tenebris recruitment for Tessa Ulmo@Twintania's listing yet.</span>
+      <div class="row">${btn("Check again", "small")}</div>
       <span class="grey">Read from your own listing. Nothing is sent until you press Open recruitment.</span>
       ${formRow("Title", `<span class="input grow">Futures Rewritten (Ultimate)</span>`)}
       ${indent(`<span class="dim">Prefilled from the duty, or the comment's first line.</span>`)}
@@ -395,6 +397,36 @@ function openPreview(answer) {
     <div class="sep"></div>
     ${problems}
     <div class="row">${btn("Open recruitment", answer == null ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
+}
+
+// ---- Opening one for a listing that already recruits on tenebris -----------------------------------------------------
+function foundCard(r) {
+  return `<div class="framed">
+    <div class="row tight"><span>${esc(r.title)}</span>${r.exact ? chip("this listing", "green") : chip("same party leader", "grey")}</div>
+    <div class="grey">${esc(r.leaders)}</div>
+    <div class="grey">${esc(r.details)}</div>
+    <div class="row" style="margin-top:4px">${r.join ? `<span id="join">${btn("Join as co-leader", "primary")}</span>` : ""}${btn("tenebris", "", "up-right-from-square")}</div>
+    ${r.whyNot ? `<div class="yellow">${esc(r.whyNot)}</div>` : ""}
+  </div>`;
+}
+
+function openFound() {
+  const cards = [
+    { title: "FRU prog, P3 onwards", exact: true, join: true, leaders: "Led by Tessa Ulmo@Twintania, with Mira Vale@Shiva",
+      details: "Futures Rewritten (Ultimate) · 5 of 8 slots taken · opened 14 min ago · not before 20:00" },
+    { title: "FRU reclears", exact: false, join: false, leaders: "Led by Solan Ambry@Cerberus",
+      details: "Futures Rewritten (Ultimate) · 2 of 8 slots taken · opened 3 h ago",
+      whyNot: "tenebris doesn't see you in its party yet. Ask its leaders to sync it, or to make you a co-leader." },
+  ];
+  return win("Open a tenebris recruitment from your listing", 640, 470, `
+    <div class="body">
+      ${section("Already on tenebris", "", "for Tessa Ulmo@Twintania's listing")}
+      ${cards.map(foundCard).join("")}
+      <div class="row">${btn("Check again", "small")}</div>
+      <div class="row" style="background:var(--frame-button);border-radius:3px;padding:0 6px;margin-top:6px"><span class="dim">▶</span><span>Open another recruitment for this listing</span></div>
+    </div>
+    <div class="sep"></div>
+    <div class="row">${btn("Cancel")}</div>`);
 }
 
 function privatePartyFinderTab() {
@@ -447,6 +479,10 @@ switch (shot) {
   case "open-hold":
     stage.innerHTML = openPreview(true);
     document.fonts.ready.then(() => tipBelow("hold-yes", "Each is held for whoever plays its jobs, as the website's \"Hold it for someone\" does: nobody can register for it,\nyour listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password."));
+    break;
+  case "open-found":
+    stage.innerHTML = openFound();
+    document.fonts.ready.then(() => tipBelow("join", "You run it with its leaders: accept and decline members, and keep the listing in line with it.\nThe Tenebris window follows it from then on."));
     break;
   case "private-sync":
     stage.innerHTML = mainWindow("party-finder", privatePartyFinderTab(), 760);

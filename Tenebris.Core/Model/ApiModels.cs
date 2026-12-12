@@ -200,6 +200,12 @@ public sealed record Recruitment
     /// <summary>Members the leader added to co-lead it, in the order they were added. They can do all the leader can but manage co-leaders.</summary>
     public IReadOnlyList<User> CoLeaders { get; init; } = [];
 
+    /// <summary>Whose Party Finder listing it fills, as it was opened with or the last sync saw it; null when neither said.</summary>
+    public CharacterName? ListingOwner { get; init; }
+
+    /// <summary>The game's id of the listing it fills, as the plugin last recorded it, or null.</summary>
+    public string? ListingId { get; init; }
+
     /// <summary><see cref="RecruitmentRole.Leader"/> or <see cref="RecruitmentRole.CoLeader"/>: the token owner's part in it.</summary>
     public string YourRole { get; init; } = RecruitmentRole.Leader;
 
@@ -273,6 +279,22 @@ public sealed record CreateRecruitmentRequest
 
     /// <summary>The other members already in the party; each gets a slot of its own after <see cref="Slots"/>.</summary>
     public IReadOnlyList<OccupantRequest> Occupants { get; init; } = [];
+
+    /// <summary>Whose listing it fills: the party's leader in the game, when known.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CharacterName? ListingOwner { get; init; }
+
+    /// <summary>The game's id of the listing, when known (see <see cref="ListingIds"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ListingId { get; init; }
+}
+
+/// <summary>The game's Party Finder listing ids, sent to tenebris as strings: they're unsigned 64-bit numbers.</summary>
+public static class ListingIds
+{
+    public static string Format(ulong listingId) => listingId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public static string? Format(ulong? listingId) => listingId is { } id and not 0 ? Format(id) : null;
 }
 
 /// <summary>A character in the game, by name and home world.</summary>
@@ -295,6 +317,55 @@ public sealed record OccupantRequest(string Name, string World, string Job, stri
 public sealed record SyncRequest
 {
     public IReadOnlyList<SyncSeat> Seats { get; init; } = [];
+
+    /// <summary>The game's id of the listing the seats were read from, when the plugin has it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ListingId { get; init; }
+}
+
+/// <summary>The body of <c>POST /api/plugin/recruitment/listing</c>: the listing the open recruitment fills now, posted again by its owner.</summary>
+public sealed record ListingRequest(string ListingId, CharacterName ListingOwner);
+
+/// <summary><c>GET /api/plugin/recruitments/by-listing</c>: the open recruitments for a listing.</summary>
+public sealed record ListingRecruitments
+{
+    /// <summary>Oldest first: those the token owner may see, or is in the party of.</summary>
+    public IReadOnlyList<ListingRecruitment> Recruitments { get; init; } = [];
+
+    /// <summary>There are others for the listing, which the token owner can't see.</summary>
+    public bool OthersHidden { get; init; }
+}
+
+/// <summary>An open recruitment for a listing, as someone in its party finds it, and whether they can join it.</summary>
+public sealed record ListingRecruitment
+{
+    public const string JoinAsCoLeader = "coLeader";
+
+    public Guid Id { get; init; }
+    public string Title { get; init; } = "";
+    public Duty? Duty { get; init; }
+    public DateTimeOffset? EarliestStart { get; init; }
+    public DateTimeOffset OpenedAt { get; init; }
+    public RecruitmentLeader Leader { get; init; } = new();
+    public IReadOnlyList<User> CoLeaders { get; init; } = [];
+    public CharacterName? ListingOwner { get; init; }
+
+    /// <summary>It fills the listing with the id looked up, rather than only one by the same owner.</summary>
+    public bool ExactListing { get; init; }
+
+    /// <summary>How many slots it has.</summary>
+    public int Slots { get; init; }
+
+    /// <summary>How many of them are taken.</summary>
+    public int Taken { get; init; }
+
+    /// <summary><see cref="JoinAsCoLeader"/>, or null when the token owner can't join it (<see cref="WhyNot"/> says why).</summary>
+    public string? JoinAs { get; init; }
+
+    public string? WhyNot { get; init; }
+
+    [JsonIgnore]
+    public bool CanJoin => string.Equals(this.JoinAs, JoinAsCoLeader, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

@@ -36,8 +36,10 @@ public sealed class RecruitmentDraft
         SeatJob? leaderSeatJob = null,
         IReadOnlyList<SeatJob>? occupantSeatJobs = null,
         DraftLeader? partyLeader = null,
-        bool ledByPartyLeader = false)
+        bool ledByPartyLeader = false,
+        ulong? listingId = null)
     {
+        this.ListingId = listingId is 0 ? null : listingId;
         this.PartyLeader = partyLeader;
         this.LedByPartyLeader = ledByPartyLeader;
         this.LeaderSeatJob = leaderSeatJob;
@@ -144,6 +146,12 @@ public sealed class RecruitmentDraft
     /// </summary>
     public bool LedByPartyLeader { get; }
 
+    /// <summary>Whose listing it's read from: the party's leader in the game, or the local player for their own.</summary>
+    public DraftLeader ListingOwner => this.PartyLeader ?? this.Leader;
+
+    /// <summary>The game's id of the listing it's read from, when known.</summary>
+    public ulong? ListingId { get; }
+
     /// <summary>The leader's current job, when it's one a tenebris slot can take.</summary>
     public string? LeaderJob { get; }
 
@@ -241,6 +249,8 @@ public sealed class RecruitmentDraft
             LeaderPosition = this.LeaderPosition,
             LeaderJob = this.LeaderJob!,
             Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),
+            ListingOwner = new CharacterName(this.ListingOwner.Name, this.ListingOwner.World),
+            ListingId = ListingIds.Format(this.ListingId),
         };
     }
 

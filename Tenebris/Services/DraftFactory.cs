@@ -36,7 +36,7 @@ internal sealed class DraftFactory(
                     return null;
                 }
 
-                return RecruitmentDraftBuilder.Build(read.Listing, members, read.Duty);
+                return RecruitmentDraftBuilder.Build(read.Listing, members, read.Duty, listingId: listingReader.ReadListingId());
 
             case SyncSourceKind.Criteria when criteriaWatcher.Current() is { } criteria:
                 return RecruitmentDraftBuilder.FromSeats(
@@ -56,7 +56,8 @@ internal sealed class DraftFactory(
                     captured.Comment,
                     captured.PartySize,
                     captured.FromDetails ? "the party's listing details" : "the party's listing in the Party Finder",
-                    leadYourself);
+                    leadYourself,
+                    captured.ListingId);
 
             default:
                 error = source.Kind == SyncSourceKind.None ? source.Reason : "That data isn't available any more.";

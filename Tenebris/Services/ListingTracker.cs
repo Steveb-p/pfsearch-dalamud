@@ -62,6 +62,7 @@ internal sealed class ListingTracker(
     private HashSet<string> notifiedStaleKeys = [];
     private Guid notifiedRecruitmentId;
     private bool memberNotified;
+    private (Guid Recruitment, ulong Listing)? recordedListing;
 
     public ListingView? Current { get; private set; }
 
@@ -99,6 +100,7 @@ internal sealed class ListingTracker(
         var criteriaOpen = GameUi.IsAddonOpen(gameGui, PartyFinderUi.ConditionAddon);
         if (party.IsLocalPlayerLeader)
         {
+            this.RecordPostedListing(recruitment, party);
             this.Current = this.OwnerView(recruitment, party, result, criteriaOpen);
             this.NotifyOwner(this.Current);
         }
@@ -109,6 +111,22 @@ internal sealed class ListingTracker(
         }
 
         this.NotifyStale(this.Current);
+    }
+
+    /// <summary>Tells tenebris about the owner's listing once its id isn't the one the recruitment has: posted again, or never recorded.</summary>
+    private void RecordPostedListing(Recruitment recruitment, PartySnapshot party)
+    {
+        if (!GameUi.IsRecruiting()
+            || listingReader.ReadListingId() is not { } listingId
+            || ListingIds.Format(listingId) == recruitment.ListingId
+            || this.recordedListing == (recruitment.Id, listingId)
+            || party.Members.FirstOrDefault(m => m.IsLocalPlayer) is not { } self)
+        {
+            return;
+        }
+
+        this.recordedListing = (recruitment.Id, listingId);
+        session.RecordListing(new CharacterName(self.Name, self.World), listingId);
     }
 
     private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)

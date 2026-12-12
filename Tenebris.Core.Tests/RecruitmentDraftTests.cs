@@ -328,6 +328,19 @@ public class RecruitmentDraftTests
     }
 
     [Fact]
+    public void YourOwnListingIsYours()
+    {
+        var listing = TypicalListing();
+        var draft = RecruitmentDraftBuilder.Build(listing, [new SeatedMember(Leader.Name, Leader.World, Leader.JobCode, Leader.ContentId, IsLocalPlayer: true)], Fru, listingId: 18446744073709551615);
+        draft.HoldRest = false;
+
+        var request = draft.ToRequest(Now, Claimed);
+
+        Assert.Equal(new CharacterName(Leader.Name, Leader.World), request.ListingOwner);
+        Assert.Equal("18446744073709551615", request.ListingId);
+    }
+
+    [Fact]
     public void TheRequestHasTheContractsShape()
     {
         var draft = Build(TypicalListing());
