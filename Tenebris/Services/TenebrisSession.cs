@@ -43,6 +43,35 @@ internal sealed record ListingLookup(CharacterName? Owner, ulong? ListingId, boo
     public static ListingLookup Idle { get; } = new(null, null, false, null, null);
 }
 
+/// <summary>Where loading the saved parties stands: null <see cref="Parties"/> until they've loaded once.</summary>
+internal sealed record PartiesStatus(bool Busy, IReadOnlyList<SavedParty>? Parties, string? Error)
+{
+    public static PartiesStatus Idle { get; } = new(false, null, null);
+
+    /// <summary>The parties with someone in them: the ones to hold seats for or set the listing up with.</summary>
+    public IReadOnlyList<SavedParty>? Usable => this.Parties?.Where(p => p.Members.Count > 0).ToList();
+}
+
+/// <summary>A new invite link, shown until the Saved parties window lets it go: tenebris shows it this once.</summary>
+internal sealed record NewInviteLink(int PartyId, string Url, string Role);
+
+/// <summary>
+/// Where the Saved parties window's changes stand: one at a time (<see cref="Busy"/> names it), what the last one did
+/// or why it failed, and the invite links of the party whose sharing is open.
+/// </summary>
+internal sealed record PartyManagementStatus(
+    string? Busy,
+    string? Done,
+    string? Error,
+    int? InvitesFor,
+    bool InvitesBusy,
+    IReadOnlyList<SavedPartyInvite>? Invites,
+    string? InvitesError,
+    NewInviteLink? NewInvite)
+{
+    public static PartyManagementStatus Idle { get; } = new(null, null, null, null, false, null, null, null);
+}
+
 /// <summary>Where joining a recruitment found for the listing as a co-leader stands.</summary>
 internal sealed record JoinStatus(Guid? RecruitmentId, bool Busy, bool Succeeded, string? Error)
 {
@@ -72,7 +101,9 @@ internal sealed record SessionSnapshot(
     ActionStatus Close,
     bool TokenRejected,
     ListingLookup Lookup,
-    JoinStatus Join);
+    JoinStatus Join,
+    PartiesStatus Parties,
+    PartyManagementStatus PartyManagement);
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the poll of the leader's open recruitment (in the background
@@ -109,6 +140,8 @@ internal sealed class TenebrisSession : IDisposable
     private ActionStatus close = ActionStatus.Idle;
     private ListingLookup lookup = ListingLookup.Idle;
     private JoinStatus join = JoinStatus.Idle;
+    private PartiesStatus parties = PartiesStatus.Idle;
+    private PartyManagementStatus partyManagement = PartyManagementStatus.Idle;
 
     // "Not them" answers to "is this who you held the slot for?", by recruitment and HeldIdentity.Key.
     private readonly HashSet<string> dismissedIdentities = [];
@@ -146,7 +179,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.state, this.recruitment, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
                 this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job,
-                this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join);
+                this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
 
@@ -665,6 +698,238 @@ internal sealed class TenebrisSession : IDisposable
                 {
                     this.lookup = outcome;
                 }
+            }
+        });
+    }
+
+    /// <summary><c>GET /api/plugin/parties</c>, when a window offers the saved parties: again on each call, keeping the last list meanwhile.</summary>
+    public void LoadParties()
+    {
+        lock (this.gate)
+        {
+            if (this.parties.Busy)
+            {
+                return;
+            }
+
+            this.parties = this.parties with { Busy = true, Error = null };
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            SavedParties? loaded = null;
+            string? failure;
+            try
+            {
+                loaded = await this.api.GetPartiesAsync(connection, this.cts.Token).ConfigureAwait(false);
+                failure = null;
+            }
+            catch (TenebrisApiException e)
+            {
+                failure = e.Message;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Loading the saved parties failed unexpectedly");
+                failure = $"Unexpected error: {e.Message}";
+            }
+
+            lock (this.gate)
+            {
+                this.parties = loaded != null ? new PartiesStatus(false, loaded.Parties, null) : this.parties with { Busy = false, Error = failure };
+            }
+        });
+    }
+
+    /// <summary><c>POST /api/plugin/parties</c>, from the Saved parties window.</summary>
+    public void CreateParty(string name)
+        => this.ChangeParties("Making the party…", async (c, ct) => await this.api.CreatePartyAsync(c, name, ct).ConfigureAwait(false), p => $"Made {p?.Name}.");
+
+    public void RenameParty(int partyId, string name)
+        => this.ChangeParties("Renaming…", async (c, ct) => await this.api.RenamePartyAsync(c, partyId, name, ct).ConfigureAwait(false), _ => "Renamed.");
+
+    public void DeleteParty(SavedParty party)
+        => this.ChangeParties("Deleting the party…", async (c, ct) =>
+        {
+            await this.api.DeletePartyAsync(c, party.Id, ct).ConfigureAwait(false);
+            return null;
+        }, _ => $"{party.Name} is deleted.", removed: party.Id);
+
+    public void LeaveParty(SavedParty party)
+        => this.ChangeParties("Leaving the party…", async (c, ct) =>
+        {
+            await this.api.LeavePartyAsync(c, party.Id, ct).ConfigureAwait(false);
+            return null;
+        }, _ => $"You left {party.Name}.", removed: party.Id);
+
+    public void SavePartyMember(int partyId, int? memberId, PartyMemberRequest member)
+        => this.ChangeParties(memberId == null ? "Adding them…" : "Saving…", async (c, ct) => memberId is { } id
+            ? await this.api.ChangePartyMemberAsync(c, partyId, id, member, ct).ConfigureAwait(false)
+            : await this.api.AddPartyMemberAsync(c, partyId, member, ct).ConfigureAwait(false), _ => memberId == null ? "Added to the party." : "Saved.");
+
+    public void RemovePartyMember(int partyId, SavedPartyMember member)
+        => this.ChangeParties("Removing them…", async (c, ct) => await this.api.RemovePartyMemberAsync(c, partyId, member.Id, ct).ConfigureAwait(false), _ => $"Removed {member.Describe()}.");
+
+    /// <summary><c>POST /api/plugin/parties/join</c> with a pasted link's token.</summary>
+    public void JoinParty(string token)
+        => this.ChangeParties("Joining…", async (c, ct) => await this.api.JoinPartyAsync(c, token, ct).ConfigureAwait(false), p => $"You're in {p?.Name}, as a {SavedPartyRoles.Label(p?.Role ?? "").ToLowerInvariant()}.");
+
+    public void RemovePartyAccess(int partyId, SavedPartyAccess access)
+        => this.ChangeParties("Taking it away…", async (c, ct) => await this.api.RemovePartyAccessAsync(c, partyId, access.User.Id, ct).ConfigureAwait(false), _ => $"{access.User.Describe()} no longer has the party.");
+
+    public void ChangePartyRole(int partyId, SavedPartyAccess access, string role)
+        => this.ChangeParties("Changing their role…", async (c, ct) => await this.api.ChangePartyRoleAsync(c, partyId, access.User.Id, role, ct).ConfigureAwait(false), _ => $"{access.User.Describe()} is a {SavedPartyRoles.Label(role).ToLowerInvariant()} now.");
+
+    /// <summary><c>POST /api/plugin/parties/{id}/invites</c>: the link stays in <see cref="PartyManagementStatus.NewInvite"/> until <see cref="ForgetNewInvite"/>.</summary>
+    public void CreatePartyInvite(int partyId, PartyInviteRequest invite)
+        => this.ChangeParties("Making the link…", async (c, ct) =>
+        {
+            var made = await this.api.CreatePartyInviteAsync(c, partyId, invite, ct).ConfigureAwait(false);
+            lock (this.gate)
+            {
+                this.partyManagement = this.partyManagement with { NewInvite = new NewInviteLink(partyId, made.Url, made.Invite.Role) };
+            }
+
+            return null;
+        }, _ => "Link made.", invitesOf: partyId);
+
+    public void RevokePartyInvite(int partyId, int inviteId)
+        => this.ChangeParties("Revoking the link…", async (c, ct) =>
+        {
+            await this.api.RevokePartyInviteAsync(c, partyId, inviteId, ct).ConfigureAwait(false);
+            return null;
+        }, _ => "The link doesn't work any more.", invitesOf: partyId);
+
+    public void ForgetNewInvite()
+    {
+        lock (this.gate)
+        {
+            this.partyManagement = this.partyManagement with { NewInvite = null };
+        }
+    }
+
+    /// <summary>Lets the last change's outcome go, when the window moves on to something else.</summary>
+    public void ForgetPartyOutcome()
+    {
+        lock (this.gate)
+        {
+            if (this.partyManagement.Busy == null)
+            {
+                this.partyManagement = this.partyManagement with { Done = null, Error = null };
+            }
+        }
+    }
+
+    /// <summary><c>GET /api/plugin/parties/{id}/invites</c>, when the party's sharing is shown to its owner or a co-owner.</summary>
+    public void LoadPartyInvites(int partyId)
+    {
+        lock (this.gate)
+        {
+            if (this.partyManagement.InvitesBusy && this.partyManagement.InvitesFor == partyId)
+            {
+                return;
+            }
+
+            var keep = this.partyManagement.InvitesFor == partyId ? this.partyManagement.Invites : null;
+            this.partyManagement = this.partyManagement with { InvitesFor = partyId, InvitesBusy = true, Invites = keep, InvitesError = null };
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            IReadOnlyList<SavedPartyInvite>? loaded = null;
+            string? failure = null;
+            try
+            {
+                loaded = (await this.api.GetPartyInvitesAsync(connection, partyId, this.cts.Token).ConfigureAwait(false)).Invites;
+            }
+            catch (TenebrisApiException e)
+            {
+                failure = e.Message;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Loading a saved party's invite links failed unexpectedly");
+                failure = $"Unexpected error: {e.Message}";
+            }
+
+            lock (this.gate)
+            {
+                if (this.partyManagement.InvitesFor == partyId)
+                {
+                    this.partyManagement = this.partyManagement with { InvitesBusy = false, Invites = loaded ?? this.partyManagement.Invites, InvitesError = failure };
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// Runs one change to the saved parties at a time, then puts the party tenebris answered with in the list (or takes
+    /// the removed one out), so every window shows it straight away.
+    /// </summary>
+    private void ChangeParties(string busy, Func<TenebrisConnection, CancellationToken, Task<SavedParty?>> call, Func<SavedParty?, string> done, int? removed = null, int? invitesOf = null)
+    {
+        lock (this.gate)
+        {
+            if (this.partyManagement.Busy != null)
+            {
+                return;
+            }
+
+            this.partyManagement = this.partyManagement with { Busy = busy, Done = null, Error = null };
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            SavedParty? party = null;
+            string? failure = null;
+            try
+            {
+                party = await call(connection, this.cts.Token).ConfigureAwait(false);
+            }
+            catch (TenebrisApiException e)
+            {
+                failure = e.Message;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Changing a saved party failed unexpectedly");
+                failure = $"Unexpected error: {e.Message}";
+            }
+
+            lock (this.gate)
+            {
+                if (failure == null)
+                {
+                    var list = (this.parties.Parties ?? []).Where(p => p.Id != removed && p.Id != party?.Id).ToList();
+                    if (party != null)
+                    {
+                        list.Add(party);
+                    }
+
+                    this.parties = this.parties with { Parties = list.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id).ToList() };
+                }
+
+                this.partyManagement = this.partyManagement with { Busy = null, Done = failure == null ? done(party) : null, Error = failure };
+            }
+
+            if (invitesOf is { } id)
+            {
+                this.LoadPartyInvites(id);
             }
         });
     }

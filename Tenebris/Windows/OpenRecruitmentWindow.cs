@@ -49,6 +49,9 @@ internal sealed class OpenRecruitmentWindow : Window
         };
     }
 
+    /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
+    public Action<int?>? OpenSavedParties { get; set; }
+
     public void Show(RecruitmentDraft newDraft)
     {
         this.draft = newDraft;
@@ -59,6 +62,7 @@ internal sealed class OpenRecruitmentWindow : Window
         this.session.ResetCreateStatus();
         this.session.ResetListingLookup();
         this.session.EnsureMe();
+        this.session.LoadParties();
         this.LookUp(newDraft);
         this.IsOpen = true;
     }
@@ -428,6 +432,11 @@ internal sealed class OpenRecruitmentWindow : Window
     {
         UiKit.Section("Slots", "positions are optional");
         DrawHoldQuestion(d);
+        if (d.HoldRest == true && d.HeldSlots.Count > 0)
+        {
+            this.DrawHoldFor(d);
+        }
+
         using var table = ImRaii.Table("##draftslots", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
@@ -515,11 +524,21 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.TableNextColumn();
             this.DrawLabelCombo(d, d.HeldLabel(i), labelIndex, label => d.TrySetHeldLabel(i, label));
             ImGui.TableNextColumn();
-            this.icons.DrawJobs(held.Jobs, 22);
+            var holder = d.HeldFor(i);
+            this.icons.DrawJobs(holder?.Jobs ?? held.Jobs, 22);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(UiKit.Yellow, "held");
-            UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs. Free it in the slots table once it's open.");
+            if (holder != null)
+            {
+                ImGui.TextColored(UiKit.Yellow, "held for " + holder.Member.Describe());
+                UiKit.Tooltip($"Held for {holder.Member.Describe()} of {d.SavedParty?.Name}, on {string.Join("/", holder.Jobs)}: omitted in your listing until they join, then theirs. "
+                              + "Change who it's held for, or free it, in the slots table once it's open.");
+            }
+            else
+            {
+                ImGui.TextColored(UiKit.Yellow, "held");
+                UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs. Free it in the slots table once it's open.");
+            }
         }
     }
 
@@ -547,6 +566,99 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         UiKit.Tooltip("Opens only the slots your listing has.");
+    }
+
+    /// <summary>Who the seats are held for: whoever plays their jobs, or members of a saved party, ticking who's coming.</summary>
+    private void DrawHoldFor(RecruitmentDraft d)
+    {
+        var status = this.session.GetSnapshot().Parties;
+        Label("Hold for");
+        ImGui.SetNextItemWidth(260 * UiKit.Scale);
+        using (var combo = ImRaii.Combo("##holdfor", d.SavedParty?.Name ?? "whoever plays their jobs"))
+        {
+            if (combo.Success)
+            {
+                if (ImGui.Selectable("whoever plays their jobs", d.SavedParty == null))
+                {
+                    d.HoldFor(null);
+                }
+
+                foreach (var party in status.Usable ?? [])
+                {
+                    using var id = ImRaii.PushId($"party{party.Id}");
+                    if (ImGui.Selectable(party.Name, d.SavedParty?.Id == party.Id))
+                    {
+                        d.HoldFor(party);
+                    }
+
+                    if (party.Role != "owner" && ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip($"{party.Owner?.Describe() ?? "A member"}'s, shared with you.");
+                    }
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        if (status.Busy)
+        {
+            ImGui.TextDisabled("Loading your saved parties…");
+        }
+        else
+        {
+            if (ImGui.SmallButton("Manage…"))
+            {
+                this.OpenSavedParties?.Invoke(d.SavedParty?.Id);
+            }
+
+            UiKit.Tooltip("Opens Saved parties, to change who's in them and on which jobs.");
+        }
+
+        using var indent = ImRaii.PushIndent(LabelWidth, false);
+        if (status.Error != null)
+        {
+            UiText.Error($"Couldn't load your saved parties: {status.Error}");
+        }
+        else if (status.Usable is { Count: 0 })
+        {
+            UiText.Wrapped(UiKit.Grey, "You have no saved party with someone in it yet. Save the players you often play with under Manage…, or join a friend's with their link.");
+        }
+
+        if (d.SavedParty is not { } saved)
+        {
+            return;
+        }
+
+        if (d.SavedPartyInParty.Count > 0)
+        {
+            UiText.Wrapped(UiKit.Grey, "In the party already: " + string.Join(", ", d.SavedPartyInParty.Select(m => m.Describe())) + ".");
+        }
+
+        if (d.SavedPartyToHold.Count == 0)
+        {
+            UiText.Wrapped(UiKit.Grey, $"Everyone in {saved.Name} is in the party already: the seats are held for whoever plays their jobs.");
+            return;
+        }
+
+        ImGui.TextUnformatted("Coming:");
+        foreach (var member in d.SavedPartyToHold)
+        {
+            using var id = ImRaii.PushId($"member{member.Id}");
+            ImGui.SameLine();
+            var coming = d.Coming.Contains(member.Id);
+            if (ImGui.Checkbox(member.Name ?? string.Join("/", member.Jobs), ref coming))
+            {
+                d.HoldFor(saved, coming ? d.Coming.Append(member.Id) : d.Coming.Where(c => c != member.Id));
+            }
+
+            UiKit.Tooltip($"{member.Describe()}, on {string.Join(", then ", member.Jobs)}{(member.Position != null ? $", rather as {member.Position}" : "")}.\n"
+                          + "Untick who isn't coming: their seat is held for whoever plays its jobs, such as a guest of yours.");
+        }
+
+        foreach (var member in d.Placement.Unplaced)
+        {
+            UiText.Wrapped(UiKit.Orange, $"No seat your listing leaves out takes {member.Describe()}'s jobs ({string.Join("/", member.Jobs)}): nothing is held for them.");
+        }
     }
 
     /// <summary>Whether the character you'd lead it with is one of yours on tenebris.</summary>
@@ -586,6 +698,7 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
         redrafted.HoldRest = current.HoldRest;
+        redrafted.HoldFor(current.SavedParty, current.SavedParty != null ? current.Coming : null);
         this.draft = redrafted;
         this.redraftError = null;
         this.session.ResetCreateStatus();

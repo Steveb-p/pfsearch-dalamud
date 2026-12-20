@@ -61,6 +61,7 @@ public sealed class RecruitmentDraft
         // Positions: guessed over the slots, the occupants, then the slots to hold, in the order they're sent (8-seat parties only).
         var guessed = Positions.Guess(taken.Concat(this.HeldSlots.Select(h => h.Jobs)).ToList(), partySize);
         this.labels = guessed.ToArray();
+        this.Placement = SavedPartyPlacement.None(this.HeldSlots.Count);
     }
 
     private readonly string?[] labels;
@@ -75,6 +76,53 @@ public sealed class RecruitmentDraft
     public bool? HoldRest { get; set; }
 
     private bool Holds => this.HoldRest == true && this.HeldSlots.Count > 0;
+
+    /// <summary>The saved party the held seats are held for members of, or null to hold them for whoever plays their jobs.</summary>
+    public SavedParty? SavedParty { get; private set; }
+
+    /// <summary>The saved party's members already in the game's party: theirs are seats of the listing, not ones to hold.</summary>
+    public IReadOnlyList<SavedPartyMember> SavedPartyInParty { get; private set; } = [];
+
+    /// <summary>The saved party's other members: the ones a seat can be held for, whether they're coming or not.</summary>
+    public IReadOnlyList<SavedPartyMember> SavedPartyToHold { get; private set; } = [];
+
+    /// <summary>Ids of the members of <see cref="SavedPartyToHold"/> coming.</summary>
+    public IReadOnlySet<int> Coming { get; private set; } = new HashSet<int>();
+
+    /// <summary>Who each held seat is held for.</summary>
+    public SavedPartyPlacement Placement { get; private set; } = SavedPartyPlacement.None(0);
+
+    /// <summary>
+    /// Holds the seats for members of <paramref name="party"/> (null: for whoever plays their jobs): those in
+    /// <paramref name="coming"/>, or everyone not in the game's party already when it's null.
+    /// </summary>
+    public void HoldFor(SavedParty? party, IEnumerable<int>? coming = null)
+    {
+        this.SavedParty = party;
+        if (party == null)
+        {
+            this.SavedPartyInParty = [];
+            this.SavedPartyToHold = [];
+            this.Coming = new HashSet<int>();
+            this.Placement = SavedPartyPlacement.None(this.HeldSlots.Count);
+            return;
+        }
+
+        var inParty = new List<CharacterName> { new(this.Leader.Name, this.Leader.World) };
+        if (this.PartyLeader != null)
+        {
+            inParty.Add(new CharacterName(this.PartyLeader.Name, this.PartyLeader.World));
+        }
+
+        inParty.AddRange(this.Occupants.Where(o => o.Name != null && o.World != null).Select(o => new CharacterName(o.Name!, o.World!)));
+        this.SavedPartyToHold = SavedPartyHolds.NotInParty(party, inParty);
+        this.SavedPartyInParty = party.Members.Except(this.SavedPartyToHold).ToList();
+        this.Coming = (coming ?? this.SavedPartyToHold.Select(m => m.Id)).Where(id => this.SavedPartyToHold.Any(m => m.Id == id)).ToHashSet();
+        this.Placement = SavedPartyHolds.Place(this.HeldSlots, this.SavedPartyToHold.Where(m => this.Coming.Contains(m.Id)).ToList());
+    }
+
+    /// <summary>Who held seat <paramref name="index"/> is held for, or null for whoever plays its jobs.</summary>
+    public SavedPartyHold? HeldFor(int index) => index < this.Placement.Holds.Count ? this.Placement.Holds[index] : null;
 
     /// <summary>The job your slot takes and where it came from (your seat in the listing, or your current job).</summary>
     public SeatJob? LeaderSeatJob { get; }
@@ -257,8 +305,13 @@ public sealed class RecruitmentDraft
     /// <summary>The slots, then the held ones when <paramref name="hold"/>.</summary>
     private List<SlotRequest> SlotRequests(bool hold)
         => this.Slots.Select((s, i) => new SlotRequest(s.Jobs.ToList(), this.SlotLabel(i)))
-            .Concat(hold ? this.HeldSlots.Select((h, i) => new SlotRequest(h.Jobs.ToList(), this.HeldLabel(i), true)) : [])
+            .Concat(hold ? this.HeldSlots.Select((h, i) => this.HeldRequest(h, i)) : [])
             .ToList();
+
+    private SlotRequest HeldRequest(HeldDraftSlot slot, int index)
+        => this.HeldFor(index) is { } hold
+            ? new SlotRequest(hold.Jobs.ToList(), this.HeldLabel(index), true, hold.Member.Name, hold.Member.World)
+            : new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index), true);
 
     /// <summary>
     /// What the website's <c>/recruitments/new?draft=</c> form is prefilled with: the request body, but with the

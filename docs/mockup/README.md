@@ -11,14 +11,22 @@ Screenshots of the plugin's windows drawn outside the game:
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
+- `open-party.png`: the same, holding them for a saved party picked from tenebris: three of its members coming, each
+  held their seat by name with the jobs of theirs it takes, and one not (a guest takes his seat), his tooltip shown.
 - `open-found.png`: a member of the party opening one for its leader's listing, which already recruits on tenebris:
   one recruitment to join as a co-leader (its button hovered), an older one for the leader's previous listing that
   tenebris doesn't see you in the party of, and the form folded away.
+- `criteria-party.png`: the compact panel beside Recruitment Criteria with no recruitment open, setting the seats up
+  for a saved party: a seat omitted for each member coming, the rest open, with the write button's tooltip.
+- `parties-members.png`: the Saved parties window, changing a member of a party: their jobs in the order they'd
+  rather play them, and their position.
+- `parties-sharing.png`: the same window's "Who has it" tab, with a co-owner and a member, a new invite link shown
+  once, the form to make another (its button's tooltip shown), and the links still waiting.
 - `private-sync.png`: the Party Finder tab while the listing is private and tenebris still has its seats open.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
 does (`JobIconSet`). The windows follow Dalamud's default style as it looks in game, with the plugin's own colours (`UiKit`), and the
-text is the plugin's. The recruitment, its members and their names are made up, and the listing's details window
+text is the plugin's. The recruitment, the saved parties, their members and names are made up, the Recruitment Criteria window is a bare stand-in, and the listing's details window
 beside the compact panel is only an approximation of the game's.
 
 Regenerate them with the game installed (XIVLauncher.Core's default path shown):
@@ -28,8 +36,12 @@ dotnet run -c Release --project docs/mockup/tool -- ~/.xlcore/ffxiv/game/sqpack 
 for s in recruitment hold change-held party-finder open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,460 --screenshot=$PWD/docs/mockup/none.png "file://$PWD/docs/mockup/mockup.html?shot=none"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,820 --screenshot=$PWD/docs/mockup/open-hold.png "file://$PWD/docs/mockup/mockup.html?shot=open-hold"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,900 --screenshot=$PWD/docs/mockup/open-party.png "file://$PWD/docs/mockup/mockup.html?shot=open-party"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,700 --screenshot=$PWD/docs/mockup/criteria-party.png "file://$PWD/docs/mockup/mockup.html?shot=criteria-party"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,520 --screenshot=$PWD/docs/mockup/open-found.png "file://$PWD/docs/mockup/mockup.html?shot=open-found"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1340,660 --screenshot=$PWD/docs/mockup/compact.png "file://$PWD/docs/mockup/mockup.html?shot=compact"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=880,860 --screenshot=$PWD/docs/mockup/parties-members.png "file://$PWD/docs/mockup/mockup.html?shot=parties-members"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=880,700 --screenshot=$PWD/docs/mockup/parties-sharing.png "file://$PWD/docs/mockup/mockup.html?shot=parties-sharing"
 ```
 
 `icons/` and `data.js` are extracted from the game, so they're git-ignored; the screenshots contain game icons too.

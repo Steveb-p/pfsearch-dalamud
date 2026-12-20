@@ -79,6 +79,68 @@ public sealed class TenebrisApiClient : IDisposable
         return await ReadBodyAsync<Me>(response, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary><c>GET /api/plugin/parties</c>: the saved parties the token owner owns or that are shared with them, by name, empty ones too.</summary>
+    public async Task<SavedParties> GetPartiesAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/parties", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<SavedParties>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary><c>POST /api/plugin/parties</c>: a new party, nobody in it yet.</summary>
+    public Task<SavedParty> CreatePartyAsync(TenebrisConnection connection, string name, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, "/api/plugin/parties", new PartyNameRequest(name), cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/rename</c>, for its owner and co-owners.</summary>
+    public Task<SavedParty> RenamePartyAsync(TenebrisConnection connection, int partyId, string name, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, $"/api/plugin/parties/{partyId}/rename", new PartyNameRequest(name), cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/delete</c>, for its owner.</summary>
+    public Task DeletePartyAsync(TenebrisConnection connection, int partyId, CancellationToken cancellationToken)
+        => this.PartyCallAsync(connection, $"/api/plugin/parties/{partyId}/delete", cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/members</c>: the party with them in it.</summary>
+    public Task<SavedParty> AddPartyMemberAsync(TenebrisConnection connection, int partyId, PartyMemberRequest member, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, $"/api/plugin/parties/{partyId}/members", member, cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/members/{member}</c>: the party as it is after the change.</summary>
+    public Task<SavedParty> ChangePartyMemberAsync(TenebrisConnection connection, int partyId, int memberId, PartyMemberRequest member, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, $"/api/plugin/parties/{partyId}/members/{memberId}", member, cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/members/{member}/remove</c>: the party without them.</summary>
+    public Task<SavedParty> RemovePartyMemberAsync(TenebrisConnection connection, int partyId, int memberId, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, $"/api/plugin/parties/{partyId}/members/{memberId}/remove", null, cancellationToken);
+
+    /// <summary><c>GET /api/plugin/parties/{id}/invites</c>: its links that still let someone in, for its owner and co-owners.</summary>
+    public async Task<SavedPartyInvites> GetPartyInvitesAsync(TenebrisConnection connection, int partyId, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Get, $"/api/plugin/parties/{partyId}/invites", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<SavedPartyInvites>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary><c>POST /api/plugin/parties/{id}/invites</c>: a new link, shown this once.</summary>
+    public Task<NewSavedPartyInvite> CreatePartyInviteAsync(TenebrisConnection connection, int partyId, PartyInviteRequest invite, CancellationToken cancellationToken)
+        => this.PartyCallAsync<NewSavedPartyInvite>(connection, $"/api/plugin/parties/{partyId}/invites", invite, cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/invites/{invite}/revoke</c></summary>
+    public Task RevokePartyInviteAsync(TenebrisConnection connection, int partyId, int inviteId, CancellationToken cancellationToken)
+        => this.PartyCallAsync(connection, $"/api/plugin/parties/{partyId}/invites/{inviteId}/revoke", cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/join</c>: the party the link is for, as the token owner has it now.</summary>
+    public Task<SavedParty> JoinPartyAsync(TenebrisConnection connection, string token, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, "/api/plugin/parties/join", new PartyJoinRequest(token), cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/access/{user}/remove</c>: the party without their access.</summary>
+    public Task<SavedParty> RemovePartyAccessAsync(TenebrisConnection connection, int partyId, int userId, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, $"/api/plugin/parties/{partyId}/access/{userId}/remove", null, cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/access/{user}/role</c>, for its owner.</summary>
+    public Task<SavedParty> ChangePartyRoleAsync(TenebrisConnection connection, int partyId, int userId, string role, CancellationToken cancellationToken)
+        => this.PartyCallAsync<SavedParty>(connection, $"/api/plugin/parties/{partyId}/access/{userId}/role", new PartyRoleRequest(role), cancellationToken);
+
+    /// <summary><c>POST /api/plugin/parties/{id}/leave</c>, for anyone but its owner.</summary>
+    public Task LeavePartyAsync(TenebrisConnection connection, int partyId, CancellationToken cancellationToken)
+        => this.PartyCallAsync(connection, $"/api/plugin/parties/{partyId}/leave", cancellationToken);
+
     /// <summary>The token owner's open recruitment, or <see cref="RecruitmentFetchKind.NoneOpen"/> when there's none.</summary>
     /// <param name="etag">The ETag of the copy the caller already has (sent as <c>If-None-Match</c>), or null.</param>
     public async Task<RecruitmentFetchResult> GetRecruitmentAsync(TenebrisConnection connection, string? etag, CancellationToken cancellationToken)
@@ -361,6 +423,19 @@ public sealed class TenebrisApiClient : IDisposable
                 ? RecruitmentFetchResult.None
                 : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
         }
+    }
+
+    private async Task<T> PartyCallAsync<T>(TenebrisConnection connection, string path, object? body, CancellationToken cancellationToken)
+        where T : class
+    {
+        var json = body == null ? null : JsonSerializer.SerializeToUtf8Bytes(body, body.GetType(), TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, json, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task PartyCallAsync(TenebrisConnection connection, string path, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>

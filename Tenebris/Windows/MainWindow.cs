@@ -83,6 +83,9 @@ internal sealed class MainWindow : Window, IDisposable
         };
     }
 
+    /// <summary>Opens the Saved parties window.</summary>
+    public Action? OpenSavedParties { get; set; }
+
     public void Dispose()
     {
     }
@@ -227,6 +230,12 @@ internal sealed class MainWindow : Window, IDisposable
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false));
             UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true));
+            ImGui.SameLine();
+            if (UiKit.IconButton("##savedparties", FontAwesomeIcon.Users, "Saved parties: who you play with, on which jobs, and who you share them with.") && this.OpenSavedParties is { } open)
+            {
+                open();
+            }
+
             ImGui.SameLine();
             this.panels.DrawRefreshButton();
             ImGui.SameLine();

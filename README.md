@@ -283,6 +283,35 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   slots. Each slot of the standard setup is matched to one of yours first by jobs it takes all of, then by any it
   takes; when one of yours matches none left (three "any healer" seats), or for any other party size, it doesn't
   ask. The website's form gets them held too, unless you said no (free any there).
+- **Holding them for a saved party**: once you say yes, **Hold for** picks one of your saved parties with someone in
+  it (yours, or shared with you; `GET /api/plugin/parties`, loaded when the preview opens; **Manage…** opens Saved
+  parties), instead of whoever plays the jobs. Its members already in the party are left out, and the rest are ticked as
+  coming: untick who isn't, and their seat stays held for whoever plays its jobs, such as a guest of yours. Each one
+  coming is held a seat by name and world, with the jobs of theirs it takes (`name`, `world` on the held slot): on
+  their own position when it's among the seats, else for the job highest on their list, moving someone placed
+  earlier when that lets both in. Someone no seat left takes is said so, with nothing held for them. The website's
+  form gets the names too.
+- **Saved parties** (the people button in the main window's top strip, the one beside the compact panel's party
+  picker, or `/tenebris parties`): the parties you play with, as on the website's My parties, changed from the game.
+  Make one, or join one with an invite link someone sent you (paste it). For each party:
+  - **Members**: who's in it, with their jobs in the order they'd rather play them and where they'd rather stand.
+    Owners and co-owners add someone (one of your characters, someone by name and world, or someone from your party
+    in game), change them (tick their jobs, then order them with the arrows) or remove them.
+  - **Who has it**: its owner, co-owners and members. Its owner makes members co-owners or back, and takes anyone's
+    access away; a co-owner, a member's. Owners and co-owners make invite links (for a member, or a co-owner for its
+    owner; working an hour to 30 days, for 1 to 25 people or anyone until then), shown once to copy and send yourself,
+    and revoke the ones waiting. Nobody is looked up.
+  - **The party**: rename it, delete it (its owner), or leave it (anyone else).
+
+  Each change goes to tenebris on its click, one at a time (`POST /api/plugin/parties/…`), and the pickers below see
+  it straight away. Removing someone, taking access away, leaving and deleting ask first.
+- **Setting the listing up for a saved party**: with no recruitment open, the compact panel beside **Recruitment
+  Criteria** (yours, as the party's leader or alone) offers **Set the seats up for a saved party**. Pick one, untick
+  who isn't coming, and it lists the seats of an 8-seat duty: your party where the game seats it, a seat omitted for
+  each member coming (placed as above, from the positions your party's current jobs leave), and every other position
+  open for its jobs. **Write the seats** writes them into the window, as Apply to Party Finder does; nothing is
+  posted, so check the window and press **Recruit Members** yourself. Then **Open from my listing** asks about the
+  omitted seats: hold them for the same saved party there.
 - **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the slots
   tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
   a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`). A slot

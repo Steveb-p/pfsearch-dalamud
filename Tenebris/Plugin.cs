@@ -37,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PfCallbackLogger callbackLogger;
     private readonly MainWindow mainWindow;
     private readonly PartyFinderCompanionWindow companionWindow;
+    private readonly SavedPartiesWindow savedPartiesWindow;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
     private readonly PartyFinderOpener partyFinderOpener;
@@ -124,17 +125,23 @@ public sealed class Plugin : IDalamudPlugin
             draftFactory);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
-        this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, () =>
+        this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, new SavedPartyListingWriter(gameGui, partyProvider, this.config), () =>
         {
             this.mainWindow.IsOpen = true;
             this.mainWindow.BringToFront();
         });
         this.windowSystem.AddWindow(this.companionWindow);
+        this.savedPartiesWindow = new SavedPartiesWindow(this.config, this.session, icons, partyProvider);
+        this.windowSystem.AddWindow(this.savedPartiesWindow);
+        this.mainWindow.OpenSavedParties = () => this.savedPartiesWindow.Show();
+        this.openRecruitmentWindow.OpenSavedParties = this.savedPartiesWindow.Show;
+        this.companionWindow.OpenSavedParties = this.savedPartiesWindow.Show;
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
             HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations). "
                           + "\"/tenebris sync\" updates tenebris from your listing and party as they are in game. "
+                          + "\"/tenebris parties\" opens your saved parties. "
                           + "\"/tenebris panel\" detaches the compact panel from the Party Finder windows, or puts it back. "
                           + "\"/tenebris callin\" shows who \"Call everyone in\" would message, to confirm.",
         });
@@ -179,6 +186,18 @@ public sealed class Plugin : IDalamudPlugin
                 this.chatGui.Print("Updating tenebris from the game…", "Tenebris");
             }
 
+            return;
+        }
+
+        if (string.Equals(args.Trim(), "parties", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!this.config.GetConnection().IsComplete)
+            {
+                this.chatGui.PrintError("Paste your plugin token first (/tenebris, Settings).", "Tenebris");
+                return;
+            }
+
+            this.savedPartiesWindow.Show();
             return;
         }
 

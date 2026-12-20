@@ -15,6 +15,9 @@ public static class WebsiteLinks
     /// <summary>The Settings page's plugin tokens section, where a member creates their token.</summary>
     public static string PluginTokens(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/me/settings#plugin";
 
+    /// <summary>My parties, where saved parties are made and shared.</summary>
+    public static string Parties(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/me/parties";
+
     /// <summary>A recruitment's own page.</summary>
     public static string Recruitment(string websiteBase, Guid id) => websiteBase.Trim().TrimEnd('/') + "/recruitments/" + id;
 }

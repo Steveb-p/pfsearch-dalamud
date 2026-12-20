@@ -4,10 +4,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The Dalamud the plugin builds against (DALAMUD_HOME), else the game's own. -->
+    <LuminaDir Condition="'$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</LuminaDir>
+    <LuminaDir Condition="'$(DALAMUD_HOME)' == ''">$(HOME)/.xlcore/dalamud/Hooks/dev</LuminaDir>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Lumina"><HintPath>$(HOME)/.xlcore/dalamud/Hooks/dev/Lumina.dll</HintPath></Reference>
-    <Reference Include="Lumina.Excel"><HintPath>$(HOME)/.xlcore/dalamud/Hooks/dev/Lumina.Excel.dll</HintPath></Reference>
+    <Reference Include="Lumina"><HintPath>$(LuminaDir)/Lumina.dll</HintPath></Reference>
+    <Reference Include="Lumina.Excel"><HintPath>$(LuminaDir)/Lumina.Excel.dll</HintPath></Reference>
     <ProjectReference Include="../../../Tenebris.Core/Tenebris.Core.csproj" />
   </ItemGroup>
 </Project>

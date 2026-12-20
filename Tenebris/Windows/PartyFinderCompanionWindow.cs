@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -11,7 +12,9 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using Tenebris.Core.Drafting;
+using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
+using Tenebris.Core.Reconciliation;
 using Tenebris.Core.Ui;
 using Tenebris.Game;
 using Tenebris.Services;
@@ -53,7 +56,12 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
     private readonly Action openMainWindow;
     private readonly IAddonLifecycle addonLifecycle;
     private readonly ListingCapture listingCapture;
+    private readonly SavedPartyListingWriter partyWriter;
     private readonly TitleBarButton pinButton;
+    private int? savedPartyId;
+    private HashSet<int>? coming;
+    private SavedPartyWrite? lastWrite;
+    private bool partiesRequested;
     private Vector2 lastSize = new(320, 240);
     private DateTimeOffset? criteriaOpenedAt;
     private DateTimeOffset? detailsOpenedAt;
@@ -68,6 +76,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         IGameGui gameGui,
         IAddonLifecycle addonLifecycle,
         ListingCapture listingCapture,
+        SavedPartyListingWriter partyWriter,
         Action openMainWindow)
         : base("Tenebris" + WindowId, DockedFlags)
     {
@@ -79,6 +88,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         this.openMainWindow = openMainWindow;
         this.addonLifecycle = addonLifecycle;
         this.listingCapture = listingCapture;
+        this.partyWriter = partyWriter;
         addonLifecycle.RegisterListener(AddonEvent.PostSetup, AnchorAddons, this.OnAnchorOpened);
         this.pinButton = new TitleBarButton
         {
@@ -97,6 +107,9 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         this.PositionCondition = ImGuiCond.Always;
         this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(260, 0), MaximumSize = new Vector2(420, 900) };
     }
+
+    /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
+    public Action<int?>? OpenSavedParties { get; set; }
 
     public void Dispose() => this.addonLifecycle.UnregisterListener(this.OnAnchorOpened);
 
@@ -283,8 +296,171 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         }
 
         this.panels.DrawOpenPartyFinder();
+        if (this.partyWriter.CanSetUp(out _, out _))
+        {
+            ImGui.Separator();
+            this.DrawSavedPartySetUp(snapshot);
+        }
+        else
+        {
+            this.lastWrite = null;
+        }
+
         ImGui.Separator();
         this.DrawFooter(null, snapshot);
+    }
+
+    /// <summary>
+    /// While Recruitment Criteria is open for your party: picks a saved party and who of it is coming, shows the seats
+    /// that gives, and writes them into the window, for the leader to check and post.
+    /// </summary>
+    private void DrawSavedPartySetUp(SessionSnapshot snapshot)
+    {
+        if (!this.partiesRequested)
+        {
+            this.partiesRequested = true;
+            this.session.LoadParties();
+        }
+
+        ImGui.TextUnformatted("Set the seats up for a saved party");
+        var status = snapshot.Parties;
+        var parties = status.Usable ?? [];
+        var saved = parties.FirstOrDefault(p => p.Id == this.savedPartyId);
+        ImGui.SetNextItemWidth(200 * UiKit.Scale);
+        using (var combo = ImRaii.Combo("##savedparty", saved?.Name ?? (status.Busy && status.Parties == null ? "Loading…" : "Pick a party")))
+        {
+            if (combo.Success)
+            {
+                foreach (var party in parties)
+                {
+                    using var id = ImRaii.PushId(party.Id);
+                    if (ImGui.Selectable(party.Name, party.Id == this.savedPartyId))
+                    {
+                        this.savedPartyId = party.Id;
+                        this.coming = null;
+                        this.lastWrite = null;
+                    }
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.Disabled(status.Busy))
+        {
+            if (UiKit.IconButton("##reloadparties", FontAwesomeIcon.Redo, "Loads your saved parties from tenebris again, after you change them there."))
+            {
+                this.session.LoadParties();
+            }
+        }
+
+        ImGui.SameLine();
+        if (UiKit.IconButton("##manageparties", FontAwesomeIcon.Users, "Saved parties: change who's in them and on which jobs."))
+        {
+            this.OpenSavedParties?.Invoke(saved?.Id);
+        }
+
+        if (status.Error != null)
+        {
+            UiText.Error($"Couldn't load your saved parties: {status.Error}");
+        }
+        else if (status.Usable is { Count: 0 })
+        {
+            UiText.Wrapped(UiKit.Grey, "You have no saved party with someone in it yet. Save the players you often play with in Saved parties, or join a friend's with their link.");
+        }
+
+        if (saved == null)
+        {
+            return;
+        }
+
+        var plan = this.partyWriter.Plan(saved, this.coming);
+        if (plan.InParty.Count > 0)
+        {
+            UiText.Wrapped(UiKit.Grey, "In the party: " + string.Join(", ", plan.InParty.Select(m => m.Describe())));
+        }
+
+        foreach (var member in plan.ToHold)
+        {
+            using var id = ImRaii.PushId($"coming{member.Id}");
+            var isComing = this.coming?.Contains(member.Id) ?? true;
+            if (ImGui.Checkbox(member.Name ?? string.Join("/", member.Jobs), ref isComing))
+            {
+                this.coming ??= plan.ToHold.Select(m => m.Id).ToHashSet();
+                if (isComing)
+                {
+                    this.coming.Add(member.Id);
+                }
+                else
+                {
+                    this.coming.Remove(member.Id);
+                }
+
+                this.lastWrite = null;
+            }
+
+            UiKit.Tooltip($"Coming: their seat is omitted, for them to join into. Untick who isn't coming, such as for a guest of yours: their seat is open.\n"
+                          + $"{member.Describe()} plays {string.Join(", then ", member.Jobs)}{(member.Position != null ? $", rather as {member.Position}" : "")}.");
+        }
+
+        foreach (var problem in plan.Problems)
+        {
+            UiText.Wrapped(UiKit.Orange, problem);
+        }
+
+        for (var i = 0; i < plan.Slots.Count; i++)
+        {
+            if (plan.Standards[i] is not { } standard)
+            {
+                continue;
+            }
+
+            var slot = plan.Slots[i];
+            ImGui.TextDisabled(standard);
+            ImGui.SameLine(36 * UiKit.Scale);
+            if (slot.Kind == SlotKind.Reserved)
+            {
+                ImGui.TextColored(UiKit.Yellow, $"omitted for {slot.Member}");
+            }
+            else
+            {
+                ImGui.TextUnformatted($"open for {PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs)}");
+            }
+        }
+
+        foreach (var member in plan.Placement.Unplaced)
+        {
+            UiText.Wrapped(UiKit.Orange, $"No seat left takes {member.Describe()}'s jobs ({string.Join("/", member.Jobs)}).");
+        }
+
+        using (ImRaii.Disabled(!plan.CanWrite))
+        {
+            if (UiKit.ColoredButton("Write the seats", UiKit.PrimaryButton))
+            {
+                this.lastWrite = this.partyWriter.Write(saved, this.coming);
+            }
+        }
+
+        UiKit.Tooltip("Sets the window's seats as listed. Nothing is posted: check the window, then press Recruit Members yourself.");
+        if (this.lastWrite is { } write)
+        {
+            if (write.Error != null)
+            {
+                UiText.Error(write.Error);
+            }
+            else
+            {
+                UiText.Wrapped(UiKit.Green, "Seats written. Check the window, then press Recruit Members.");
+            }
+
+            foreach (var warning in write.Warnings)
+            {
+                UiText.Warning(warning);
+            }
+        }
+        else
+        {
+            ImGui.TextDisabled("Nothing is posted until you press Recruit Members.");
+        }
     }
 
     /// <summary>Open the window, the recruitment on tenebris and Refresh as icons, when it was checked, and Close.</summary>

@@ -28,6 +28,7 @@
     --yellow: #ffff66;
     --red: #ff4040;
     --violet: #c4b3f6;
+    --blue: #73a6ff;
     --grey: #b3b3b3;
     --dim-grey: #2c2c2c;
     --muted: #6b6b6b;
@@ -87,7 +88,7 @@
   .radio .o { width: 20px; height: 20px; background: var(--frame-bg); border-radius: 50%; display: grid; place-items: center; }
   .radio .o.on::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
   .combo { background: var(--frame-bg); height: 24px; border-radius: 3px; display: inline-flex; align-items: center; padding-left: 6px; }
-  .combo span { flex: 1; }
+  .combo span:first-child { flex: 1; white-space: nowrap; overflow: hidden; }
   .combo .arrow { width: 22px; height: 24px; background: var(--frame-button); border-radius: 0 3px 3px 0; display: grid; place-items: center; font-size: 12px; margin-left: 6px; }
   .input { background: var(--frame-bg); height: 24px; padding: 0 6px; display: inline-flex; align-items: center; border-radius: 3px; }
   .input.hint { color: var(--text-disabled); }
@@ -191,7 +192,7 @@ function win(title, width, height, inner, closable = true) {
 }
 
 const statusStrip = () => `<div class="strip">${dot("green")}<span>pfsear.ch</span><span class="dim">· ${esc(R.leader)}</span><span class="grow"></span>
-  <span class="dim">checked 12 s ago</span>${iconBtn("rotate")}${check("Auto-refresh every 30 s", false)}</div>`;
+  <span class="dim">checked 12 s ago</span>${iconBtn("users")}${iconBtn("rotate")}${check("Auto-refresh every 30 s", false)}</div>`;
 
 const tabs = active => `<div class="tabs">${[
   ["Recruitment (2)", "recruitment"], [`<span class="orange">Party Finder (3)</span>`, "party-finder"], ["Settings", "settings"], ["Debug", "debug"],
@@ -364,7 +365,21 @@ const HELD = [
 ];
 const HELD_SUMMARY = "2 tanks, a pure healer, a melee, a physical ranged and a caster";
 
-function openPreview(answer) {
+// The saved party "Static": Avis, Ann and a healer coming, Bob not (a guest takes his seat).
+const STATIC = [
+  { name: "Avis Nim", jobs: "GNB, then WAR", coming: true }, { name: "Ann Smith", jobs: "SGE, then BRD, BLM, DRG", coming: true },
+  { name: "WHM", jobs: "WHM", coming: true }, { name: "Bob", jobs: "PCT", coming: false },
+];
+const HELD_FOR = [null, { jobs: ["GNB", "WAR"], who: "Avis Nim@Shiva" }, { jobs: ["WHM"], who: "someone on WHM" }, null, { jobs: ["BRD"], who: "Ann Smith@Odin" }, null];
+
+function holdFor() {
+  const indent = inner => `<div style="padding-left:104px">${inner}</div>`;
+  return `<div class="row"><span class="dim" style="width:96px;flex:none">Hold for</span><span id="holdfor">${combo("Static", 260)}</span>${btn("Manage…", "small")}</div>
+    ${indent(`<span class="grey">In the party already: Tessa Ulmo@Twintania.</span>
+    <div class="row"><span>Coming:</span>${STATIC.map(m => `<span id="coming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span>`).join("")}</div>`)}`;
+}
+
+function openPreview(answer, party = false) {
   const label = t => `<span class="dim" style="width:96px;flex:none">${t}</span>`;
   const formRow = (t, inner) => `<div class="row">${label(t)}${inner}</div>`;
   const indent = inner => `<div style="padding-left:104px">${inner}</div>`;
@@ -372,11 +387,13 @@ function openPreview(answer) {
   const rows = [
     row(1, "H2", jobIcon("SCH", 22), `<span class="dim">you</span>`, 0),
     row(2, "-", jobsIcons(MELEE, 22), `<span class="dim">open</span>`, 1),
-    ...(answer === true ? HELD.map((h, i) => row(3 + i, h.label, jobsIcons(h.jobs, 22), `<span class="yellow">held</span>`, i)) : []),
+    ...(answer === true ? HELD.map((h, i) => party && HELD_FOR[i]
+      ? row(3 + i, h.label, HELD_FOR[i].jobs.length === 1 ? jobIcon(HELD_FOR[i].jobs[0], 22) : jobsIcons(HELD_FOR[i].jobs, 22), `<span class="yellow">held for ${esc(HELD_FOR[i].who)}</span>`, i)
+      : row(3 + i, h.label, jobsIcons(h.jobs, 22), `<span class="yellow">held</span>`, i)) : []),
   ];
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>` : "";
-  return win("Open a tenebris recruitment from your listing", 640, answer === true ? 760 : 600, `
+  return win("Open a tenebris recruitment from your listing", 640, answer === true ? (party ? 840 : 760) : 600, `
     <div class="body">
       <span class="grey">No tenebris recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
@@ -392,6 +409,7 @@ function openPreview(answer) {
       ${section("Slots", "", "positions are optional")}
       <span class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on tenebris for the rest of your party?</span>
       <div class="row" style="gap:16px"><span id="hold-yes">${radio("Yes, hold them", answer === true)}</span>${radio("No, open it as it is", answer === false)}</div>
+      ${party ? holdFor() : ""}
       <table><tr><th>#</th><th>Position</th><th>Takes</th><th>Who</th></tr>${rows.join("")}</table>
     </div>
     <div class="sep"></div>
@@ -447,6 +465,120 @@ function privatePartyFinderTab() {
     <div class="row">${btn("Update tenebris from the game", "", "right-left")}<span class="dim">Uses your own listing, read from the game.</span></div>`;
 }
 
+// ---- Setting the listing's seats up for a saved party, beside Recruitment Criteria --------------------------------------
+function criteriaWindow() {
+  return `<div class="pfwin" style="height:560px"><span class="close">✕</span>
+    <div class="leader">Recruitment Criteria</div>
+    <div class="duty">Futures Rewritten (Ultimate)</div>
+    <div class="comment">Static night: Bob's away, a guest fills in.</div>
+    <div class="note">The game's Recruitment Criteria window, approximated for this mockup.</div></div>`;
+}
+
+function savedPartyPanel() {
+  const seats = [
+    ["MT", "open for PLD/WAR/DRK/GNB"], ["OT", "omitted for Avis Nim@Shiva", "yellow"], ["H1", "omitted for someone on WHM", "yellow"],
+    ["M1", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["M2", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["R1", "omitted for Ann Smith@Odin", "yellow"], ["R2", "open for BLM/SMN/RDM/PCT"],
+  ];
+  return win("Tenebris", 330, null, `
+    <span>No open recruitment.</span>
+    <div class="row tight">${btn("Open from my listing", "primary")}${btn("On tenebris", "", "up-right-from-square")}</div>
+    <div class="row">${btn("Open Party Finder", "", "users")}</div>
+    <div class="sep"></div>
+    <span>Set the seats up for a saved party</span>
+    <div class="row tight">${combo("Static", 200)}${iconBtn("rotate")}${iconBtn("users")}</div>
+    <span class="grey wrap">In the party: Tessa Ulmo@Twintania</span>
+    ${STATIC.map(m => `<div class="row tight" style="min-height:22px"><span id="pcoming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span></div>`).join("")}
+    ${seats.map(([pos, text, c]) => `<div class="row tight" style="min-height:20px"><span class="dim" style="width:30px">${pos}</span><span class="${c ?? ""}">${esc(text)}</span></div>`).join("")}
+    <div class="row"><span id="write">${btn("Write the seats", "primary")}</span></div>
+    <span class="dim">Nothing is posted until you press Recruit Members.</span>
+    <div class="sep"></div>
+    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("rotate")}<span class="dim">8 s ago</span></div>`, false);
+}
+
+// ---- The Saved parties window ---------------------------------------------------------------------------------------
+const PARTIES = [
+  { name: "Friday group", count: "3/8", shared: true },
+  { name: "Static", count: "5/8", on: true },
+  { name: "Weekend alts", count: "empty" },
+];
+const MEMBERS = [
+  { jobs: ["SGE", "BRD", "BLM", "DRG"], name: "Tessa Ulmo@Twintania", you: true },
+  { jobs: ["GNB", "WAR"], name: "Avis Nim@Shiva", position: "OT" },
+  { jobs: ["SGE", "BRD", "BLM", "DRG"], name: "Ann Smith@Odin", editing: true },
+  { jobs: ["WHM"], name: null },
+  { jobs: ["PCT"], name: "Bob" },
+];
+const JOB_ROWS = [["PLD", "WAR", "DRK", "GNB"], ["WHM", "SCH", "AST", "SGE"], ["MNK", "DRG", "NIN", "SAM", "RPR", "VPR"], ["BRD", "MCH", "DNC"], ["BLM", "SMN", "RDM", "PCT"]];
+const roleChip = role => chip(role, role === "Owner" ? "yellow" : role === "Co-owner" ? "blue" : "grey");
+
+function partiesList() {
+  return `${section("Your parties")}
+    ${PARTIES.map(p => `<div class="row tight" style="min-height:22px;${p.on ? "background:#2a5b8c80;border-radius:2px" : ""}"><span>${esc(p.name)}</span><span class="dim">${p.count}</span>${p.shared ? `<span class="dim">shared</span>` : ""}</div>`).join("")}
+    ${section("New party")}
+    <span class="input hint" style="width:100%">Its name</span>
+    <div class="row">${btn("Make it ↵", "disabled")}</div>
+    ${section("Join with a link")}
+    <span class="input hint" style="width:100%">Paste the invite link</span>
+    <div class="row">${btn("Join ↵", "disabled")}</div>`;
+}
+
+function partiesWindow(tab, body, height, footerText = `<span class="dim">Changes go to tenebris as you make them.</span>`) {
+  const tabsRow = `<div class="tabs">${[["Members (5/8)", "members"], ["Who has it (3)", "sharing"], ["The party", "settings"]]
+    .map(([label, key]) => `<div class="tab ${key === tab ? "on" : ""}">${label}</div>`).join("")}</div>`;
+  return win("Saved parties", 820, height, `
+    <div style="display:flex;gap:6px;flex:1;min-height:0">
+      <div class="framed" style="width:230px;flex:none;display:flex;flex-direction:column;gap:4px;line-height:normal">${partiesList()}</div>
+      <div class="framed" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;line-height:normal">
+        <div class="row"><span>Static</span>${roleChip("Owner")}</div>
+        ${tabsRow}${body}
+      </div>
+    </div>
+    <div class="row">${footerText}<span class="grow"></span>${iconBtn("rotate")}</div>`);
+}
+
+function membersTab() {
+  const label = t => `<span class="dim" style="width:90px;flex:none">${t}</span>`;
+  const rows = MEMBERS.map(m => `<div class="row" style="min-height:28px">
+      <span class="jobs">${m.jobs.map((j, i) => jobIcon(j, i ? 18 : 24)).join("")}</span>
+      ${m.name ? `<span>${esc(m.name)}</span>` : `<span class="dim">Someone</span>`}${m.you ? `<span class="dim">(you)</span>` : ""}
+      ${m.position ? chip(m.position, "violet") : ""}<span class="grow"></span>${btn("Change", "small")}${btn("Remove", "small")}</div>`).join("");
+  const order = ["SGE", "BRD", "BLM", "DRG"].map((j, i, all) => `<div class="row tight"><span class="dim">${i + 1}.</span>${jobIcon(j, 20)}<span style="width:34px">${j}</span>
+      ${iconBtn("arrow-up", i === 0 ? "disabled" : "")}${iconBtn("arrow-down", i === all.length - 1 ? "disabled" : "")}</div>`).join("");
+  const ticked = ["SGE", "BRD", "BLM", "DRG"];
+  return `${rows}
+    <div class="framed" style="margin-top:4px;line-height:normal;display:flex;flex-direction:column;gap:4px">
+      <span>Change Ann Smith@Odin</span>
+      <div class="row">${label("Who")}${combo("Someone else, by name", 260)}<span class="dim">(you're in it already)</span></div>
+      <div class="row">${label("Name")}<span class="input" style="width:200px">Ann Smith</span><span class="input" style="width:120px">Odin</span></div>
+      <div style="padding-left:98px"><span id="fromparty">${combo("Fill in from your party", 200)}</span></div>
+      <div class="row" style="align-items:flex-start">${label("Jobs")}<div style="display:flex;flex-direction:column;gap:3px">${JOB_ROWS.map(r => `<div class="row tight" style="gap:10px;min-height:22px">${r.map(j => check(j, ticked.includes(j))).join("")}</div>`).join("")}</div></div>
+      <div class="row" style="align-items:flex-start">${label("Rather play")}<div style="display:flex;flex-direction:column;gap:3px">${order}</div></div>
+      <div style="padding-left:98px" class="grey wrap">They'd rather play the first one. When its seat is taken, the next one is tried. Use the arrows to change the order.</div>
+      <div class="row">${label("Position")}<span id="position">${combo("Anywhere", 120)}</span></div>
+      <div class="row">${btn("Save", "primary")}${btn("Cancel")}</div>
+    </div>`;
+}
+
+function sharingTab() {
+  const label = t => `<span class="dim" style="width:90px;flex:none">${t}</span>`;
+  const person = (name, role, extra = "", buttons = "") => `<div class="row" style="min-height:26px"><span>${esc(name)}</span>${roleChip(role)}${extra}<span class="grow"></span>${buttons}</div>`;
+  return `<span class="grey wrap">Co-owners change it as its owner does, and invite members. Members only use it, to look for a party or recruit.</span>
+    ${person("Tessa Ulmo@Twintania", "Owner", `<span class="dim">(you)</span>`)}
+    ${person("Avis Nim@Shiva", "Co-owner", "", btn("Make member", "small") + btn("Take it away", "small"))}
+    ${person("Ann Smith@Odin", "Member", "", btn("Make co-owner", "small") + btn("Take it away", "small"))}
+    ${section("Invite links")}
+    <div class="framed" style="background:color-mix(in srgb, var(--green) 10%, transparent);border:none;display:flex;flex-direction:column;gap:4px">
+      <span class="green wrap">Your invite link, for a member. Copy it now and send it to them yourself: it isn't shown again.</span>
+      <div class="row tight"><span class="input grow" style="font-family:monospace;font-size:12px;min-width:0;overflow:hidden;white-space:nowrap">https://pfsear.ch/me/parties/join/9f2c41d0b7e85a63c1f40e2db96a7c35e18f0a4b2d6c7e91</span>${btn("Copied ✓")}${btn("Done")}</div>
+    </div>
+    <div class="row">${label("Invite as")}${combo("Member", 130)}</div>
+    <div class="row">${label("Works for")}${combo("A week", 130)}<span>and lets in</span>${combo("1 person", 190)}</div>
+    <div style="padding-left:98px"><span id="makelink">${btn("Make a link", "primary")}</span></div>
+    <span style="margin-top:6px">Links waiting</span>
+    <div class="row" style="min-height:26px">${roleChip("Member")}<span>0 of 1 joined, works until 26 Dec 10:42</span><span class="grow"></span>${btn("Revoke", "small")}</div>
+    <div class="row" style="min-height:26px">${roleChip("Co-owner")}<span>1 of 5 joined, works 5 more h</span><span class="grow"></span>${btn("Revoke", "small")}</div>`;
+}
+
 // ---- Shots ---------------------------------------------------------------------------------------------------------
 const stage = document.getElementById("stage");
 switch (shot) {
@@ -480,12 +612,27 @@ switch (shot) {
     stage.innerHTML = openPreview(true);
     document.fonts.ready.then(() => tipBelow("hold-yes", "Each is held for whoever plays its jobs, as the website's \"Hold it for someone\" does: nobody can register for it,\nyour listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password."));
     break;
+  case "open-party":
+    stage.innerHTML = openPreview(true, true);
+    document.fonts.ready.then(() => tipBelow("coming-Bob", "Bob, on PCT.\nUntick who isn't coming: their seat is held for whoever plays its jobs, such as a guest of yours."));
+    break;
+  case "criteria-party":
+    stage.innerHTML = criteriaWindow() + savedPartyPanel();
+    document.fonts.ready.then(() => tipBelow("write", "Sets the window's seats as listed. Nothing is posted: check the window, then press Recruit Members yourself."));
+    break;
   case "open-found":
     stage.innerHTML = openFound();
     document.fonts.ready.then(() => tipBelow("join", "You run it with its leaders: accept and decline members, and keep the listing in line with it.\nThe Tenebris window follows it from then on."));
     break;
   case "private-sync":
     stage.innerHTML = mainWindow("party-finder", privatePartyFinderTab(), 760);
+    break;
+  case "parties-members":
+    stage.innerHTML = partiesWindow("members", membersTab(), 790);
+    break;
+  case "parties-sharing":
+    stage.innerHTML = partiesWindow("sharing", sharingTab(), 640, `<span class="green">Link made.</span>`);
+    document.fonts.ready.then(() => tipBelow("makelink", "Nobody is looked up: you send the link yourself, and whoever opens it joins, on the website or in the plugin."));
     break;
   case "compact":
     stage.innerHTML = listingWindow() + compactPanel();

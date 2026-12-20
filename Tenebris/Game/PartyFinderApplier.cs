@@ -655,7 +655,7 @@ internal sealed class PartyFinderApplier : IDisposable
 
     // ---- Helpers ---------------------------------------------------------------------------------------------------
 
-    private static unsafe void WriteMasks(AgentLookingForGroup.RecruitmentSub* info, SeatLayoutPlan plan)
+    internal static unsafe void WriteMasks(AgentLookingForGroup.RecruitmentSub* info, SeatLayoutPlan plan)
     {
         foreach (var seat in plan.Seats)
         {
@@ -666,7 +666,7 @@ internal sealed class PartyFinderApplier : IDisposable
         }
     }
 
-    private static unsafe bool MasksMatch(AgentLookingForGroup.RecruitmentSub* info, SeatLayoutPlan plan)
+    internal static unsafe bool MasksMatch(AgentLookingForGroup.RecruitmentSub* info, SeatLayoutPlan plan)
         => plan.Seats.All(s => s.Mask is not { } mask || info->SlotFlags[s.SeatIndex] == mask);
 
     private async Task<bool> WaitForAddonAsync(string addonName, string label, CancellationToken ct)

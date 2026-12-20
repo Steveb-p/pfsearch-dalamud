@@ -300,11 +300,163 @@ public static class ListingIds
 /// <summary>A character in the game, by name and home world.</summary>
 public sealed record CharacterName(string Name, string World);
 
-/// <summary>A slot to open: the jobs it takes, its position (or null), and whether it's held for whoever plays its jobs.</summary>
+/// <summary>
+/// A slot to open: the jobs it takes, its position (or null), and whether it's held, for whoever plays its jobs or, by
+/// name and world, for someone of a saved party.
+/// </summary>
 public sealed record SlotRequest(
     IReadOnlyList<string> Jobs,
     string? Label = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Held = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Held = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? World = null);
+
+/// <summary>The body of <c>GET /api/plugin/parties</c>.</summary>
+public sealed record SavedParties
+{
+    public IReadOnlyList<SavedParty> Parties { get; init; } = [];
+}
+
+/// <summary>What someone may do with a saved party, as tenebris names it.</summary>
+public static class SavedPartyRoles
+{
+    public const string Owner = "owner";
+    public const string CoOwner = "co-owner";
+    public const string Member = "member";
+
+    public static string Label(string role) => role switch
+    {
+        Owner => "Owner",
+        CoOwner => "Co-owner",
+        _ => "Member",
+    };
+
+    /// <summary>Whether someone with the role may let someone in with the other one, or take it away from them.</summary>
+    public static bool CanGrant(string role, string other) => role switch
+    {
+        Owner => other != Owner,
+        CoOwner => other == Member,
+        _ => false,
+    };
+}
+
+/// <summary>A saved party the token owner owns or that's shared with them, maybe nobody in it yet.</summary>
+public sealed record SavedParty
+{
+    /// <summary>The most members a party has.</summary>
+    public const int MaxMembers = 8;
+
+    public int Id { get; init; }
+
+    public string Name { get; init; } = "";
+
+    /// <summary><c>owner</c>, <c>co-owner</c> or <c>member</c>.</summary>
+    public string Role { get; init; } = "";
+
+    public User? Owner { get; init; }
+
+    public IReadOnlyList<SavedPartyMember> Members { get; init; } = [];
+
+    /// <summary>Who it's shared with besides its owner, in the order they joined.</summary>
+    public IReadOnlyList<SavedPartyAccess> Access { get; init; } = [];
+
+    /// <summary>Whether the token owner may rename it and change who's in it.</summary>
+    public bool CanEdit => this.Role is SavedPartyRoles.Owner or SavedPartyRoles.CoOwner;
+
+    public bool IsOwner => this.Role == SavedPartyRoles.Owner;
+
+    public bool IsFull => this.Members.Count >= MaxMembers;
+}
+
+/// <summary>Someone a saved party is shared with, by their character, and what they may do with it.</summary>
+public sealed record SavedPartyAccess
+{
+    public User User { get; init; } = new();
+
+    /// <summary><c>co-owner</c> or <c>member</c>.</summary>
+    public string Role { get; init; } = "";
+
+    /// <summary>The token owner.</summary>
+    public bool You { get; init; }
+}
+
+/// <summary>Someone in a saved party: the jobs they play, the one they'd rather play first, and where they'd rather stand.</summary>
+public sealed record SavedPartyMember
+{
+    public int Id { get; init; }
+
+    /// <summary>The id of the character they are, when they're a member's character.</summary>
+    public int? Character { get; init; }
+
+    /// <summary>Null for someone the party doesn't name.</summary>
+    public string? Name { get; init; }
+
+    public string? World { get; init; }
+
+    public IReadOnlyList<string> Jobs { get; init; } = [];
+
+    /// <summary>MT … R2, or null.</summary>
+    public string? Position { get; init; }
+
+    /// <summary>One of the token owner's characters.</summary>
+    public bool You { get; init; }
+
+    /// <summary>"Avis Nim@Shiva", "Avis Nim", or their jobs for someone the party doesn't name.</summary>
+    public string Describe()
+        => this.Name == null ? $"someone on {string.Join("/", this.Jobs)}" : this.World == null ? this.Name : $"{this.Name}@{this.World}";
+}
+
+/// <summary>An invite link to a saved party that still lets someone in. The link itself is shown once, when it's made.</summary>
+public sealed record SavedPartyInvite
+{
+    public int Id { get; init; }
+
+    /// <summary><c>co-owner</c> or <c>member</c>.</summary>
+    public string Role { get; init; } = "";
+
+    public DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>How many joined with it.</summary>
+    public int Uses { get; init; }
+
+    /// <summary>How many it lets in, or null for any number until it expires.</summary>
+    public int? MaxUses { get; init; }
+
+    public User? CreatedBy { get; init; }
+}
+
+/// <summary>The body of <c>GET /api/plugin/parties/{id}/invites</c>.</summary>
+public sealed record SavedPartyInvites
+{
+    public IReadOnlyList<SavedPartyInvite> Invites { get; init; } = [];
+}
+
+/// <summary>A new invite link, the only time tenebris shows it.</summary>
+public sealed record NewSavedPartyInvite
+{
+    public string Url { get; init; } = "";
+
+    public SavedPartyInvite Invite { get; init; } = new();
+}
+
+/// <summary>The body of <c>POST /api/plugin/parties</c> and <c>…/{id}/rename</c>.</summary>
+public sealed record PartyNameRequest(string Name);
+
+/// <summary>
+/// The body of <c>POST /api/plugin/parties/{id}/members</c> and <c>…/members/{member}</c>: one of the token owner's
+/// characters (or the one a member is already) or a name and world, their jobs in the order they'd rather play them,
+/// and their position.
+/// </summary>
+public sealed record PartyMemberRequest(int? Character, string? Name, string? World, IReadOnlyList<string> Jobs, string? Position);
+
+/// <summary>The body of <c>POST /api/plugin/parties/{id}/invites</c>; a null <see cref="Uses"/> lets in any number until it expires.</summary>
+public sealed record PartyInviteRequest(string Role, string Expires, int? Uses);
+
+/// <summary>The body of <c>POST /api/plugin/parties/join</c>.</summary>
+public sealed record PartyJoinRequest(string Token);
+
+/// <summary>The body of <c>POST /api/plugin/parties/{id}/access/{user}/role</c>.</summary>
+public sealed record PartyRoleRequest(string Role);
 
 /// <summary>A member already in the party: their slot takes just their job, with them in it, and an optional position.</summary>
 public sealed record OccupantRequest(string Name, string World, string Job, string? Label = null)
