@@ -105,9 +105,9 @@ public class HeldIdentityTests
 
         Assert.Equal(
             [
-                "Avis Nim@Shiva (MCH) joined into slot 3; tenebris still shows it open",
-                "Solan Ambry@Shiva (slot 4) is in the party; tenebris says not joined yet",
-                "Corinna Wexley@Louisoix (SAM) is in the party, but tenebris has no slot for them",
+                "Avis Nim@Shiva (MCH) joined into slot 3; pfsear.ch still shows it open",
+                "Solan Ambry@Shiva (slot 4) is in the party; pfsear.ch says not joined yet",
+                "Corinna Wexley@Louisoix (SAM) is in the party, but pfsear.ch has no slot for them",
             ],
             changes.Select(c => c.Description));
         Assert.Empty(changes[1].Identities);

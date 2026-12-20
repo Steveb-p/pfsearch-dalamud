@@ -50,5 +50,5 @@ public static class CompanionAnchor
 
     /// <summary>The panel's title, with the pending registrations, so a collapsed panel still shows them.</summary>
     public static string Title(int pendingRegistrations)
-        => pendingRegistrations > 0 ? $"Tenebris · {pendingRegistrations} pending" : "Tenebris";
+        => pendingRegistrations > 0 ? $"pfsear.ch · {pendingRegistrations} pending" : "pfsear.ch";
 }

@@ -1,10 +1,12 @@
 using System;
+using System.IO;
 using Dalamud.Game.Command;
 using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Newtonsoft.Json;
 using Tenebris.Game;
 using Tenebris.Services;
 using Tenebris.Windows;
@@ -23,13 +25,13 @@ namespace Tenebris;
 /// </remarks>
 public sealed class Plugin : IDalamudPlugin
 {
-    private const string CommandName = "/tenebris";
+    private const string CommandName = "/pfsearch";
 
     private readonly IDalamudPluginInterface pluginInterface;
     private readonly ICommandManager commandManager;
     private readonly IFramework framework;
     private readonly Configuration config;
-    private readonly WindowSystem windowSystem = new("Tenebris");
+    private readonly WindowSystem windowSystem = new("PfSearch");
     private readonly NotificationService notifications;
     private readonly TenebrisSession session;
     private readonly ListingTracker tracker;
@@ -68,7 +70,7 @@ public sealed class Plugin : IDalamudPlugin
         this.commandManager = commandManager;
         this.framework = framework;
 
-        this.config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        this.config = pluginInterface.GetPluginConfig() as Configuration ?? FromTenebris(pluginInterface, log) ?? new Configuration();
         if (this.config.Migrate())
         {
             pluginInterface.SavePluginConfig(this.config);
@@ -139,11 +141,11 @@ public sealed class Plugin : IDalamudPlugin
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
-            HelpMessage = "Open the Tenebris window (your open recruitment and Party Finder reservations). "
-                          + "\"/tenebris sync\" updates tenebris from your listing and party as they are in game. "
-                          + "\"/tenebris parties\" opens your saved parties. "
-                          + "\"/tenebris panel\" detaches the compact panel from the Party Finder windows, or puts it back. "
-                          + "\"/tenebris callin\" shows who \"Call everyone in\" would message, to confirm.",
+            HelpMessage = "Open the pfsear.ch window (your open recruitment and Party Finder reservations). "
+                          + "\"/pfsearch sync\" updates pfsear.ch from your listing and party as they are in game. "
+                          + "\"/pfsearch parties\" opens your saved parties. "
+                          + "\"/pfsearch panel\" detaches the compact panel from the Party Finder windows, or puts it back. "
+                          + "\"/pfsearch callin\" shows who \"Call everyone in\" would message, to confirm.",
         });
 
         pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
@@ -172,6 +174,33 @@ public sealed class Plugin : IDalamudPlugin
         this.titleFont.Dispose();
     }
 
+    /// <summary>The settings the plugin had while it was called Tenebris (its InternalName then), read once on the first start as pfsear.ch.</summary>
+    private static Configuration? FromTenebris(IDalamudPluginInterface pluginInterface, IPluginLog log)
+    {
+        var file = Path.Combine(pluginInterface.ConfigFile.DirectoryName!, "Tenebris.json");
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        try
+        {
+            var config = JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(file), new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.None });
+            if (config != null)
+            {
+                pluginInterface.SavePluginConfig(config);
+                log.Information($"Took over the settings of the Tenebris plugin from {file}.");
+            }
+
+            return config;
+        }
+        catch (Exception e) when (e is IOException or JsonException)
+        {
+            log.Warning(e, $"Couldn't read the Tenebris plugin's settings from {file}");
+            return null;
+        }
+    }
+
     private void OnCommand(string command, string args)
     {
         if (string.Equals(args.Trim(), "sync", StringComparison.OrdinalIgnoreCase))
@@ -179,11 +208,11 @@ public sealed class Plugin : IDalamudPlugin
             // The leader typed it: the same manual sync as the window's button.
             if (this.gameSync.Start(fromCommand: true) is { } why)
             {
-                this.chatGui.PrintError($"Can't update tenebris from the game: {why}", "Tenebris");
+                this.chatGui.PrintError($"Can't update pfsear.ch from the game: {why}", "pfsear.ch");
             }
             else
             {
-                this.chatGui.Print("Updating tenebris from the game…", "Tenebris");
+                this.chatGui.Print("Updating pfsear.ch from the game…", "pfsear.ch");
             }
 
             return;
@@ -193,7 +222,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!this.config.GetConnection().IsComplete)
             {
-                this.chatGui.PrintError("Paste your plugin token first (/tenebris, Settings).", "Tenebris");
+                this.chatGui.PrintError("Paste your plugin token first (/pfsearch, Settings).", "pfsear.ch");
                 return;
             }
 
@@ -205,7 +234,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!this.config.GetConnection().IsComplete)
             {
-                this.chatGui.PrintError("Paste your plugin token first (/tenebris, Settings).", "Tenebris");
+                this.chatGui.PrintError("Paste your plugin token first (/pfsearch, Settings).", "pfsear.ch");
                 return;
             }
 
@@ -218,7 +247,7 @@ public sealed class Plugin : IDalamudPlugin
             // Nothing is sent from here: the window lists who'd be called and waits for the leader's confirmation.
             if (this.session.GetRecruitment().State != RecruitmentState.Open)
             {
-                this.chatGui.PrintError("You have no open recruitment on tenebris to call anyone in for.", "Tenebris");
+                this.chatGui.PrintError("You have no open recruitment on pfsear.ch to call anyone in for.", "pfsear.ch");
                 return;
             }
 

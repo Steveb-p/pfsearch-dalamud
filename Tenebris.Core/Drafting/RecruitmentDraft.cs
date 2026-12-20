@@ -234,11 +234,11 @@ public sealed class RecruitmentDraft
 
         if (!this.LedByPartyLeader && claimedCharacters == null)
         {
-            problems.Add("Your tenebris characters aren't loaded yet.");
+            problems.Add("Your pfsear.ch characters aren't loaded yet.");
         }
         else if (!this.LedByPartyLeader && this.FindLeaderCharacter(claimedCharacters!) == null)
         {
-            problems.Add($"{this.Leader.NameWithWorld} isn't one of your characters on tenebris. Claim it there first.");
+            problems.Add($"{this.Leader.NameWithWorld} isn't one of your characters on pfsear.ch. Claim it there first.");
         }
 
         var title = this.Title.Trim();

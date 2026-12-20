@@ -1,7 +1,7 @@
 name: Release
 
-# Publishing a GitHub release tagged v<major.minor.patch> builds that version, attaches Tenebris-<version>.zip to the
-# release, and uploads it to every tenebris server set up for it, with the release's notes and the zip's Tenebris.json,
+# Publishing a GitHub release tagged v<major.minor.patch> builds that version, attaches PfSearch-<version>.zip to the
+# release, and uploads it to every tenebris server set up for it, with the release's notes and the zip's PfSearch.json,
 # for the plugin repository Dalamud installs it from. Run it by hand to upload a
 # release again, after editing its notes or setting a server up, say: it takes the zip already attached to the release
 # then, since servers refuse another build of a version they have.
@@ -57,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release download "$TAG" --pattern "Tenebris-${{ steps.version.outputs.version }}.zip" --dir "$RUNNER_TEMP/release"; then
+          if gh release download "$TAG" --pattern "PfSearch-${{ steps.version.outputs.version }}.zip" --dir "$RUNNER_TEMP/release"; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -87,17 +87,17 @@ jobs:
         if: steps.attached.outputs.found != 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          cp Tenebris/bin/x64/Release/Tenebris/latest.zip "$RUNNER_TEMP/release/Tenebris-${{ steps.version.outputs.version }}.zip"
+          cp Tenebris/bin/x64/Release/PfSearch/latest.zip "$RUNNER_TEMP/release/PfSearch-${{ steps.version.outputs.version }}.zip"
 
       - name: Attach to the release
         if: steps.attached.outputs.found != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$RUNNER_TEMP/release/Tenebris-${{ steps.version.outputs.version }}.zip"
+        run: gh release upload "$TAG" "$RUNNER_TEMP/release/PfSearch-${{ steps.version.outputs.version }}.zip"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Tenebris-${{ steps.version.outputs.version }}
+          name: PfSearch-${{ steps.version.outputs.version }}
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
@@ -132,7 +132,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.server.outputs.ready == 'true'
         with:
-          name: Tenebris-${{ env.VERSION }}
+          name: PfSearch-${{ env.VERSION }}
           path: release
 
       - name: Read the release notes and the manifest
@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.txt
-          unzip -p "release/Tenebris-${VERSION}.zip" Tenebris.json > manifest.json
+          unzip -p "release/PfSearch-${VERSION}.zip" PfSearch.json > manifest.json
 
       - name: Upload
         if: steps.server.outputs.ready == 'true'
@@ -151,5 +151,5 @@ jobs:
             --form-string "version=${VERSION}" \
             --form "notes=<notes.txt" \
             --form "manifest=<manifest.json" \
-            --form "package=@release/Tenebris-${VERSION}.zip;type=application/zip" \
+            --form "package=@release/PfSearch-${VERSION}.zip;type=application/zip" \
             "${TENEBRIS_URL%/}/api/plugin-releases"

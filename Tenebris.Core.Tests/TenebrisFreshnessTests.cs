@@ -53,8 +53,8 @@ public class TenebrisFreshnessTests
         Assert.False(freshness.UpToDate);
         Assert.Equal(
             [
-                "Clarissa Fenwood@Twintania (slot 4 (H2)) is in the party; tenebris says not joined yet",
-                "Mina Vari@Odin (WHM) joined into slot 7 (H1); tenebris still shows it open",
+                "Clarissa Fenwood@Twintania (slot 4 (H2)) is in the party; pfsear.ch says not joined yet",
+                "Mina Vari@Odin (WHM) joined into slot 7 (H1); pfsear.ch still shows it open",
             ],
             freshness.Changes.Select(c => c.Description));
         Assert.Equal([StaleKind.NotJoinedOnTenebris, StaleKind.JoinedOpenSlot], freshness.Changes.Select(c => c.Kind));
@@ -79,7 +79,7 @@ public class TenebrisFreshnessTests
         var change = Assert.Single(Compare(OwnersRecruitment(clarissaInParty: true), [YolandaInParty]).Changes);
 
         Assert.Equal(StaleKind.LeftOnTenebris, change.Kind);
-        Assert.Equal("Clarissa Fenwood@Twintania (slot 4 (H2)) isn't in the party; tenebris says they are", change.Description);
+        Assert.Equal("Clarissa Fenwood@Twintania (slot 4 (H2)) isn't in the party; pfsear.ch says they are", change.Description);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class TenebrisFreshnessTests
         var change = Assert.Single(Compare(recruitment, [YolandaInParty, ClarissaInParty]).Changes);
 
         Assert.Equal(StaleKind.OccupantLeft, change.Kind);
-        Assert.Equal("Random Player@Cerberus left the party; tenebris still shows them in slot 5", change.Description);
+        Assert.Equal("Random Player@Cerberus left the party; pfsear.ch still shows them in slot 5", change.Description);
         Assert.Equal("Random Player left", change.Short);
     }
 
@@ -102,7 +102,7 @@ public class TenebrisFreshnessTests
         var change = Assert.Single(Compare(OwnersRecruitment(clarissaInParty: true), [YolandaInParty, ClarissaInParty], seatJobs).Changes);
 
         Assert.Equal(StaleKind.OtherSeat, change.Kind);
-        Assert.Equal("Clarissa Fenwood@Twintania sits in the party as WHM, which slot 4 (H2) (SCH/SGE) doesn't take; tenebris has them there as SGE", change.Description);
+        Assert.Equal("Clarissa Fenwood@Twintania sits in the party as WHM, which slot 4 (H2) (SCH/SGE) doesn't take; pfsear.ch has them there as SGE", change.Description);
         Assert.Equal(new JobCorrection(2, "Clarissa Fenwood@Twintania", "WHM", "slot 4 (H2)", "SCH/SGE"), change.Correction);
     }
 
@@ -132,7 +132,7 @@ public class TenebrisFreshnessTests
         var change = Assert.Single(Compare(OwnersRecruitment(clarissaInParty: true), [YolandaInParty, ClarissaInParty, new PartyMember("Crafter", "Lich", null)]).Changes);
 
         Assert.Equal(StaleKind.NoSlot, change.Kind);
-        Assert.Contains("tenebris has no slot for them", change.Description);
+        Assert.Contains("pfsear.ch has no slot for them", change.Description);
     }
 
     private static Slot HeldForSideCaster(bool inParty)
@@ -150,7 +150,7 @@ public class TenebrisFreshnessTests
         var change = Assert.Single(Compare(recruitment, [YolandaInParty, ClarissaInParty, new PartyMember("Side Caster", "Omega", "PCT")]).Changes);
 
         Assert.Equal(StaleKind.NotJoinedOnTenebris, change.Kind);
-        Assert.Equal("Side Caster@Omega (slot 5) is in the party; tenebris says not joined yet", change.Description);
+        Assert.Equal("Side Caster@Omega (slot 5) is in the party; pfsear.ch says not joined yet", change.Description);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class TenebrisFreshnessTests
         var change = Assert.Single(Compare(recruitment, [YolandaInParty, ClarissaInParty]).Changes);
 
         Assert.Equal(StaleKind.LeftOnTenebris, change.Kind);
-        Assert.Equal("Side Caster@Omega (slot 5) isn't in the party; tenebris says they are", change.Description);
+        Assert.Equal("Side Caster@Omega (slot 5) isn't in the party; pfsear.ch says they are", change.Description);
         Assert.Equal("Side Caster left", change.Short);
     }
 

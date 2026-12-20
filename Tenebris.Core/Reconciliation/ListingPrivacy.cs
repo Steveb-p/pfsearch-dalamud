@@ -46,7 +46,7 @@ public static class ListingPassword
 
         if (live.Password is not { } current || !IsTenebrisPassword(current))
         {
-            return Change("set-in-game", password!, $"The listing's password was set in game, not by tenebris: set the recruitment's {password}");
+            return Change("set-in-game", password!, $"The listing's password was set in game, not by pfsear.ch: set the recruitment's {password}");
         }
 
         return current == wanted
@@ -60,7 +60,7 @@ public static class ListingPassword
     /// </summary>
     public static PendingChange? ComparePublic(string? password, ListingPrivacy live)
         => ToNumber(password) is { } wanted && live is { IsPrivate: true, Password: { } current } && current == wanted
-            ? Change("public", password!, $"The listing is still private with the recruitment's password {password}, but a slot is open for anyone: make it public, or update tenebris from the game to hold it for whoever has the password")
+            ? Change("public", password!, $"The listing is still private with the recruitment's password {password}, but a slot is open for anyone: make it public, or update pfsear.ch from the game to hold it for whoever has the password")
             : null;
 
     private static PendingChange Change(string what, string password, string description)

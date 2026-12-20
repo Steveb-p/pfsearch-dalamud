@@ -96,7 +96,7 @@ internal sealed class RecruitmentPanels(
             if (slot.Accepted is { } a)
             {
                 return a.InParty
-                    ? new SlotState(a.Job, a.Character.NameWithWorld, "In party", UiKit.Green, SlotGroup.In, "In the party, as tenebris knows from the last sync.")
+                    ? new SlotState(a.Job, a.Character.NameWithWorld, "In party", UiKit.Green, SlotGroup.In, "In the party, as pfsear.ch knows from the last sync.")
                     : new SlotState(a.Job, a.Character.NameWithWorld, "Reserved", UiKit.Yellow, SlotGroup.Waiting, "Accepted, not joined yet.");
             }
 
@@ -111,23 +111,23 @@ internal sealed class RecruitmentPanels(
         {
             case SlotKind.Seated when !desired.IsRosterMember && !desired.IsOccupant:
                 return new SlotState(desired.MemberJob, desired.MemberNameWithWorld, "Not synced", UiKit.Orange, SlotGroup.In,
-                    $"Open on tenebris, but {desired.MemberNameWithWorld} joined into it. Update tenebris from the game.");
+                    $"Open on pfsear.ch, but {desired.MemberNameWithWorld} joined into it. Update pfsear.ch from the game.");
             case SlotKind.Seated:
                 return inPartyOnTenebris
                     ? new SlotState(desired.MemberJob, desired.MemberNameWithWorld, "In party", UiKit.Green, SlotGroup.In, null)
                     : new SlotState(desired.MemberJob, desired.MemberNameWithWorld, "Not synced", UiKit.Orange, SlotGroup.In,
-                        "In the party now; tenebris says not joined yet. Update tenebris from the game.");
+                        "In the party now; pfsear.ch says not joined yet. Update pfsear.ch from the game.");
             case SlotKind.Reserved:
                 return slot.Accepted is { InParty: true } || slot.Occupant is { Held: true, InParty: true }
                     ? new SlotState(desired.MemberJob, WithFlexJobs(desired.Member!, desired.MemberName, desired.MemberFlexJobs), "Not synced", UiKit.Orange, SlotGroup.Waiting,
-                        "Not in the party now; tenebris says in the party. Update tenebris from the game.")
+                        "Not in the party now; pfsear.ch says in the party. Update pfsear.ch from the game.")
                     : new SlotState(desired.MemberJob, WithFlexJobs(desired.Member!, desired.MemberName, desired.MemberFlexJobs), "Reserved", UiKit.Yellow, SlotGroup.Waiting,
                         desired.IsLetIn
                             ? "Not joined yet. Only reserved members are left, so their seat is open in a private listing: call them in to send them the password."
                             : "Not joined yet: the seat is omitted from the listing until they join, so nobody else takes it.");
             default:
                 return desired.StaleOccupant != null
-                    ? new SlotState(null, null, "Not synced", UiKit.Orange, SlotGroup.Open, $"{desired.StaleOccupant} left; tenebris still has them here. Update tenebris from the game.")
+                    ? new SlotState(null, null, "Not synced", UiKit.Orange, SlotGroup.Open, $"{desired.StaleOccupant} left; pfsear.ch still has them here. Update pfsear.ch from the game.")
                     : new SlotState(null, null, "Open", UiKit.Grey, SlotGroup.Open, null);
         }
     }
@@ -593,7 +593,7 @@ internal sealed class RecruitmentPanels(
         var waiting = pending.Count(r => r.IsWaitingWithoutSlot);
         using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, UiKit.Grey))
         {
-            if (ImGui.SmallButton(waiting == more ? $"+{more} waiting without a slot, in the Tenebris window" : $"+{more} more in the Tenebris window"))
+            if (ImGui.SmallButton(waiting == more ? $"+{more} waiting without a slot, in the pfsear.ch window" : $"+{more} more in the pfsear.ch window"))
             {
                 openMainWindow();
             }
@@ -745,7 +745,7 @@ internal sealed class RecruitmentPanels(
         }
 
         ImGui.TextUnformatted($"Decline {registration.Character.NameWithWorld} and ban them for as long as this recruitment is open?");
-        ImGui.TextDisabled("They can't register in it again or post in its public chat. You can lift the ban on tenebris.");
+        ImGui.TextDisabled("They can't register in it again or post in its public chat. You can lift the ban on pfsear.ch.");
         ImGui.Spacing();
         if (UiKit.ColoredButton("Decline and ban", UiKit.DeclineButton))
         {
@@ -851,7 +851,7 @@ internal sealed class RecruitmentPanels(
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Generate a new password, set your own, or clear it. Accepted members see it on tenebris, and get it when called in.");
+            ImGui.SetTooltip("Generate a new password, set your own, or clear it. Accepted members see it on pfsear.ch, and get it when called in.");
         }
 
         if (!busy && snapshot.Password.Message is { } message)
@@ -881,7 +881,7 @@ internal sealed class RecruitmentPanels(
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Have tenebris pick a new password (1000-9999).");
+            ImGui.SetTooltip("Have pfsear.ch pick a new password (1000-9999).");
         }
 
         ImGui.Spacing();
@@ -902,7 +902,7 @@ internal sealed class RecruitmentPanels(
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(valid ? "Make this the recruitment's password on tenebris." : ListingPassword.RangeMessage);
+            ImGui.SetTooltip(valid ? "Make this the recruitment's password on pfsear.ch." : ListingPassword.RangeMessage);
         }
 
         if (this.passwordInput.Length == 4 && !valid)
@@ -927,7 +927,7 @@ internal sealed class RecruitmentPanels(
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip("Remove the password on tenebris. A private listing keeps whatever password it has in game.");
+            ImGui.SetTooltip("Remove the password on pfsear.ch. A private listing keeps whatever password it has in game.");
         }
     }
 
@@ -941,7 +941,7 @@ internal sealed class RecruitmentPanels(
     {
         if (view?.Freshness is not { } freshness)
         {
-            ImGui.TextDisabled("Log in to a character to compare tenebris with your party.");
+            ImGui.TextDisabled("Log in to a character to compare pfsear.ch with your party.");
             return;
         }
 
@@ -1002,7 +1002,7 @@ internal sealed class RecruitmentPanels(
             UiKit.Dot(UiKit.Green);
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("tenebris: up to date");
+            ImGui.TextUnformatted("pfsear.ch: up to date");
             return;
         }
 
@@ -1010,7 +1010,7 @@ internal sealed class RecruitmentPanels(
         UiKit.Dot(UiKit.Orange);
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"tenebris: {count} change{(count == 1 ? "" : "s")}");
+        ImGui.TextUnformatted($"pfsear.ch: {count} change{(count == 1 ? "" : "s")}");
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip(string.Join("\n", freshness.Changes.Select(c => c.Description)));
@@ -1033,7 +1033,7 @@ internal sealed class RecruitmentPanels(
 
         if (count > 2)
         {
-            ImGui.TextDisabled($"and {count - 2} more in the Tenebris window");
+            ImGui.TextDisabled($"and {count - 2} more in the pfsear.ch window");
         }
 
         if (snapshot.Job is { Failed: true, Message: { } jobError })
@@ -1158,7 +1158,7 @@ internal sealed class RecruitmentPanels(
 
     public bool DrawRefreshButton()
     {
-        if (!UiKit.IconButton("##refresh", FontAwesomeIcon.Sync, "Fetch the recruitment from tenebris now."))
+        if (!UiKit.IconButton("##refresh", FontAwesomeIcon.Sync, "Fetch the recruitment from pfsear.ch now."))
         {
             return false;
         }
@@ -1188,10 +1188,10 @@ internal sealed class RecruitmentPanels(
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip($"On: fetch the recruitment from tenebris every {config.GetPollIntervalSeconds()} s while the game runs, even with\n"
-                             + "no Tenebris window open. New registrations notify you, and each fetch keeps your recruitment open\n"
+            ImGui.SetTooltip($"On: fetch the recruitment from pfsear.ch every {config.GetPollIntervalSeconds()} s while the game runs, even with\n"
+                             + "no pfsear.ch window open. New registrations notify you, and each fetch keeps your recruitment open\n"
                              + "(it counts as a sign of life).\n"
-                             + "Off: fetch only when a Tenebris window opens, when you press Refresh, and after your own actions here.");
+                             + "Off: fetch only when a pfsear.ch window opens, when you press Refresh, and after your own actions here.");
         }
     }
 
@@ -1215,14 +1215,14 @@ internal sealed class RecruitmentPanels(
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(missing ? "No token yet?" : "Token not accepted?");
         ImGui.SameLine();
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Create one on tenebris"))
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Create one on pfsear.ch"))
         {
             Util.OpenLink(url);
         }
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Opens Settings → Plugin tokens on tenebris (sign in there first):\n" + url
+            ImGui.SetTooltip("Opens Settings → Plugin tokens on pfsear.ch (sign in there first):\n" + url
                              + "\nCreate a token and paste it into Plugin token under Settings here. It's shown only once.");
         }
     }
@@ -1247,13 +1247,13 @@ internal sealed class RecruitmentPanels(
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip(config.CloseWhenPartyFull
-                ? "Close it on tenebris: nobody can register for it any more. You can open a new one any time.\nIt also closes by itself once your party is full (Settings)."
-                : "Close it on tenebris: nobody can register for it any more. You can open a new one any time.");
+                ? "Close it on pfsear.ch: nobody can register for it any more. You can open a new one any time.\nIt also closes by itself once your party is full (Settings)."
+                : "Close it on pfsear.ch: nobody can register for it any more. You can open a new one any time.");
         }
     }
 
     public static string CloseQuestion(Recruitment recruitment)
-        => $"Close \"{recruitment.Title}\" on tenebris? Nobody can register for it any more; you can open a new one later.";
+        => $"Close \"{recruitment.Title}\" on pfsear.ch? Nobody can register for it any more; you can open a new one later.";
 
     /// <summary>The question "Close it?", with Close it and Cancel, once <see cref="DrawCloseButton"/> was pressed.</summary>
     public void DrawCloseConfirmation(Recruitment recruitment)
@@ -1299,7 +1299,7 @@ internal sealed class RecruitmentPanels(
         var unavailable = source.Kind == SyncSourceKind.None ? source.Reason : null;
         using (ImRaii.Disabled(unavailable != null || snapshot.Sync.Busy))
         {
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExchangeAlt, snapshot.Sync.Busy ? "Updating tenebris…" : label))
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExchangeAlt, snapshot.Sync.Busy ? "Updating pfsear.ch…" : label))
             {
                 session.ResetSyncStatus();
                 this.syncError = gameSync.Start(fromCommand: false);
@@ -1309,15 +1309,15 @@ internal sealed class RecruitmentPanels(
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             ImGui.SetTooltip(unavailable
-                             ?? "Send the listing's seats and the party as they are in game; tenebris reshapes the recruitment to match.\n"
-                             + source.Reason + "\nAlso: /tenebris sync");
+                             ?? "Send the listing's seats and the party as they are in game; pfsear.ch reshapes the recruitment to match.\n"
+                             + source.Reason + "\nAlso: /pfsearch sync");
         }
     }
 
     /// <summary>The sync button, the source it'll use (or why it can't), and how the last one went.</summary>
     public void DrawSync(SessionSnapshot snapshot, bool compact)
     {
-        this.DrawSyncButton(snapshot, compact ? "Update tenebris" : "Update tenebris from the game");
+        this.DrawSyncButton(snapshot, compact ? "Update pfsear.ch" : "Update pfsear.ch from the game");
         var source = gameSync.Source();
         if (source.Kind == SyncSourceKind.None)
         {
@@ -1348,7 +1348,7 @@ internal sealed class RecruitmentPanels(
     public (string Text, Vector4 Color)? SyncStatus(SessionSnapshot snapshot)
         => this.syncError != null ? (this.syncError, UiKit.Red)
             : snapshot.Sync.Error != null ? (snapshot.Sync.Error, UiKit.Red)
-            : snapshot.Sync.Succeeded ? ("tenebris matches the game.", UiKit.Green)
+            : snapshot.Sync.Succeeded ? ("pfsear.ch matches the game.", UiKit.Green)
             : null;
 
     /// <summary>
@@ -1371,8 +1371,8 @@ internal sealed class RecruitmentPanels(
                 }
             }
 
-            UiKit.Tooltip($"Records on tenebris that {identity.Slot} is held for {identity.NameWithWorld}.\n"
-                          + "Update tenebris from the game then seats them there.");
+            UiKit.Tooltip($"Records on pfsear.ch that {identity.Slot} is held for {identity.NameWithWorld}.\n"
+                          + "Update pfsear.ch from the game then seats them there.");
             ImGui.SameLine();
             if (ImGui.SmallButton("No"))
             {
@@ -1401,7 +1401,7 @@ internal sealed class RecruitmentPanels(
                 }
             }
 
-            UiKit.Tooltip("If you held one of these slots on tenebris for them under another name, pick it: it asks first.");
+            UiKit.Tooltip("If you held one of these slots on pfsear.ch for them under another name, pick it: it asks first.");
         }
 
         if (this.identityPicked is { } picked && picked.Compact == compact && change.Identities.Any(i => i.Key == picked.Identity.Key))
@@ -1420,7 +1420,7 @@ internal sealed class RecruitmentPanels(
         var asked = pending.Identity;
 
         ImGui.TextUnformatted($"Is {asked.NameWithWorld} who you held {asked.Slot} ({asked.Job}) for, as {asked.HeldFor}?");
-        ImGui.TextDisabled($"tenebris then holds it for {asked.NameWithWorld}, and a sync seats them there.");
+        ImGui.TextDisabled($"pfsear.ch then holds it for {asked.NameWithWorld}, and a sync seats them there.");
         using (ImRaii.Disabled(snapshot.Held.Busy))
         {
             if (UiKit.ColoredButton("Yes, record them", UiKit.PrimaryButton))
@@ -1451,7 +1451,7 @@ internal sealed class RecruitmentPanels(
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip($"A sync keeps an accepted member's slot as it is. This records {correction.Name} as {correction.Job} on tenebris,\n"
+            ImGui.SetTooltip($"A sync keeps an accepted member's slot as it is. This records {correction.Name} as {correction.Job} on pfsear.ch,\n"
                              + $"and {correction.Slot} then takes {correction.Job} alone. Asks first.");
         }
 
@@ -1461,7 +1461,7 @@ internal sealed class RecruitmentPanels(
             return;
         }
 
-        ImGui.TextUnformatted($"Record {correction.Name} as {correction.Job} on tenebris?");
+        ImGui.TextUnformatted($"Record {correction.Name} as {correction.Job} on pfsear.ch?");
         ImGui.TextDisabled($"{char.ToUpperInvariant(correction.Slot[0])}{correction.Slot[1..]} takes {correction.SlotJobs} now; it'll take {correction.Job} alone,");
         ImGui.TextDisabled($"and open for {correction.Job} if they leave.");
         if (UiKit.ColoredButton($"Record as {correction.Job}", UiKit.PrimaryButton))

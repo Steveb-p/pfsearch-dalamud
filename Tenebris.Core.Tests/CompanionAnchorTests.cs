@@ -51,8 +51,8 @@ public class CompanionAnchorTests
         => Assert.Equal(shows, CompanionAnchor.Shows(detached, showNextToPartyFinder, anchor));
 
     [Theory]
-    [InlineData(0, "Tenebris")]
-    [InlineData(2, "Tenebris · 2 pending")]
+    [InlineData(0, "pfsear.ch")]
+    [InlineData(2, "pfsear.ch · 2 pending")]
     public void TheTitleCountsPendingRegistrationsForACollapsedPanel(int pending, string title)
         => Assert.Equal(title, CompanionAnchor.Title(pending));
 }

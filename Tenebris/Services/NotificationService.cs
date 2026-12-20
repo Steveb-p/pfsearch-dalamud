@@ -10,7 +10,7 @@ namespace Tenebris.Services;
 /// </summary>
 internal sealed class NotificationService(INotificationManager notificationManager, IChatGui chatGui, Configuration config)
 {
-    private const string ChatTag = "Tenebris";
+    private const string ChatTag = "pfsear.ch";
 
     private readonly ConcurrentQueue<(string Title, string Message, NotificationType Type)> queue = new();
 

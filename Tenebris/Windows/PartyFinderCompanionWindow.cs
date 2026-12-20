@@ -78,7 +78,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ListingCapture listingCapture,
         SavedPartyListingWriter partyWriter,
         Action openMainWindow)
-        : base("Tenebris" + WindowId, DockedFlags)
+        : base("pfsear.ch" + WindowId, DockedFlags)
     {
         this.config = config;
         this.saveConfig = saveConfig;
@@ -228,7 +228,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         switch (snapshot.State)
         {
             case RecruitmentState.Unknown:
-                ImGui.TextDisabled(snapshot.Error ?? "Checking tenebris…");
+                ImGui.TextDisabled(snapshot.Error ?? "Checking pfsear.ch…");
                 ImGui.Separator();
                 this.DrawFooter(null, snapshot);
                 return;
@@ -284,7 +284,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         var source = this.panels.DraftSource();
         this.panels.DrawOpenFromListing(source, primary: true);
         ImGui.SameLine();
-        this.panels.DrawOpenOnWebsite(source, "On tenebris");
+        this.panels.DrawOpenOnWebsite(source, "On pfsear.ch");
         if (source.Kind == SyncSourceKind.None)
         {
             UiText.Wrapped(UiKit.Grey, source.Reason);
@@ -347,7 +347,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.SameLine();
         using (ImRaii.Disabled(status.Busy))
         {
-            if (UiKit.IconButton("##reloadparties", FontAwesomeIcon.Redo, "Loads your saved parties from tenebris again, after you change them there."))
+            if (UiKit.IconButton("##reloadparties", FontAwesomeIcon.Redo, "Loads your saved parties from pfsear.ch again, after you change them there."))
             {
                 this.session.LoadParties();
             }
@@ -466,7 +466,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
     /// <summary>Open the window, the recruitment on tenebris and Refresh as icons, when it was checked, and Close.</summary>
     private void DrawFooter(Recruitment? recruitment, SessionSnapshot snapshot)
     {
-        if (UiKit.IconButton("##openMain", FontAwesomeIcon.WindowMaximize, "Opens the plugin's Tenebris window."))
+        if (UiKit.IconButton("##openMain", FontAwesomeIcon.WindowMaximize, "Opens the plugin's pfsear.ch window."))
         {
             this.openMainWindow();
         }
@@ -475,7 +475,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         {
             ImGui.SameLine(0, 4 * UiKit.Scale);
             var url = WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id);
-            if (UiKit.IconButton("##browser", FontAwesomeIcon.ExternalLinkAlt, "Opens this recruitment on the tenebris website:\n" + url))
+            if (UiKit.IconButton("##browser", FontAwesomeIcon.ExternalLinkAlt, "Opens this recruitment on the pfsear.ch website:\n" + url))
             {
                 Util.OpenLink(url);
             }
@@ -487,7 +487,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false).Replace("checked ", ""));
         UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true)
-                      + (this.config.BackgroundChecks ? "" : "\nAuto-refresh is off (in the Tenebris window)."));
+                      + (this.config.BackgroundChecks ? "" : "\nAuto-refresh is off (in the pfsear.ch window)."));
         if (recruitment == null)
         {
             return;

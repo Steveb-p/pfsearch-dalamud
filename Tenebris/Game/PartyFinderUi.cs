@@ -136,7 +136,7 @@ internal static class PartyFinderUi
     {
         if (ListingPassword.ToNumber(password) is not { } number)
         {
-            error = $"The recruitment's password \"{password}\" can't be used: it must be a number from 1000 to 9999. Set another on tenebris.";
+            error = $"The recruitment's password \"{password}\" can't be used: it must be a number from 1000 to 9999. Set another on pfsear.ch.";
             return null;
         }
 

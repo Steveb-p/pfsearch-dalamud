@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tenebris mockup</title>
+<title>pfsear.ch mockup</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500&family=Noto+Serif:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -198,7 +198,7 @@ const tabs = active => `<div class="tabs">${[
   ["Recruitment (2)", "recruitment"], [`<span class="orange">Party Finder (3)</span>`, "party-finder"], ["Settings", "settings"], ["Debug", "debug"],
 ].map(([label, key]) => `<div class="tab ${key === active ? "on" : ""}">${label}</div>`).join("")}</div>`;
 
-const footer = () => `<div class="sep"></div><div class="row">${btn("Apply to Party Finder", "primary")}${btn("Update tenebris", "", "right-left")}${btn("Call in (1)", "", "bullhorn")}
+const footer = () => `<div class="sep"></div><div class="row">${btn("Apply to Party Finder", "primary")}${btn("Update pfsear.ch", "", "right-left")}${btn("Call in (1)", "", "bullhorn")}
   <span class="grow"></span>${btn("Close recruitment…")}</div>`;
 
 const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? btn("Change ▾") : ""}</div>`;
@@ -214,7 +214,7 @@ function slotTable(header, rows, hold) {
 }
 
 function recruitmentTab(hold) {
-  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${btn("tenebris", "", "up-right-from-square")}</div>
+  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${btn("pfsear.ch", "", "up-right-from-square")}</div>
     <div class="grey wrap">${esc(R.details)}</div>
     <div class="row"><span>Led by ${esc(R.leader)}</span></div>
     ${passwordRow(true)}
@@ -230,7 +230,7 @@ function recruitmentTab(hold) {
 }
 
 function mainWindow(active, body, height = 760) {
-  return win("Tenebris", 720, height, `${statusStrip()}${tabs(active)}<div class="body">${body}</div>${footer()}`);
+  return win("pfsear.ch", 720, height, `${statusStrip()}${tabs(active)}<div class="body">${body}</div>${footer()}`);
 }
 
 function partyFinderTab() {
@@ -245,23 +245,23 @@ function partyFinderTab() {
     <div class="row" style="gap:16px">${radio("Edit the listing in place", true)}${radio("End it, then post again", false)}</div>
     <div class="row">${check("Press Recruit Members for me", true)}</div>
     <div class="row">${check(`Private, with the password ${R.password}`, false)}</div>
-    ${section("tenebris")}
+    ${section("pfsear.ch")}
     <div class="row">${dot("orange")}<span class="orange">Out of date with the party: 1 change</span></div>
-    <div class="framed">• Rowan Quill@Ragnarok (BRD) joined into slot 7 (R1); tenebris still shows it open</div>
-    <div class="row">${btn("Update tenebris from the game", "", "right-left")}<span class="dim">Uses your own listing, read from the game.</span></div>`;
+    <div class="framed">• Rowan Quill@Ragnarok (BRD) joined into slot 7 (R1); pfsear.ch still shows it open</div>
+    <div class="row">${btn("Update pfsear.ch from the game", "", "right-left")}<span class="dim">Uses your own listing, read from the game.</span></div>`;
 }
 
 function noRecruitment() {
   return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
     <span class="h1">No open recruitment</span>
-    <span class="grey" style="max-width:440px">Put your Party Finder listing up, then open a recruitment for it on tenebris. The plugin can draft one from the listing for you to check first.</span>
-    <span class="row">${btn("Open from my listing", "primary")}${btn("Open on tenebris", "", "up-right-from-square")}</span>
+    <span class="grey" style="max-width:440px">Put your Party Finder listing up, then open a recruitment for it on pfsear.ch. The plugin can draft one from the listing for you to check first.</span>
+    <span class="row">${btn("Open from my listing", "primary")}${btn("Open on pfsear.ch", "", "up-right-from-square")}</span>
     <span class="grey">Uses your own listing, read from the game.</span></div>`;
 }
 
 function compactPanel() {
   const rows = [...taken, ...open];
-  return win("Tenebris · 2 pending", 330, null, `
+  return win("pfsear.ch · 2 pending", 330, null, `
     <div class="row"><span class="h1">${esc(R.title)}</span></div>
     <span class="dim">Futures Rewritten (Ultimate)</span>
     <div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}<span class="grow"></span>
@@ -278,9 +278,9 @@ function compactPanel() {
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
     <div class="sep"></div>
     <div class="row">${dot("green")}<span>Listing: matches</span></div>
-    <div class="row">${dot("green")}<span>tenebris: up to date</span></div>
-    <div class="row">${btn("Update tenebris", "", "right-left")}</div>
-    <span class="green">tenebris matches the game.</span>
+    <div class="row">${dot("green")}<span>pfsear.ch: up to date</span></div>
+    <div class="row">${btn("Update pfsear.ch", "", "right-left")}</div>
+    <span class="green">pfsear.ch matches the game.</span>
     <div class="sep"></div>
     <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("rotate")}<span class="dim">8 s ago</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
 }
@@ -393,21 +393,21 @@ function openPreview(answer, party = false) {
   ];
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>` : "";
-  return win("Open a tenebris recruitment from your listing", 640, answer === true ? (party ? 840 : 760) : 600, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 840 : 760) : 600, `
     <div class="body">
-      <span class="grey">No tenebris recruitment for Tessa Ulmo@Twintania's listing yet.</span>
+      <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
       <span class="grey">Read from your own listing. Nothing is sent until you press Open recruitment.</span>
       ${formRow("Title", `<span class="input grow">Futures Rewritten (Ultimate)</span>`)}
       ${indent(`<span class="dim">Prefilled from the duty, or the comment's first line.</span>`)}
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
       ${indent(`<span class="grey">ContentFinderCondition 1006.</span>`)}
-      ${formRow("Leader", `${jobIcon("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>${chip("tenebris character #3", "green")}`)}
+      ${formRow("Leader", `${jobIcon("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>${chip("pfsear.ch character #3", "green")}`)}
       ${formRow("Start", `${check("Not before", false)}<span class="dim">any time</span>`)}
       ${formRow("Notes", `<span class="input grow" style="height:64px;align-items:flex-start;padding-top:4px">Static night: one melee short.</span>`)}
       ${indent(`<span class="dim">Prefilled from the listing's comment.</span>`)}
       ${section("Slots", "", "positions are optional")}
-      <span class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on tenebris for the rest of your party?</span>
+      <span class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
       <div class="row" style="gap:16px"><span id="hold-yes">${radio("Yes, hold them", answer === true)}</span>${radio("No, open it as it is", answer === false)}</div>
       ${party ? holdFor() : ""}
       <table><tr><th>#</th><th>Position</th><th>Takes</th><th>Who</th></tr>${rows.join("")}</table>
@@ -417,13 +417,13 @@ function openPreview(answer, party = false) {
     <div class="row">${btn("Open recruitment", answer == null ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
 }
 
-// ---- Opening one for a listing that already recruits on tenebris -----------------------------------------------------
+// ---- Opening one for a listing that already recruits on pfsear.ch -----------------------------------------------------
 function foundCard(r) {
   return `<div class="framed">
     <div class="row tight"><span>${esc(r.title)}</span>${r.exact ? chip("this listing", "green") : chip("same party leader", "grey")}</div>
     <div class="grey">${esc(r.leaders)}</div>
     <div class="grey">${esc(r.details)}</div>
-    <div class="row" style="margin-top:4px">${r.join ? `<span id="join">${btn("Join as co-leader", "primary")}</span>` : ""}${btn("tenebris", "", "up-right-from-square")}</div>
+    <div class="row" style="margin-top:4px">${r.join ? `<span id="join">${btn("Join as co-leader", "primary")}</span>` : ""}${btn("pfsear.ch", "", "up-right-from-square")}</div>
     ${r.whyNot ? `<div class="yellow">${esc(r.whyNot)}</div>` : ""}
   </div>`;
 }
@@ -434,11 +434,11 @@ function openFound() {
       details: "Futures Rewritten (Ultimate) · 5 of 8 slots taken · opened 14 min ago · not before 20:00" },
     { title: "FRU reclears", exact: false, join: false, leaders: "Led by Solan Ambry@Cerberus",
       details: "Futures Rewritten (Ultimate) · 2 of 8 slots taken · opened 3 h ago",
-      whyNot: "tenebris doesn't see you in its party yet. Ask its leaders to sync it, or to make you a co-leader." },
+      whyNot: "pfsear.ch doesn't see you in its party yet. Ask its leaders to sync it, or to make you a co-leader." },
   ];
-  return win("Open a tenebris recruitment from your listing", 640, 470, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, 470, `
     <div class="body">
-      ${section("Already on tenebris", "", "for Tessa Ulmo@Twintania's listing")}
+      ${section("Already on pfsear.ch", "", "for Tessa Ulmo@Twintania's listing")}
       ${cards.map(foundCard).join("")}
       <div class="row">${btn("Check again", "small")}</div>
       <div class="row" style="background:var(--frame-button);border-radius:3px;padding:0 6px;margin-top:6px"><span class="dim">▶</span><span>Open another recruitment for this listing</span></div>
@@ -451,7 +451,7 @@ function privatePartyFinderTab() {
   const slotNames = ["slot 3 (PLD/WAR/DRK/GNB)", "slot 4 (PLD/WAR/DRK/GNB)", "slot 5 (H1)", "slot 6 (MNK/DRG/NIN/SAM/RPR/VPR)", "slot 7 (R1)", "slot 8 (R2)"];
   return `${section("Your listing")}
     <div class="row">${dot("orange")}<span class="orange">Differs from the recruitment: 1 change</span></div>
-    <div class="framed">• The listing is still private with the recruitment's password ${R.password}, but a slot is open for anyone: make it public, or update tenebris from the game to hold it for whoever has the password</div>
+    <div class="framed">• The listing is still private with the recruitment's password ${R.password}, but a slot is open for anyone: make it public, or update pfsear.ch from the game to hold it for whoever has the password</div>
     <div class="row">${btn("Open your listing", "", "users")}</div>
     ${section("Party", "", "2 of 8")}
     <div class="row" style="gap:16px">${member("SGE", "Tessa Ulmo", null, 22)}${member("RPR", "Kaito Rin", null, 22)}</div>
@@ -459,10 +459,10 @@ function privatePartyFinderTab() {
     <div class="row" style="gap:16px">${radio("Edit the listing in place", true)}${radio("End it, then post again", false)}</div>
     <div class="row">${check("Press Recruit Members for me", true)}</div>
     <div class="row">${check(`Private, with the password ${R.password}`, false)}</div>
-    ${section("tenebris")}
+    ${section("pfsear.ch")}
     <div class="row">${dot("orange")}<span class="orange">Out of date with the party: 6 changes</span></div>
-    <div class="framed">${slotNames.map(n => `• ${n} is open for anyone on tenebris, but your listing is private: a sync holds it for whoever has the password`).join("<br>")}</div>
-    <div class="row">${btn("Update tenebris from the game", "", "right-left")}<span class="dim">Uses your own listing, read from the game.</span></div>`;
+    <div class="framed">${slotNames.map(n => `• ${n} is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password`).join("<br>")}</div>
+    <div class="row">${btn("Update pfsear.ch from the game", "", "right-left")}<span class="dim">Uses your own listing, read from the game.</span></div>`;
 }
 
 // ---- Setting the listing's seats up for a saved party, beside Recruitment Criteria --------------------------------------
@@ -479,9 +479,9 @@ function savedPartyPanel() {
     ["MT", "open for PLD/WAR/DRK/GNB"], ["OT", "omitted for Avis Nim@Shiva", "yellow"], ["H1", "omitted for someone on WHM", "yellow"],
     ["M1", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["M2", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["R1", "omitted for Ann Smith@Odin", "yellow"], ["R2", "open for BLM/SMN/RDM/PCT"],
   ];
-  return win("Tenebris", 330, null, `
+  return win("pfsear.ch", 330, null, `
     <span>No open recruitment.</span>
-    <div class="row tight">${btn("Open from my listing", "primary")}${btn("On tenebris", "", "up-right-from-square")}</div>
+    <div class="row tight">${btn("Open from my listing", "primary")}${btn("On pfsear.ch", "", "up-right-from-square")}</div>
     <div class="row">${btn("Open Party Finder", "", "users")}</div>
     <div class="sep"></div>
     <span>Set the seats up for a saved party</span>
@@ -522,7 +522,7 @@ function partiesList() {
     <div class="row">${btn("Join ↵", "disabled")}</div>`;
 }
 
-function partiesWindow(tab, body, height, footerText = `<span class="dim">Changes go to tenebris as you make them.</span>`) {
+function partiesWindow(tab, body, height, footerText = `<span class="dim">Changes go to pfsear.ch as you make them.</span>`) {
   const tabsRow = `<div class="tabs">${[["Members (5/8)", "members"], ["Who has it (3)", "sharing"], ["The party", "settings"]]
     .map(([label, key]) => `<div class="tab ${key === tab ? "on" : ""}">${label}</div>`).join("")}</div>`;
   return win("Saved parties", 820, height, `
@@ -603,7 +603,7 @@ switch (shot) {
     stage.innerHTML = mainWindow("party-finder", partyFinderTab(), 700);
     break;
   case "none":
-    stage.innerHTML = win("Tenebris", 720, 420, `${statusStrip()}<div class="tabs"><div class="tab on">Recruitment</div><div class="tab">Settings</div><div class="tab">Debug</div></div><div class="body">${noRecruitment()}</div>`);
+    stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="tabs"><div class="tab on">Recruitment</div><div class="tab">Settings</div><div class="tab">Debug</div></div><div class="body">${noRecruitment()}</div>`);
     break;
   case "open-ask":
     stage.innerHTML = openPreview(null);
@@ -622,7 +622,7 @@ switch (shot) {
     break;
   case "open-found":
     stage.innerHTML = openFound();
-    document.fonts.ready.then(() => tipBelow("join", "You run it with its leaders: accept and decline members, and keep the listing in line with it.\nThe Tenebris window follows it from then on."));
+    document.fonts.ready.then(() => tipBelow("join", "You run it with its leaders: accept and decline members, and keep the listing in line with it.\nThe pfsear.ch window follows it from then on."));
     break;
   case "private-sync":
     stage.innerHTML = mainWindow("party-finder", privatePartyFinderTab(), 760);

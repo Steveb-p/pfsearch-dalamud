@@ -164,7 +164,7 @@ internal sealed class TenebrisSession : IDisposable
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        this.api = new TenebrisApiClient(handler, $"Tenebris-Dalamud/{version}");
+        this.api = new TenebrisApiClient(handler, $"PfSearch-Dalamud/{version}");
         this.poller = new RecruitmentPoller(this.api, this.GetPollTarget);
         this.poller.OnUpdated += this.OnPollUpdated;
         this.poller.Start();
@@ -276,8 +276,8 @@ internal sealed class TenebrisSession : IDisposable
                 await this.api.CloseRecruitmentAsync(connection, this.cts.Token).ConfigureAwait(false);
                 this.poller.SeedNoneOpen();
                 var message = automatic
-                    ? $"Your party is full, so \"{title}\" is closed on tenebris. Open a new one any time."
-                    : $"\"{title}\" is closed on tenebris.";
+                    ? $"Your party is full, so \"{title}\" is closed on pfsear.ch. Open a new one any time."
+                    : $"\"{title}\" is closed on pfsear.ch.";
                 lock (this.gate)
                 {
                     this.SetNoneOpen();
@@ -295,7 +295,7 @@ internal sealed class TenebrisSession : IDisposable
             catch (TenebrisApiException e)
             {
                 var message = e.Kind == TenebrisErrorKind.Conflict
-                    ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                    ? "The recruitment changed on pfsear.ch at the same moment. Fetched it again; check, then try again."
                     : e.Message;
                 lock (this.gate)
                 {
@@ -409,7 +409,7 @@ internal sealed class TenebrisSession : IDisposable
                     else
                     {
                         this.SetNoneOpen();
-                        this.password = new ActionStatus(false, "You have no open recruitment on tenebris.", true);
+                        this.password = new ActionStatus(false, "You have no open recruitment on pfsear.ch.", true);
                     }
                 }
             }
@@ -417,7 +417,7 @@ internal sealed class TenebrisSession : IDisposable
             {
                 // 409: the recruitment changed at the same moment (as for a sync): it's fetched again below.
                 var message = e.Kind == TenebrisErrorKind.Conflict
-                    ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                    ? "The recruitment changed on pfsear.ch at the same moment. Fetched it again; check, then try again."
                     : e.Message;
                 lock (this.gate)
                 {
@@ -478,13 +478,13 @@ internal sealed class TenebrisSession : IDisposable
                         this.SetRecruitment(fresh.Recruitment, notify: false);
                         this.error = null;
                         this.callIn = new ActionStatus(false, result.CalledIn == 0
-                            ? "Nobody was called in: every accepted member is in the party, as far as tenebris knows."
+                            ? "Nobody was called in: every accepted member is in the party, as far as pfsear.ch knows."
                             : $"Called in {result.CalledIn}.", false);
                     }
                     else
                     {
                         this.SetNoneOpen();
-                        this.callIn = new ActionStatus(false, "You have no open recruitment on tenebris.", true);
+                        this.callIn = new ActionStatus(false, "You have no open recruitment on pfsear.ch.", true);
                     }
                 }
 
@@ -530,7 +530,7 @@ internal sealed class TenebrisSession : IDisposable
             () => this.labels, status => this.labels = status, "Changing positions",
             (connection, token) => this.api.SetLabelsAsync(connection, changes, token),
             e => e.Kind == TenebrisErrorKind.Conflict
-                ? "The recruitment changed on tenebris at the same moment. Fetched it again; check, then try again."
+                ? "The recruitment changed on pfsear.ch at the same moment. Fetched it again; check, then try again."
                 : e.Message);
     }
 
@@ -600,8 +600,8 @@ internal sealed class TenebrisSession : IDisposable
             {
                 var message = e.Kind switch
                 {
-                    TenebrisErrorKind.Conflict => "You already lead or co-lead an open recruitment on tenebris. Showing it now.",
-                    TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "tenebris didn't take it:",
+                    TenebrisErrorKind.Conflict => "You already lead or co-lead an open recruitment on pfsear.ch. Showing it now.",
+                    TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "pfsear.ch didn't take it:",
                     _ => e.Message,
                 };
                 lock (this.gate)
@@ -1014,14 +1014,14 @@ internal sealed class TenebrisSession : IDisposable
                     }
                 }
 
-                this.log.Information($"Recorded listing {listingId} by {owner.Name}@{owner.World} on tenebris.");
+                this.log.Information($"Recorded listing {listingId} by {owner.Name}@{owner.World} on pfsear.ch.");
             }
             catch (OperationCanceledException)
             {
             }
             catch (Exception e)
             {
-                this.log.Warning(e, $"Recording listing {listingId} on tenebris failed");
+                this.log.Warning(e, $"Recording listing {listingId} on pfsear.ch failed");
             }
         });
     }
@@ -1068,7 +1068,7 @@ internal sealed class TenebrisSession : IDisposable
                 // Unloading mid-request, or a bug; never let a fire-and-forget task go unobserved.
                 if (!this.cts.IsCancellationRequested)
                 {
-                    this.log.Error(e, "tenebris request failed unexpectedly");
+                    this.log.Error(e, "pfsear.ch request failed unexpectedly");
                 }
             }
             finally
@@ -1117,7 +1117,7 @@ internal sealed class TenebrisSession : IDisposable
                     }
 
                     var open = fresh.Recruitment.Slots.Count(s => !s.IsTaken);
-                    outcome = $"tenebris now matches the game: {fresh.Recruitment.Slots.Count} slot(s), {open} open.";
+                    outcome = $"pfsear.ch now matches the game: {fresh.Recruitment.Slots.Count} slot(s), {open} open.";
                     ok = true;
                 }
                 else
@@ -1127,18 +1127,18 @@ internal sealed class TenebrisSession : IDisposable
                         this.state = RecruitmentState.NoneOpen;
                         this.recruitment = null;
                         this.knownPending = null;
-                        this.sync = new CreateStatus(false, false, "You have no open recruitment on tenebris to update.", []);
+                        this.sync = new CreateStatus(false, false, "You have no open recruitment on pfsear.ch to update.", []);
                     }
 
-                    outcome = "You have no open recruitment on tenebris to update.";
+                    outcome = "You have no open recruitment on pfsear.ch to update.";
                 }
             }
             catch (TenebrisApiException e)
             {
                 outcome = e.Kind switch
                 {
-                    TenebrisErrorKind.Conflict => "The recruitment changed on tenebris at the same moment. Fetched it again; check, then update again.",
-                    TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "tenebris didn't take it:",
+                    TenebrisErrorKind.Conflict => "The recruitment changed on pfsear.ch at the same moment. Fetched it again; check, then update again.",
+                    TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "pfsear.ch didn't take it:",
                     _ => e.Message,
                 };
                 lock (this.gate)
@@ -1194,7 +1194,7 @@ internal sealed class TenebrisSession : IDisposable
             {
                 TenebrisErrorKind.Conflict => $"{e.Message} Fetched the recruitment again; check, then try again.",
                 // The registration is gone, or this tenebris doesn't have the endpoint yet.
-                TenebrisErrorKind.NotFound => "tenebris didn't find it: the registration is gone, or this tenebris doesn't record jobs yet.",
+                TenebrisErrorKind.NotFound => "pfsear.ch didn't find it: the registration is gone, or this pfsear.ch server doesn't record jobs yet.",
                 _ => e.Message,
             },
             () => this.log.Information($"Recorded {correction.Name} as {correction.Job} (registration {correction.RegistrationId})."));
@@ -1318,7 +1318,7 @@ internal sealed class TenebrisSession : IDisposable
                     else
                     {
                         this.SetNoneOpen();
-                        setStatus(new ActionStatus(false, "You have no open recruitment on tenebris.", true));
+                        setStatus(new ActionStatus(false, "You have no open recruitment on pfsear.ch.", true));
                     }
                 }
 
@@ -1395,7 +1395,7 @@ internal sealed class TenebrisSession : IDisposable
                 {
                     // 403 on a recruitment we were following: most likely removed as a co-leader (or no longer a member).
                     var message = e.Kind == TenebrisErrorKind.Forbidden && this.recruitment?.IsCoLeader == true
-                        ? "tenebris says you can't act on this recruitment any more: you were probably removed as a co-leader. Checking…"
+                        ? "pfsear.ch says you can't act on this recruitment any more: you were probably removed as a co-leader. Checking…"
                         : e.Message;
                     this.actionError = $"{(accept ? "Accept" : "Decline")} failed for {registration.Character.NameWithWorld}: {message}";
                 }
@@ -1416,7 +1416,7 @@ internal sealed class TenebrisSession : IDisposable
             {
                 if (!this.cts.IsCancellationRequested)
                 {
-                    this.log.Error(e, "tenebris request failed unexpectedly");
+                    this.log.Error(e, "pfsear.ch request failed unexpectedly");
                 }
             }
             finally

@@ -59,7 +59,7 @@ internal sealed class MainWindow : Window, IDisposable
         ListingCapture listingCapture,
         RecruitmentPanels panels,
         DraftFactory draftFactory)
-        : base("Tenebris###TenebrisMain")
+        : base("pfsear.ch###TenebrisMain")
     {
         this.config = config;
         this.saveConfig = saveConfig;
@@ -203,10 +203,10 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         var (color, tooltip) = !configured ? (UiKit.Orange, "Not set up: paste your plugin token under Settings.")
-            : snapshot.TokenRejected ? (UiKit.Red, snapshot.MeError ?? "tenebris didn't accept the plugin token.")
+            : snapshot.TokenRejected ? (UiKit.Red, snapshot.MeError ?? "pfsear.ch didn't accept the plugin token.")
             : snapshot.Error != null ? (UiKit.Red, snapshot.Error)
             : snapshot.MeError != null ? (UiKit.Red, snapshot.MeError)
-            : snapshot.Me != null || snapshot.LastPollAt != null ? (UiKit.Green, "Connected to tenebris.")
+            : snapshot.Me != null || snapshot.LastPollAt != null ? (UiKit.Green, "Connected to pfsear.ch.")
             : (UiKit.Muted, "Not checked yet.");
         UiKit.Dot(color, tooltip);
         ImGui.SameLine();
@@ -284,7 +284,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         this.DrawApplyButton(recruitment, view);
         ImGui.SameLine();
-        this.panels.DrawSyncButton(snapshot, "Update tenebris");
+        this.panels.DrawSyncButton(snapshot, "Update pfsear.ch");
         ImGui.SameLine();
         this.DrawCallInButton(recruitment, plan, snapshot);
         const string close = "Close recruitment…";
@@ -393,8 +393,8 @@ internal sealed class MainWindow : Window, IDisposable
         }
 
         UiKit.Tooltip((closed ? "The recruitment is closed."
-                          : plan.HasAnyone ? "tenebris messages each accepted member who isn't in the party yet (a Discord DM) that they can join now, with the password. You'll see who first."
-                          : "Nobody to call in: every accepted member is in the party, as tenebris knows from the last sync.")
+                          : plan.HasAnyone ? "pfsear.ch messages each accepted member who isn't in the party yet (a Discord DM) that they can join now, with the password. You'll see who first."
+                          : "Nobody to call in: every accepted member is in the party, as pfsear.ch knows from the last sync.")
                       + (recruitment.CalledInAt is { } calledInAt ? $"\nLast called in {FormatAgo(calledInAt)}." : ""));
     }
 
@@ -421,13 +421,13 @@ internal sealed class MainWindow : Window, IDisposable
     {
         if (!plan.HasAnyone)
         {
-            ImGui.TextUnformatted("Nobody to call in: every accepted member is in the party, as tenebris knows from the last sync.");
+            ImGui.TextUnformatted("Nobody to call in: every accepted member is in the party, as pfsear.ch knows from the last sync.");
         }
         else
         {
             ImGui.TextUnformatted(recruitment.Password is { } password
-                ? $"tenebris will message these accepted members (a Discord DM, if they allow it) that they can join now, with the password {password}:"
-                : "tenebris will message these accepted members (a Discord DM, if they allow it) that they can join now. There's no password to send:");
+                ? $"pfsear.ch will message these accepted members (a Discord DM, if they allow it) that they can join now, with the password {password}:"
+                : "pfsear.ch will message these accepted members (a Discord DM, if they allow it) that they can join now. There's no password to send:");
             foreach (var registration in plan.ToCall)
             {
                 ImGui.BulletText($"{registration.Character.NameWithWorld} ({registration.Job}" +
@@ -436,13 +436,13 @@ internal sealed class MainWindow : Window, IDisposable
 
             if (this.tracker.Current is { TenebrisUpToDate: false, Freshness: { } freshness } && this.tracker.Current.Recruitment.Id == recruitment.Id)
             {
-                Warning($"tenebris is out of date with the party ({freshness.Changes.Count} change(s)): update tenebris from the game first, so it calls in the right people.");
+                Warning($"pfsear.ch is out of date with the party ({freshness.Changes.Count} change(s)): update pfsear.ch from the game first, so it calls in the right people.");
             }
 
             if (plan.InPartyNow.Count > 0)
             {
                 Warning($"{string.Join(", ", plan.InPartyNow.Select(r => r.Character.NameWithWorld))} {(plan.InPartyNow.Count == 1 ? "is" : "are")} in your party now, "
-                        + "but tenebris hasn't seen it yet, so they'd be called too. Update tenebris from the game first to leave them out.");
+                        + "but pfsear.ch hasn't seen it yet, so they'd be called too. Update pfsear.ch from the game first to leave them out.");
             }
 
             if (this.tracker.Current is { IsOwner: true } view && view.Recruitment.Id == recruitment.Id)
@@ -501,7 +501,7 @@ internal sealed class MainWindow : Window, IDisposable
         switch (snapshot.State)
         {
             case RecruitmentState.Unknown:
-                ImGui.TextDisabled(snapshot.Error == null ? "Checking tenebris…" : "Couldn't check tenebris yet.");
+                ImGui.TextDisabled(snapshot.Error == null ? "Checking pfsear.ch…" : "Couldn't check pfsear.ch yet.");
                 return;
             case RecruitmentState.NoneOpen:
                 this.DrawNoRecruitment(snapshot);
@@ -561,7 +561,7 @@ internal sealed class MainWindow : Window, IDisposable
         if (!recruitment.Leader.IsOnTenebris)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled("· not on tenebris");
+            ImGui.TextDisabled("· not on pfsear.ch");
         }
         if (recruitment.CoLeaders.Count > 0)
         {
@@ -595,13 +595,13 @@ internal sealed class MainWindow : Window, IDisposable
         var width = MathF.Min(440 * UiKit.Scale, ImGui.GetContentRegionAvail().X);
         UiKit.Center(width);
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
-        UiText.Wrapped(UiKit.Grey, "Put your Party Finder listing up, then open a recruitment for it on tenebris. "
+        UiText.Wrapped(UiKit.Grey, "Put your Party Finder listing up, then open a recruitment for it on pfsear.ch. "
                                    + "The plugin can draft one from the listing for you to check first.");
         ImGui.PopTextWrapPos();
 
         ImGui.Spacing();
         const string fromListing = "Open from my listing";
-        const string onWebsite = "Open on tenebris";
+        const string onWebsite = "Open on pfsear.ch";
         UiKit.Center(UiKit.ButtonWidth(fromListing) + ImGui.GetStyle().ItemSpacing.X + UiKit.IconButtonWidth(FontAwesomeIcon.ExternalLinkAlt)
                      + ImGui.CalcTextSize(onWebsite).X + ImGui.GetStyle().ItemInnerSpacing.X);
         this.panels.DrawOpenFromListing(source, primary: true);
@@ -645,7 +645,7 @@ internal sealed class MainWindow : Window, IDisposable
         if (view.Result.OutsideRoster.Count > 0)
         {
             var names = view.Result.OutsideRoster.Select(m => m.NameWithWorld).ToList();
-            Warning($"{string.Join(", ", names)} {(names.Count == 1 ? "is" : "are")} in the party without a tenebris slot.");
+            Warning($"{string.Join(", ", names)} {(names.Count == 1 ? "is" : "are")} in the party without a pfsear.ch slot.");
         }
 
         if (view.IsOwner)
@@ -654,7 +654,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.DrawApplyOptions(recruitment);
         }
 
-        UiKit.Section("tenebris");
+        UiKit.Section("pfsear.ch");
         this.panels.DrawFreshness(view, snapshot);
         ImGui.Spacing();
         this.panels.DrawSync(snapshot, compact: false);
@@ -818,7 +818,7 @@ internal sealed class MainWindow : Window, IDisposable
         UiKit.Tooltip(hasPassword
             ? $"Apply also makes your listing private with the password {recruitment.Password}, as ticking Private in Recruitment Criteria does, "
               + "so only people you give it to can join. The comparison above checks it too."
-            : "The recruitment has no password on tenebris. Set or generate one in the Recruitment tab first.");
+            : "The recruitment has no password on pfsear.ch. Set or generate one in the Recruitment tab first.");
         if (this.panels.CurrentView(recruitment)?.Result.LetInReserved == true)
         {
             UiKit.Hint("Private anyway while only reserved members are left to join: their seats open for them, and the password keeps everyone else out.");
@@ -875,7 +875,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.SettingsChanged();
         }
 
-        UiKit.Tooltip("Create one in tenebris under Settings → Plugin tokens. It's shown only once.");
+        UiKit.Tooltip("Create one in pfsear.ch under Settings → Plugin tokens. It's shown only once.");
         ImGui.SameLine();
         using (ImRaii.Disabled(!configured || snapshot.MeBusy))
         {
@@ -915,7 +915,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.DrawUrlOverrides();
         }
 
-        UiKit.Section("Checking tenebris");
+        UiKit.Section("Checking pfsear.ch");
         this.panels.DrawBackgroundChecksToggle("Auto-refresh every");
         using (ImRaii.Disabled(!this.config.BackgroundChecks))
         {
@@ -933,7 +933,7 @@ internal sealed class MainWindow : Window, IDisposable
             }
         }
 
-        UiKit.Hint("Off: only when a Tenebris window opens, on Refresh, and after your own actions here.");
+        UiKit.Hint("Off: only when a pfsear.ch window opens, on Refresh, and after your own actions here.");
 
         var closeWhenFull = this.config.CloseWhenPartyFull;
         if (ImGui.Checkbox("Close the recruitment once my party is full", ref closeWhenFull))
@@ -970,7 +970,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.saveConfig();
         }
 
-        UiKit.Tooltip("A compact Tenebris panel beside Recruitment Criteria, or your party's listing's details, while either is open.");
+        UiKit.Tooltip("A compact pfsear.ch panel beside Recruitment Criteria, or your party's listing's details, while either is open.");
 
         var detached = this.config.DetachedPanel;
         if (ImGui.Checkbox("Detach it: keep it open wherever I drag it", ref detached))
@@ -981,7 +981,7 @@ internal sealed class MainWindow : Window, IDisposable
 
         UiKit.Tooltip("The panel stays open on its own, Party Finder windows or not, with a button to open\n"
                       + "Recruitment Criteria (or your listing). Closing it puts it back beside the Party Finder windows.");
-        UiKit.Hint("Also the button in the panel's title bar, or /tenebris panel.");
+        UiKit.Hint("Also the button in the panel's title bar, or /pfsearch panel.");
     }
 
     private static void Label(string text)
@@ -1047,7 +1047,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.SettingsChanged();
         }
 
-        UiKit.Tooltip("Where the game reaches tenebris instead of the server picked above, e.g. http://localhost:8124. Leave empty to use the server.");
+        UiKit.Tooltip("Where the game reaches pfsear.ch instead of the server picked above, e.g. http://localhost:8124. Leave empty to use the server.");
 
         var website = this.config.WebsiteUrl;
         ImGui.SetNextItemWidth(300 * UiKit.Scale);
@@ -1061,7 +1061,7 @@ internal sealed class MainWindow : Window, IDisposable
             this.saveConfig();
         }
 
-        UiKit.Tooltip("Where your browser is signed in to tenebris, for the links the plugin opens. Leave empty to use the API URL.");
+        UiKit.Tooltip("Where your browser is signed in to pfsear.ch, for the links the plugin opens. Leave empty to use the API URL.");
         ImGui.TreePop();
     }
 

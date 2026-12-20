@@ -10,7 +10,7 @@ Usage: scripts/publish.sh [--release] [--notes TEXT | --notes-file FILE] <tenebr
 Builds the plugin and publishes it to the tenebris server at <tenebris URL> (https://test.pfsear.ch, say), with
 the release token in TENEBRIS_RELEASE_TOKEN.
 
-By default it's a testing build, for those who turned on Tenebris's testing builds in Dalamud: numbered after the
+By default it's a testing build, for those who turned on pfsear.ch's testing builds in Dalamud: numbered after the
 server's latest release (0.1.0.1, 0.1.0.2...), whatever Tenebris.csproj says, with the commit as its notes.
 
   --release           Publish the version in Tenebris.csproj (0.2.0.0 is 0.2.0) as a release, for everyone.
@@ -82,9 +82,9 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 echo "Building $version..." >&2
 dotnet build "$root/Tenebris/Tenebris.csproj" -c Release -nologo -v:q -p:Version="$assembly_version" -p:OutputPath="$out/bin/" >&2
-zip=$out/bin/Tenebris/latest.zip
+zip=$out/bin/PfSearch/latest.zip
 [[ -f $zip ]] || die "the build made no $zip"
-unzip -p "$zip" Tenebris.json >"$out/manifest.json"
+unzip -p "$zip" PfSearch.json >"$out/manifest.json"
 built=$(jq -r .AssemblyVersion "$out/manifest.json")
 [[ $built == "$assembly_version" ]] || die "the build's manifest says $built, not $assembly_version"
 
@@ -97,7 +97,7 @@ response=$(api -X POST "$url/api/plugin-releases" \
     --form "package=@$zip;type=application/zip") || die "$url refused it: $response"
 
 if ((testing)); then
-    echo "Published testing build $version: Dalamud offers it to those who turned on Tenebris's testing builds."
+    echo "Published testing build $version: Dalamud offers it to those who turned on pfsear.ch's testing builds."
 else
     echo "Published $version: Dalamud updates everyone to it."
 fi

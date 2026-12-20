@@ -1,48 +1,52 @@
-# Tenebris (Dalamud plugin)
+# pfsear.ch (Dalamud plugin)
 
-A Dalamud plugin for party leaders who fill their **Party Finder** listing through a **tenebris** site.
+A Dalamud plugin for party leaders who fill their **Party Finder** listing through **pfsear.ch**.
 
-On tenebris, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes and earliest start,
+On pfsear.ch, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes and earliest start,
 and a party composition. Members reserve a spot by registering for a specific slot, and the leader accepts or declines
 them. A member leads or co-leads at most one open recruitment at a time (like the game's one listing per character); it stays open
 until the leader closes it, or closes by itself 12 hours after opening (or after its earliest start, if later).
 
 This plugin runs on the leader's game client and:
 
-- fetches the leader's open recruitment from tenebris (HTTP only) and shows it, slot by slot: when one of its windows
+- fetches the leader's open recruitment from pfsear.ch (HTTP only) and shows it, slot by slot: when one of its windows
   opens or you press **Refresh**, and every 30 s in the background only if you turn that on;
-- lists pending registrations with **Accept** / **Decline** buttons (tenebris API calls, nothing in-game);
+- lists pending registrations with **Accept** / **Decline** buttons (pfsear.ch API calls, nothing in-game);
 - compares the recruitment with your current in-game party and works out what your listing should look like:
   - a slot with no accepted member: **open** for its accepted jobs;
   - a slot whose accepted member is already in your party: **seated** (the game seats them; nothing to recruit);
   - a slot whose accepted member is *not* in your party yet: **omitted**, i.e. reserved for them, so a random player
-    can't take it; likewise a slot you held on tenebris for someone who isn't on it, until they join;
+    can't take it; likewise a slot you held on pfsear.ch for someone who isn't on it, until they join;
   - once no slot is open but some are still reserved, the reserved seats **open for their members' jobs** in a listing
     made **private with the recruitment's password**: members on other worlds can only join through the listing, and
     the password (sent when you call them in) keeps everyone else out. When a slot opens for anyone again, it asks to
-    make the listing public, or to update tenebris from the game, which holds the private listing's open seats for
+    make the listing public, or to update pfsear.ch from the game, which holds the private listing's open seats for
     whoever has the password;
 - compares that with your party's **live** listing (read from the game, locally) and lists what differs, under
   **Party Finder listing**; as the party leader it applies the changes when, and only when, you press **Apply to
   Party Finder**; as a member it tells you what to ask the party leader to change;
 - shows the recruitment's password for a private listing (and can make your listing private with it on Apply), and
-  calls in the accepted members who aren't in the party yet, through tenebris, when you press **Call everyone in**;
+  calls in the accepted members who aren't in the party yet, through pfsear.ch, when you press **Call everyone in**;
 - notifies you locally (toast and/or a line in your own chat log) when a new registration comes in (seen while checking
   in the background) or the listing needs a change. Nothing is sent anywhere;
-- closes the recruitment on tenebris when you press **Close recruitment…**, or by itself once your party fills up to 8.
+- closes the recruitment on pfsear.ch when you press **Close recruitment…**, or by itself once your party fills up to 8.
 
 When a reserved member joins your party, the comparison asks to reopen their slot; when someone leaves, it asks to
 put the slot back.
+
+The plugin was called Tenebris before (`/tenebris`, InternalName `Tenebris`). Dalamud sees pfsear.ch as a new
+plugin: install it from the repository and remove Tenebris. On its first start it takes over Tenebris's settings
+(`pluginConfigs/Tenebris.json`), token included, so there's nothing to set up again.
 
 ## Policy note (read this before changing anything)
 
 Dalamud's plugin rules forbid interacting with the game server automatically ("polling data or making requests
 without direct interaction from the user") and submitting things "that would not be possible by normal means". A
-version of this plugin that re-posted your listing by itself whenever tenebris changed would break both. So the
+version of this plugin that re-posted your listing by itself whenever pfsear.ch changed would break both. So the
 design is:
 
-- **Checking tenebris only ever talks to tenebris**, over HTTP, and only runs in the background if you turned that on.
-  It never touches the game. Neither does closing the recruitment once the party is full: that's a tenebris call too.
+- **Checking pfsear.ch only ever talks to pfsear.ch**, over HTTP, and only runs in the background if you turned that on.
+  It never touches the game. Neither does closing the recruitment once the party is full: that's a pfsear.ch call too.
 - **Every game-affecting action happens only because you pressed a button**: "Apply to Party Finder" drives the game's
   own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members), and
   "Open Recruitment Criteria" opens the Party Finder and presses its Recruit Members button (opening, nothing more).
@@ -55,30 +59,30 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 
 ## Setup
 
-1. On tenebris ([pfsear.ch](https://pfsear.ch), or [test.pfsear.ch](https://test.pfsear.ch) to try changes not released yet), open
+1. On pfsear.ch ([pfsear.ch](https://pfsear.ch), or [test.pfsear.ch](https://test.pfsear.ch) to try changes not released yet), open
    **Settings** and create a **plugin token**. It's shown once; copy it. (With no token yet, **Create one on
-   tenebris** under the plugin's Settings opens that page on the server picked there, `/me/settings#plugin`.)
-2. In game, type `/tenebris` (or open the plugin's settings from `/xlplugins`).
+   pfsear.ch** under the plugin's Settings opens that page on the server picked there, `/me/settings#plugin`.)
+2. In game, type `/pfsearch` (or open the plugin's settings from `/xlplugins`).
 3. Under **Settings**, pick the **Server** (`pfsear.ch`, the default, or `test.pfsear.ch`) and paste the token: each
    server has its own tokens. Press **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to,
    by their first-claimed character ("a member" with none).
 
-   For debugging, **Override URLs (debug)** replaces the server's: **API URL** is where the game reaches tenebris (say
+   For debugging, **Override URLs (debug)** replaces the server's: **API URL** is where the game reaches pfsear.ch (say
    `http://localhost:8124` under Wine), and **Website URL** where your browser is signed in (say
    `https://tenebris-server.wip`), for every link the plugin opens; empty means the API URL. While either is set,
    Settings says so, and the server can't be picked. A config from before the server picker keeps its URL as the API
    URL override, unless it was one of the two servers' own URLs: then that server is picked instead.
-4. Open your recruitment on tenebris, or straight from the game with **Open from my listing** (below). There's
+4. Open your recruitment on pfsear.ch, or straight from the game with **Open from my listing** (below). There's
    nothing to pick in the plugin: it fetches `/api/plugin/recruitment`, which is always the one open recruitment you
-   lead or co-lead. By default only when the Tenebris window or panel opens (at most every 15 s), when you press
+   lead or co-lead. By default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
    **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** (Settings), or **Auto-refresh every
    30 s** next to Refresh, to have it check every 30 s (configurable, never more often than every 15 s) for
    as long as the game runs: new registrations then notify you, and each check is a sign of life that keeps the
-   recruitment open (tenebris closes one by itself an hour after its start without one). It sends `If-None-Match`, so
+   recruitment open (pfsear.ch closes one by itself an hour after its start without one). It sends `If-None-Match`, so
    an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
-The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/Tenebris.json` on
-XIVLauncher.Core). Revoke it in tenebris if that file leaks.
+The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/PfSearch.json` on
+XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
 
 ## Using it
 
@@ -89,41 +93,41 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   never by a Discord name: "Led by" the leader's character, co-leaders by their first-claimed character (or "a
   member"), registrations by the character they registered with.
   With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
-  is readable: **Open a recruitment on tenebris** (the website's form, prefilled; see below) and **Open from my
+  is readable: **Open a recruitment on pfsear.ch** (the website's form, prefilled; see below) and **Open from my
   listing** (a preview here).
-- **Pending registrations**: Accept / Decline call tenebris and update the view immediately. **Decline** opens a small
+- **Pending registrations**: Accept / Decline call pfsear.ch and update the view immediately. **Decline** opens a small
   menu: Decline, Decline + block 30 min, Decline + block 2 h, or Decline + ban for this recruitment (asks first). A block
   keeps them from registering again for that long; a ban, for as long as the recruitment is open, and out of its
-  public chat. Blocks can be lifted on tenebris. The leader's own registration only gets a plain Decline. If tenebris answers
+  public chat. Blocks can be lifted on pfsear.ch. The leader's own registration only gets a plain Decline. If pfsear.ch answers
   `409` (the registration changed, a concurrent change, or the recruitment closed or expired), the plugin shows the
   message and fetches the current state. Registrations **waiting without a slot** (a sync removed the slot they asked
   for) are listed separately: Accept offers the open slots that take their job and accepts into the one you pick.
-- **Update tenebris from the game** (or `/tenebris sync`): see below. `/tenebris panel` detaches the compact panel (see
+- **Update pfsear.ch from the game** (or `/pfsearch sync`): see below. `/pfsearch panel` detaches the compact panel (see
   below).
-- **Close recruitment…** (main window and compact panel) asks first, then closes it on tenebris
+- **Close recruitment…** (main window and compact panel) asks first, then closes it on pfsear.ch
   (`POST /api/plugin/recruitment/close`): nobody can register any more, and the plugin shows none open. You can open
   a new one any time.
 - **Close the recruitment once my party is full** (Settings, on by default): once your party fills up to 8 while the
-  recruitment is open, and stays full for 10 s, the plugin closes it on tenebris and notifies you. Only a party with
+  recruitment is open, and stays full for 10 s, the plugin closes it on pfsear.ch and notifies you. Only a party with
   an accepted member (the leader included) or an occupant in it counts, so a co-leader's own unrelated party doesn't;
   a party that was already full when the recruitment was opened doesn't either, and it happens once per recruitment.
 - **Password**: the recruitment's password for a private listing (a number from 1000 to 9999), which you and your
-  co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has tenebris pick one; or
+  co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has pfsear.ch pick one; or
   type your own and **Set** (anything outside 1000-9999, leading zeros included, is refused right there, in
-  tenebris's words); **Clear** removes it. If someone else changed the recruitment at the same moment (`409`), it's
-  fetched again and says so. Each is a tenebris call on your click (`POST /api/plugin/recruitment/password`).
+  pfsear.ch's words); **Clear** removes it. If someone else changed the recruitment at the same moment (`409`), it's
+  fetched again and says so. Each is a pfsear.ch call on your click (`POST /api/plugin/recruitment/password`).
   The companion panel shows it with Copy.
-- **Call everyone in** (or `/tenebris callin`): when your private listing is ready, tenebris messages each accepted
+- **Call everyone in** (or `/pfsearch callin`): when your private listing is ready, pfsear.ch messages each accepted
   member who isn't in the party yet (a Discord DM, if they allow it) that they can join now, with the password. It
-  first lists who'd be called and waits for you to confirm; nothing is sent before. "In the party" is what tenebris
+  first lists who'd be called and waits for you to confirm; nothing is sent before. "In the party" is what pfsear.ch
   knows from the last sync, so the list points out anyone who's in your party now but would still be called (sync
   first to leave them out), and warns when your listing isn't up or isn't private with the password yet. It then
-  shows "Called in 2", or tenebris's message when it's within 2 minutes of the last call-in; the time of the last
+  shows "Called in 2", or pfsear.ch's message when it's within 2 minutes of the last call-in; the time of the last
   call-in shows next to the button. Disabled while nobody is to be called.
-- **Accepted members** show whether they're **in the party** or **not joined yet** (tenebris's `inParty`, from the last
-  sync), and when the game's party says otherwise, both ("in the party now; tenebris says not joined yet (sync)").
-  Someone who joined into a slot tenebris still shows open shows as "open on tenebris · Name@World joined (sync)", in
-  orange, not as if tenebris knew.
+- **Accepted members** show whether they're **in the party** or **not joined yet** (pfsear.ch's `inParty`, from the last
+  sync), and when the game's party says otherwise, both ("in the party now; pfsear.ch says not joined yet (sync)").
+  Someone who joined into a slot pfsear.ch still shows open shows as "open on pfsear.ch · Name@World joined (sync)", in
+  orange, not as if pfsear.ch knew.
 - **Slots** come in two tables: the taken ones (whoever holds each, with their job's icon), then the open ones (the
   jobs each takes), each row ending with the slot's position (H1, R2, …). They aren't numbered: the plugin names a
   slot by its position, or its jobs. Open slots show the game's own icons: a role icon when a slot takes every
@@ -131,16 +135,16 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
   the rest. Hover an icon for its name.
 - **Beside your party's Party Finder windows**: while **Recruitment Criteria** is open (you editing yours, or a member
   viewing the party's), or the details of **your party's own listing** (the current party leader's; another party's
-  listing doesn't count), a compact Tenebris panel sits next to that window (on its right, or its left when there's
+  listing doesn't count), a compact pfsear.ch panel sits next to that window (on its right, or its left when there's
   no room) with the recruitment, its slots, pending registrations with Accept/Decline, and the sync button with its
-  source, the password with Copy, plus **Open Tenebris** (this plugin's window) and **Open in browser** (the recruitment's page on the
+  source, the password with Copy, plus **Open pfsear.ch** (this plugin's window) and **Open in browser** (the recruitment's page on the
   website). The list on its own gets no panel. With both open it goes with the one opened last. It follows the window
   and goes when it closes; it only reads where the windows are and which listing the details show. Turn it off with
   **Show next to my party's Party Finder windows** under Settings.
 - **Detached panel**: the button in the panel's title bar (or **Detach the compact panel** under Settings, or
-  `/tenebris panel`) keeps it open on its own, wherever you drag it, with or without the Party Finder (say, once a full
+  `/pfsearch panel`) keeps it open on its own, wherever you drag it, with or without the Party Finder (say, once a full
   party has closed the listing). It remembers where you left it, and stays detached across sessions. Collapse it to its
-  title bar (the arrow, or double-click the title), which says how many registrations are pending ("Tenebris · 2
+  title bar (the arrow, or double-click the title), which says how many registrations are pending ("pfsear.ch · 2
   pending"). With no recruitment open, it offers **Open from my listing** and **Open on the website**, as the main
   window does. Closing it (or its title bar button again) puts it back beside the Party Finder windows, never
   collapsed.
@@ -166,29 +170,29 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     the party leader to change ("Ask the party leader to omit a tank seat (reserved for ...)"). Without a fresh
     source it tells you to open the party's Recruitment Criteria or listing details. One notification when it starts
     differing (again only after it has matched), worded to pass on. None of the apply controls show for a member.
-  - Separately, **whether tenebris is up to date with the party**, since a listing that needs no change can still
-    mean tenebris is behind: "tenebris: up to date with the party", or "tenebris is out of date (N changes)" with what
-    a sync would change (someone joined into a slot tenebris shows open; an accepted member in the party whom tenebris
+  - Separately, **whether pfsear.ch is up to date with the party**, since a listing that needs no change can still
+    mean pfsear.ch is behind: "pfsear.ch: up to date with the party", or "pfsear.ch is out of date (N changes)" with what
+    a sync would change (someone joined into a slot pfsear.ch shows open; an accepted member in the party whom pfsear.ch
     has as not joined yet, or the reverse; an occupant who left; an accepted member whose seat in the listing records
-    a job their slot doesn't take; someone tenebris has no slot for) and an **Update tenebris from the game** button
-    right there. The companion panel shows both too, in short. It never says only "matches" while tenebris is behind.
+    a job their slot doesn't take; someone pfsear.ch has no slot for) and an **Update pfsear.ch from the game** button
+    right there. The companion panel shows both too, in short. It never says only "matches" while pfsear.ch is behind.
   - A sync keeps an accepted member's slot as it is, so it can't fix one sitting on a job their slot doesn't take
     (they came on another job, or picked the wrong one when registering, the leader included). That change comes with
-    **Record as SGE** (their seat's job), which asks first: confirm, and tenebris records them as SGE, with their slot
+    **Record as SGE** (their seat's job), which asks first: confirm, and pfsear.ch records them as SGE, with their slot
     taking SGE alone from then on (it opens for SGE if they leave). That's `POST /api/plugin/registrations/{id}/job`,
-    which needs a tenebris recent enough to have it; an older one says it didn't find it.
+    which needs a pfsear.ch recent enough to have it; an older one says it didn't find it.
   - A slot held on the website for someone by name is theirs once that name is in the party: with a world, that
     character exactly; without one ("Solan Ambry"), whoever has that name, on any world and any job. One held by job
     alone is for whoever else plays that job, or one they'd swap to ("WAR or GNB", as the website shows it). Part of a
     name ("Avis", "Corinna") matches nobody, and isn't taken for whoever plays the held job either. Instead, under
-    someone tenebris has no slot for (or shows in an open one), the plugin asks: **Is this Avis, held for slot 7
+    someone pfsear.ch has no slot for (or shows in an open one), the plugin asks: **Is this Avis, held for slot 7
     (VPR)?**, for each held slot whose name their name starts with word by word ("Avis" or "A. Nim" for Avis Nim), on
-    its world if it has one (or by the whole name). **Yes, it's them** records on tenebris that the slot is held for
+    its world if it has one (or by the whole name). **Yes, it's them** records on pfsear.ch that the slot is held for
     Avis Nim@Shiva (`POST /api/plugin/recruitment/held`, refused if the slot is held for someone else by then); the
     next sync then seats them there, and the reservation stops counting against the 8 slots. **No** stops asking
     (until the plugin restarts). The other held slots, for a name that doesn't fit at all or for a job alone, are in a
     **Held a slot for them?** picker, which asks first.
-    One notification ("Mina Vari joined; update tenebris from the game.", or "Avis Nim joined: is this Avis?")
+    One notification ("Mina Vari joined; update pfsear.ch from the game.", or "Avis Nim joined: is this Avis?")
     per new difference, behind the usual toggles, and the call-in confirmation says to sync first.
 - **Apply to Party Finder** (party leader only): brings the listing in line. Two modes:
   - *Edit the listing in place* (default): opens your listing, presses **Edit**, sets the slots, presses
@@ -203,7 +207,7 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
     have Apply also make the listing private with that password, as ticking Private and typing it in Recruitment
     Criteria does (it writes `StoredRecruitmentInfo.Password`). The comparison then also flags a listing that isn't
     private, or has another password; a private password outside 1000-9999 (including "private, nothing entered", which
-    the game stores as 0) is reported as set in game, not by tenebris. The plugin only ever writes 1000-9999. The
+    the game stores as 0) is reported as set in game, not by pfsear.ch. The plugin only ever writes 1000-9999. The
     recruitment's reserved seats stay omitted as usual; private only decides who can see and join it. While only
     reserved members are left to join, the listing is made private with the password whether this is ticked or not.
 - There's no recorded "applied" state any more (no **Mark as applied** or **Forget**): the live listing is the truth.
@@ -215,24 +219,24 @@ XIVLauncher.Core). Revoke it in tenebris if that file leaks.
 ### Co-leading
 
 Only the owner of a Party Finder listing can change it in game, and that's whoever is party leader there. When the
-recruitment's organiser on tenebris isn't the one with the listing up (say a static's raid lead organises, but another
-member owns the listing tonight), the organiser adds that member as a **co-leader** on tenebris.
+recruitment's organiser on pfsear.ch isn't the one with the listing up (say a static's raid lead organises, but another
+member owns the listing tonight), the organiser adds that member as a **co-leader** on pfsear.ch.
 
 - The co-leader's plugin follows the recruitment they co-lead, just as the leader's follows theirs (one open
   recruitment led or co-led at a time). The window says **You co-lead this**, and shows who leads it and the
   co-leaders.
-- A co-leader can do what the leader can, here and on tenebris: accept, decline and release registrations, and keep the
+- A co-leader can do what the leader can, here and on pfsear.ch: accept, decline and release registrations, and keep the
   listing in line with **Apply to Party Finder**. Only the leader adds or removes co-leaders (its co-leaders do, for one
-  led by a character nobody claimed on tenebris); a co-leader can step down on tenebris.
+  led by a character nobody claimed on pfsear.ch); a co-leader can step down on pfsear.ch.
 - At the controls, the co-leader is seat 1 in game. Without a registration of their own they hold that seat outside
-  the composition and never count as a random who took a slot (a sync records them as that seat's occupant). The tenebris leader's slot is treated like any accepted
+  the composition and never count as a random who took a slot (a sync records them as that seat's occupant). The pfsear.ch leader's slot is treated like any accepted
   member's: kept omitted until they join, then reopened. So a co-leader without a slot only fits when the recruitment
   leaves room for them (7 slots or fewer for an 8-player duty); otherwise the plugin refuses to apply and says why.
   Registering for a slot themselves, or a sync, avoids that.
-- If the co-leader is removed or steps down, tenebris answers "none open" on the next poll and the plugin stops
+- If the co-leader is removed or steps down, pfsear.ch answers "none open" on the next poll and the plugin stops
   following it; an Accept or Decline in the meantime gets a `403`, which the plugin explains before refetching.
 - **Open from my listing** as a member makes the party's leader in the game the recruitment's leader, with you as a
-  co-leader (below). If you already lead or co-lead an open recruitment, tenebris says so (`409`) and the plugin shows
+  co-leader (below). If you already lead or co-lead an open recruitment, pfsear.ch says so (`409`) and the plugin shows
   that one.
 
 ### Opening a recruitment from your listing
@@ -242,39 +246,39 @@ it, whether you're the party leader or a member. It reads, locally only, from th
 same order: your own listing (`AgentLookingForGroup.StoredRecruitmentInfo`) when you're the party leader with it up;
 as a member, the party's Recruitment Criteria when they're fresh and consistent, else the party leader's listing as
 your client last received it (its details, or a page of the list). With none usable it says why, as the sync does.
-Nothing is sent to the game server, and nothing to tenebris until you confirm.
+Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
 
 - **Who leads it**: as the party leader, you. As a member, the party's leader in the game: the plugin sends their
-  character by name and home world, and whoever claimed it on tenebris leads the recruitment, with you co-leading it
+  character by name and home world, and whoever claimed it on pfsear.ch leads the recruitment, with you co-leading it
   from the start (the leader can remove you as a co-leader on its page, and you can step down). When nobody claimed
   it, that character leads it by name, sitting in its slot as an occupant, and you co-lead it: with no leader on
-  tenebris, its co-leaders add and remove co-leaders, and the last one can't step down (close it instead). The main
-  window then says the leader is **not on tenebris**. Tick **Lead it yourself instead** in the preview to lead it, with
+  pfsear.ch, its co-leaders add and remove co-leaders, and the last one can't step down (close it instead). The main
+  window then says the leader is **not on pfsear.ch**. Tick **Lead it yourself instead** in the preview to lead it, with
   the party leader as an occupant: for when they lead or co-lead another open recruitment, or would rather not lead
-  it. The website's form (**Open a recruitment on tenebris**) always has you lead it.
+  it. The website's form (**Open a recruitment on pfsear.ch**) always has you lead it.
 - **Slots**: the leader's seat first, then every open seat in order. Every other member already in the party (you
-  included, when the party leader leads it) is sent as an **occupant**: tenebris gives each a slot of its own, taken by
-  them. Omitted seats are left out. Each seat's jobs are mapped to tenebris job codes; base classes, Blue Mage and
+  included, when the party leader leads it) is sent as an **occupant**: pfsear.ch gives each a slot of its own, taken by
+  them. Omitted seats are left out. Each seat's jobs are mapped to pfsear.ch job codes; base classes, Blue Mage and
   anything else not level-capped are dropped, and a seat left with no job blocks the draft.
 - **Seated members' jobs** (your slot, and every occupant) are the job the listing records for their seat, i.e. what
   they joined as, not what they're on now: registered as SGE and on WHM at the moment, you get a SGE slot (and H2).
   The recorded job is the occupied seat's mask when it names exactly one job (criteria, your own listing) or the
   seat's "job present" (a received listing or its details). Only when the seat records none, or more than one job,
   is the member's current job used. The preview says which: "SGE (listing)", "SGE (current job)", or "registered SGE,
-  now on WHM" when the two differ. That job must be one a tenebris slot takes.
+  now on WHM" when the two differ. That job must be one a pfsear.ch slot takes.
 - **Positions**: only the conventional ones are guessed, and only for an 8-seat party: each slot (yours, the open
   ones, then the occupants) gets the first of H1 (WHM/AST), H2 (SCH/SGE), R1 (BRD/MCH/DNC) and R2 (casters) not used
   yet whose jobs include all of the slot's. MT/OT and M1/M2 are never guessed: which tank or melee is which is the
   party's call, so tanks and melee start without a position, as does a slot taking every healer. Change any of them
   in the preview; a position can only be used once. Syncs send guessed positions for the seats the same way (and
-  tenebris never overwrites a position already set).
+  pfsear.ch never overwrites a position already set).
 - **Changing positions** after opening: the slots tables, in the main window and the compact panel, have a position
   picker at the end of each row (none, or one of the eight), for the leader and co-leaders. Picking one another slot
-  has moves it, leaving that slot without. Each pick is a tenebris call (`POST /api/plugin/recruitment/labels`); a
-  tenebris that doesn't have it yet answers 404, and the plugin says so.
+  has moves it, leaving that slot without. Each pick is a pfsear.ch call (`POST /api/plugin/recruitment/labels`); a
+  pfsear.ch that doesn't have it yet answers 404, and the plugin says so.
 - **Holding the rest of the party**: when an 8-seat listing leaves seats of the standard setup out (two tanks, a pure
   and a shield healer, two melee, a physical ranged and a caster), say because only you are online and you recruit
-  for one melee, the preview asks whether to hold them on tenebris for the rest of your party ("Your listing leaves 6
+  for one melee, the preview asks whether to hold them on pfsear.ch for the rest of your party ("Your listing leaves 6
   seat(s) out: 2 tanks, a pure healer, a melee, a physical ranged and a caster"), and won't open until you answer.
   **Yes, hold them** adds a slot for each, held by job alone for whoever plays its jobs (`"held": true` in `slots`),
   with H1/H2/R1/R2 guessed as for the others (change them in the preview): nobody can register for them, your listing
@@ -292,7 +296,7 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   earlier when that lets both in. Someone no seat left takes is said so, with nothing held for them. The website's
   form gets the names too.
 - **Saved parties** (the people button in the main window's top strip, the one beside the compact panel's party
-  picker, or `/tenebris parties`): the parties you play with, as on the website's My parties, changed from the game.
+  picker, or `/pfsearch parties`): the parties you play with, as on the website's My parties, changed from the game.
   Make one, or join one with an invite link someone sent you (paste it). For each party:
   - **Members**: who's in it, with their jobs in the order they'd rather play them and where they'd rather stand.
     Owners and co-owners add someone (one of your characters, someone by name and world, or someone from your party
@@ -303,7 +307,7 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
     and revoke the ones waiting. Nobody is looked up.
   - **The party**: rename it, delete it (its owner), or leave it (anyone else).
 
-  Each change goes to tenebris on its click, one at a time (`POST /api/plugin/parties/…`), and the pickers below see
+  Each change goes to pfsear.ch on its click, one at a time (`POST /api/plugin/parties/…`), and the pickers below see
   it straight away. Removing someone, taking access away, leaving and deleting ask first.
 - **Setting the listing up for a saved party**: with no recruitment open, the compact panel beside **Recruitment
   Criteria** (yours, as the party's leader or alone) offers **Set the seats up for a saved party**. Pick one, untick
@@ -312,15 +316,15 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   open for its jobs. **Write the seats** writes them into the window, as Apply to Party Finder does; nothing is
   posted, so check the window and press **Recruit Members** yourself. Then **Open from my listing** asks about the
   omitted seats: hold them for the same saved party there.
-- **Holding slots** for someone who isn't on tenebris, as the website's "Hold it for someone" does: in the slots
+- **Holding slots** for someone who isn't on pfsear.ch, as the website's "Hold it for someone" does: in the slots
   tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
   a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`). A slot
   held for someone has two: one to change who it's held for, in the same popup filled in with their jobs, name and
   world (`…/held`, same body; clear the name and world to hold it for whoever plays the jobs), and one to open it
   again (`…/vacate`, no body). Each answers with the recruitment, 204 when none is open, 409 when the slot is taken
-  (or, for held and vacate, not held), 422 for jobs the slot doesn't take; a 404 says the tenebris doesn't have them
+  (or, for held and vacate, not held), 422 for jobs the slot doesn't take; a 404 says the pfsear.ch doesn't have them
   yet. Someone a sync found in the party stays so while their name and world don't change.
-- **Duty**: tenebris keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
+- **Duty**: pfsear.ch keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
   and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,
   FATEs, treasure maps, ...) are sent without a duty. The duty's name, for the title, comes from the game's own
@@ -329,40 +333,40 @@ Nothing is sent to the game server, and nothing to tenebris until you confirm.
   which the duty type is inferred.
 - **Title** from the duty's name (or the comment's first line), **notes** from the comment, an optional **earliest
   start** in your local time. You can edit all three in the preview.
-- **You**: your logged-in character, matched by name and home world against your claimed tenebris characters. If it
-  isn't claimed, the preview says so and links to tenebris instead of sending.
+- **You**: your logged-in character, matched by name and home world against your claimed pfsear.ch characters. If it
+  isn't claimed, the preview says so and links to pfsear.ch instead of sending.
 
 - **The listing**: the draft names whose listing it fills (the party's leader in the game) and, when the game gives
   it, the listing's own id: your listing's from `AgentLookingForGroup.OwnListingId`, a received listing's from the
-  list or its details; Recruitment Criteria have none. Syncs send the id too, so tenebris keeps up with the listing
+  list or its details; Recruitment Criteria have none. Syncs send the id too, so pfsear.ch keeps up with the listing
   the party is in. When the party leader ends their listing and posts it again, their plugin sees the new id and
   records it on the open recruitment (`POST /api/plugin/recruitment/listing`, body `{listingId, listingOwner}`).
 
-**Already on tenebris**: as the preview opens, it asks tenebris which open recruitments fill that listing
+**Already on pfsear.ch**: as the preview opens, it asks pfsear.ch which open recruitments fill that listing
 (`GET /api/plugin/recruitments/by-listing?name=&world=&listingId=`): those with the listing's id ("this listing"),
 or by the same party leader ("same party leader", most likely the same listing posted again), oldest first. It
 doesn't stop you opening another. With none it says so above the form, with **Check again**. With some, each shows
 its title, leaders, how many slots are taken, when it opened, and a link to its page; the form folds away under
 **Open another recruitment for this listing**. **Join as co-leader** (`POST /api/plugin/recruitments/{id}/co-leaders/me`)
-makes you a co-leader of one, and the plugin follows it straight away. tenebris only lets you when it sees you in that
+makes you a co-leader of one, and the plugin follows it straight away. pfsear.ch only lets you when it sees you in that
 party: registered and accepted in it, or the listing's leader or one of the members a sync recorded, by name and home
 world. Otherwise, or when you lead another open recruitment or its leaders blocked you, the card says why instead of
 offering the button. A recruitment you can't see is mentioned without its details.
 
 The preview's **Open recruitment** button is the only thing that opens one (`POST /api/plugin/recruitments`). On success
 the plugin follows the new recruitment straight away and records your listing as already matching it. If you already
-have one open (`409`) it says so and shows that one; if tenebris refuses the body (`422`) it lists why.
+have one open (`409`) it says so and shows that one; if pfsear.ch refuses the body (`422`) it lists why.
 
-**Open a recruitment on tenebris** opens the website's form instead, prefilled with the same draft:
+**Open a recruitment on pfsear.ch** opens the website's form instead, prefilled with the same draft:
 `/recruitments/new?draft=<base64url of the JSON>`, with your character as name and home world (the form picks it
 when it's one of yours). You check and submit it there. When no draft can be made, it opens the empty form. Very
 long notes are shortened to keep the link under 2000 characters; nothing else is cut.
 
-### Updating tenebris from the game (sync)
+### Updating pfsear.ch from the game (sync)
 
-The other direction: when the game is right and tenebris is behind (people joined through the listing without
-registering, you changed the listing's seats by hand, someone left), **Update tenebris from the game** in the
-Recruitment section, or `/tenebris sync` in chat, makes tenebris match the game. For example: your party has only a
+The other direction: when the game is right and pfsear.ch is behind (people joined through the listing without
+registering, you changed the listing's seats by hand, someone left), **Update pfsear.ch from the game** in the
+Recruitment section, or `/pfsearch sync` in chat, makes pfsear.ch match the game. For example: your party has only a
 WHM/AST seat open in game but the recruitment shows 7 open slots; after a sync it shows the people in, that one open
 slot, and any reserved ones.
 
@@ -374,22 +378,22 @@ slot, and any reserved ones.
   member syncing too, ahead of a listing their client received before the party filled up.
 - It reads, locally, the listing's seats and the party, and sends them in game order: each seated member as an
   occupant (name, home world, and the job their seat records, falling back to their current job as for a draft), each
-  open seat with its jobs (mapped like a draft's slots; a seat with no tenebris job, or a member whose job tenebris
-  can't take, stops it with a message), omitted seats left out. When the seats and the slots tenebris keeps reserved
+  open seat with its jobs (mapped like a draft's slots; a seat with no pfsear.ch job, or a member whose job pfsear.ch
+  can't take, stops it with a message), omitted seats left out. When the seats and the slots pfsear.ch keeps reserved
   would come to more than 8, an open seat that takes a reserved member's job is taken to be theirs (left open in a
   private listing for them to join through) and left out too.
-- tenebris then matches each member to their accepted registration, accepts a pending one if they're in, or records
+- pfsear.ch then matches each member to their accepted registration, accepts a pending one if they're in, or records
   them as an occupant; keeps or makes the open slots; keeps the slots reserved for accepted members who aren't in the
   party; and drops the rest. Pending registrations on a dropped slot wait without a slot.
 - **A private listing** (yours, private with any password, while **Private, with the recruitment's password** is
-  unticked): its open seats are for whoever you gave the password, not for anyone on tenebris, so the sync sends them
-  as held (`"held": [jobs]`): tenebris holds a slot for whoever plays each seat's jobs, reusing a slot held so already
-  or an open one taking exactly those jobs. Seats open for members tenebris keeps reserved are left out first, as many
-  as there are. Until then, tenebris counts as out of date ("slot 3 (WHM/AST) is open for anyone on tenebris, but
-  your listing is private"). With the private mode ticked, the private listing is for tenebris's registrants and its
+  unticked): its open seats are for whoever you gave the password, not for anyone on pfsear.ch, so the sync sends them
+  as held (`"held": [jobs]`): pfsear.ch holds a slot for whoever plays each seat's jobs, reusing a slot held so already
+  or an open one taking exactly those jobs. Seats open for members pfsear.ch keeps reserved are left out first, as many
+  as there are. Until then, pfsear.ch counts as out of date ("slot 3 (WHM/AST) is open for anyone on pfsear.ch, but
+  your listing is private"). With the private mode ticked, the private listing is for pfsear.ch's registrants and its
   seats stay open slots. A member's sync can't tell whether the listing is private, so it sends open seats.
 - On success the plugin follows the result straight away and records your listing as matching it, so no Party Finder
-  changes are pending. If none is open (`204`), there's a concurrent change (`409`, fetched again), or tenebris refuses
+  changes are pending. If none is open (`204`), there's a concurrent change (`409`, fetched again), or pfsear.ch refuses
   the body (`422`), it says so.
 - Between syncs, an occupant who has left the party leaves a stale slot: the plugin treats it as open with that slot's
   jobs and suggests a sync.
@@ -414,7 +418,7 @@ A co-leader who sits in the party while someone else leads it in game (and owns 
   recent listing whose recruiter is your current party leader, as Dalamud's `IPartyFinderGui.ReceiveListing` hands it
   over. It never refreshes or requests anything itself: only what arrives because you opened or browsed the window.
 - The Recruitment section shows how long ago the party's listing was seen. Older than 5 minutes, or never seen, and
-  the button (and `/tenebris sync`) tells you to open the Party Finder and find it again; stale data isn't sent.
+  the button (and `/pfsearch sync`) tells you to open the Party Finder and find it again; stale data isn't sent.
 - The listing says which job sits in each filled seat but not who, so filled seats are matched to party members by
   the job they're on now: the party leader to seat 1, everyone else in seat order (in party order among members on
   the same job). If the listing and the party don't line up (a different number of people, or a seat's job nobody is
@@ -427,12 +431,12 @@ A co-leader who sits in the party while someone else leads it in game (and owns 
 - Your own listing data is only used when you're the party leader and sit in its seat 1, with everyone in the party
   seated in it: an old listing of yours (from before someone else led) is refused rather than read as the party's.
 
-### How tenebris slots map to in-game seats
+### How pfsear.ch slots map to in-game seats
 
-A tenebris `position` identifies and orders a slot; it isn't the in-game seat number, because the game decides who
+A pfsear.ch `position` identifies and orders a slot; it isn't the in-game seat number, because the game decides who
 sits where: the party leader is always seat 1, current party members are seated next (each seat locked to that member's job), and omitted seats
 are always moved to the end. So the plugin leaves occupied seats alone, puts the open slots into the free seats in
-tenebris order, and omits every remaining seat (reserved slots, and seats the composition doesn't use).
+pfsear.ch order, and omits every remaining seat (reserved slots, and seats the composition doesn't use).
 
 ## Building
 
@@ -444,8 +448,8 @@ Requirements:
   Set `DALAMUD_HOME` to use another folder. This repository targets **Dalamud API 15** (`Dalamud.NET.Sdk/15.0.0`).
 
 ```sh
-dotnet build Tenebris.slnx              # Debug: Tenebris/bin/x64/Debug/Tenebris.dll
-dotnet build Tenebris.slnx -c Release   # Release: also Tenebris/bin/x64/Release/Tenebris/latest.zip
+dotnet build Tenebris.slnx              # Debug: Tenebris/bin/x64/Debug/PfSearch.dll
+dotnet build Tenebris.slnx -c Release   # Release: also Tenebris/bin/x64/Release/PfSearch/latest.zip
 dotnet test Tenebris.slnx               # unit tests (no game needed)
 ```
 
@@ -453,15 +457,15 @@ Projects:
 
 | Project | What |
 |---|---|
-| `Tenebris` | The plugin: window, party reading, Party Finder applier, debug logger. |
+| `Tenebris` | The plugin (`PfSearch.dll`): window, party reading, Party Finder applier, debug logger. |
 | `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
 | `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
 
 ## Releasing
 
-Members install the plugin from a tenebris server's custom plugin repository, whose address its `/plugin/downloads`
+Members install the plugin from a pfsear.ch server's custom plugin repository, whose address its `/plugin/downloads`
 page gives to those with recruitment access: added under `/xlsettings` → Experimental → Custom Plugin Repositories,
-Dalamud installs Tenebris from `/xlplugins` and keeps it up to date. A GitHub release puts a version there:
+Dalamud installs pfsear.ch from `/xlplugins` and keeps it up to date. A GitHub release puts a version there:
 
 1. Set `<Version>` in `Tenebris/Tenebris.csproj` to the new version with a fourth `.0` (`0.2.0.0` for 0.2.0), and
    merge that into `main`.
@@ -469,8 +473,8 @@ Dalamud installs Tenebris from `/xlplugins` and keeps it up to date. A GitHub re
    page), and publish it.
 
 The **Release** workflow then checks the tag against the project's version, builds and tests the plugin, attaches
-`Tenebris-0.2.0.zip` to the release, and uploads it, with its `Tenebris.json` and the release's notes (Dalamud's
-changelog), to each tenebris server set up for it: the `production` and
+`PfSearch-0.2.0.zip` to the release, and uploads it, with its `PfSearch.json` and the release's notes (Dalamud's
+changelog), to each pfsear.ch server set up for it: the `production` and
 `test` environments, each with a `TENEBRIS_URL` variable and a `TENEBRIS_RELEASE_TOKEN` secret (tenebris-server's
 `docs/plugin-releases.md` says how to make the token). A server that isn't set up is skipped with a warning.
 
@@ -480,7 +484,7 @@ updates the notes for the same one.
 
 ### Publishing from your machine
 
-`scripts/publish.sh` builds the plugin and publishes it to one tenebris server, with that server's release token in
+`scripts/publish.sh` builds the plugin and publishes it to one pfsear.ch server, with that server's release token in
 `TENEBRIS_RELEASE_TOKEN` (it needs `dotnet`, `curl`, `jq` and `unzip`):
 
 ```bash
@@ -489,7 +493,7 @@ TENEBRIS_RELEASE_TOKEN=… scripts/publish.sh https://test.pfsear.ch
 
 By default that's a testing build: numbered after the server's latest release (`0.1.0.1`, `0.1.0.2`…, whatever
 `<Version>` says), with the commit as its notes, or `--notes`. Dalamud offers it only to those who turned testing builds
-on for Tenebris (in `/xlsettings` → Experimental, **Get plugin testing builds**, then right-click Tenebris in
+on for pfsear.ch (in `/xlsettings` → Experimental, **Get plugin testing builds**, then right-click pfsear.ch in
 `/xlplugins` → **Receive plugin testing versions**), and moves them on to the next release when it comes. With
 `--release` it publishes `<Version>` as a release for everyone instead, as a GitHub release would, but with no GitHub
 release behind it.
@@ -500,12 +504,12 @@ It builds into a temporary folder, so the `bin/` folders a dev plugin loads from
 
 1. Build (Debug is fine).
 2. In game: `/xlsettings` → **Experimental** → **Dev Plugin Locations**, add the full path to the built
-   `Tenebris.dll`. Dalamud runs under Wine there, so use the Wine path to your Linux file system, e.g.
-   `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\Tenebris\bin\x64\Debug\Tenebris.dll`. Save.
-3. `/xlplugins` → **Dev Tools** → **Installed Dev Plugins**, enable **Tenebris**. Rebuild and use the reload button
+   `PfSearch.dll`. Dalamud runs under Wine there, so use the Wine path to your Linux file system, e.g.
+   `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\Tenebris\bin\x64\Debug\PfSearch.dll`. Save.
+3. `/xlplugins` → **Dev Tools** → **Installed Dev Plugins**, enable **pfsear.ch**. Rebuild and use the reload button
    to pick up changes.
 
-With Tenebris also installed from a tenebris server's repository, keep only one of the two enabled: disable the
+With pfsear.ch also installed from a pfsear.ch server's repository, keep only one of the two enabled: disable the
 installed one under **Installed Plugins** before enabling the dev build, and the other way round to go back. Both
 would register the same commands and windows.
 
@@ -540,7 +544,7 @@ Check, roughly in this order:
    step log doesn't say it changed the masks. If it misbehaves, untick **Refresh criteria window after writing**.
 9. **A full Apply** in each mode, first with **Press Recruit Members for me** off, checking the Recruitment Criteria
    window before submitting by hand. Then the reserved-member-joins case: accept someone not in the party → Apply →
-   invite them → the plugin should offer to reopen their slot. Then close the recruitment on tenebris and check the
+   invite them → the plugin should offer to reopen their slot. Then close the recruitment on pfsear.ch and check the
    window says none is open.
 10. **Data Center tab**: posting a new listing is refused unless the Party Finder is on the Data Center tab
     (`SearchAreaTab == 0`). Confirm that's both necessary and the right value.
@@ -559,16 +563,16 @@ Check, roughly in this order:
 16. **The whole flow**: Open from my listing → check the preview (slots, dropped jobs, duty, your character) → Open
     recruitment → the main window follows it and says the listing matches.
 17. **Co-leading, with the leader away**: as a co-leader with no slot, the Party line should list you as "in the party
-    without a tenebris slot", the leader's slot as omitted, and an Apply should leave your seat 1 alone and put the
+    without a pfsear.ch slot", the leader's slot as omitted, and an Apply should leave your seat 1 alone and put the
     omitted seat at the end. Then invite the leader: the plugin should offer to reopen their slot.
 18. **Handing over party leadership**: what happens to the listing when the in-game party leader passes leadership on
     (expected: the listing ends, and whoever leads in game has to post again, so their plugin must be following the
     recruitment, as its leader or a co-leader).
 19. **A sync against the listing**: with a party of a few people and some seats open and some omitted, press
-    **Dump listing as a recruitment draft** (it also logs what a sync would send), then **Update tenebris from the
-    game**, and compare the recruitment on tenebris with the listing: one slot per seated member (the job their seat records)
+    **Dump listing as a recruitment draft** (it also logs what a sync would send), then **Update pfsear.ch from the
+    game**, and compare the recruitment on pfsear.ch with the listing: one slot per seated member (the job their seat records)
     in seat order, one open slot per open seat with the same jobs, omitted seats gone, plus any reserved slots. The
-    Party Finder listing section should then say the listing matches. Try `/tenebris sync` too, with and without the listing up.
+    Party Finder listing section should then say the listing matches. Try `/pfsearch sync` too, with and without the listing up.
 20. **The party's listing arrives**: as a party member (not the leader), open the Party Finder, find your party's
     listing, then press **Dump the party's received listing**. Note which windows and pages deliver it (the list page
     it's on; whether opening its details counts; the Data Center vs World tabs), and that the age resets when you look.
@@ -604,7 +608,7 @@ Check, roughly in this order:
     with each source in turn: Recruitment Criteria open; the party's listing's details open; only the list page
     seen. Note for each whether the title (duty) and notes (comment) come through, and whether the details' inferred
     duty type matches what the list said (a raid should be `ContentFinderCondition`, a roulette none).
-30. **The prefilled form**: **Open a recruitment on tenebris** should open the website (the picked server's) with the
+30. **The prefilled form**: **Open a recruitment on pfsear.ch** should open the website (the picked server's) with the
     title, duty, notes, slots and positions filled in and your character picked; the dump also logs the link.
 31. **Seat jobs**: as the party leader, post as SGE, then switch to WHM and press **Open from my listing**: your slot
     should be SGE at H2, with "registered SGE, now on WHM" in the preview. Same as a member via Recruitment Criteria.
@@ -625,22 +629,22 @@ Check, roughly in this order:
     **Dump recruitment state** (expected `raw=10000 -> not private`). Then tick Private in Recruitment Criteria with no
     password (expected 0, "set in game") and with 4271 (expected 4271). With the window open, the dump also shows its Private checkbox and
     password field: they should agree with the raw value.
-37. **Private apply**: with a password on tenebris and **Private, with the recruitment's password** ticked, Apply in
+37. **Private apply**: with a password on pfsear.ch and **Private, with the recruitment's password** ticked, Apply in
     each mode with **Press Recruit Members for me** off first: the window should show Private ticked with the
     password (if it doesn't, the window isn't refreshed from the agent, but the submit should still post it private;
     check from another character that the listing asks for the password). Then the comparison should say it matches;
     untick Private by hand and resubmit: it should flag it.
 38. **Call everyone in**: with an accepted member not in the party, the confirmation should list them; confirm, and
-    check they got the message with the password. Press it again within 2 minutes: tenebris's wait message. Also
-    `/tenebris callin`, with and without a recruitment open.
-39. **tenebris out of date**: as a member, with someone joining through the listing into an open seat and no sync,
-    the section should say "Listing: matches" and, separately, "tenebris is out of date" naming them, with the slots
-    table showing "open on tenebris · ... joined (sync)" and one notification. Update tenebris from the game: both
+    check they got the message with the password. Press it again within 2 minutes: pfsear.ch's wait message. Also
+    `/pfsearch callin`, with and without a recruitment open.
+39. **pfsear.ch out of date**: as a member, with someone joining through the listing into an open seat and no sync,
+    the section should say "Listing: matches" and, separately, "pfsear.ch is out of date" naming them, with the slots
+    table showing "open on pfsear.ch · ... joined (sync)" and one notification. Update pfsear.ch from the game: both
     should then be up to date.
 40. **Positions**: on a recruitment opened from an 8-player listing, only H1/H2/R1/R2 should be set. Pick MT for a tank
     slot in the main window, then MT for the other tank slot: it should move, leaving the first without.
-41. **Full party**: as the party leader, fill every open seat of the listing: the game closes it. **Update tenebris from
-    the game** (in the detached panel or the main window, or `/tenebris sync`) should then say it uses the party as it
+41. **Full party**: as the party leader, fill every open seat of the listing: the game closes it. **Update pfsear.ch from
+    the game** (in the detached panel or the main window, or `/pfsearch sync`) should then say it uses the party as it
     is, and send everyone on their current job, the party leader first. Same as a member.
 42. **Detached panel**: press the title bar button with Recruitment Criteria open: the panel should stay where it is,
     move when dragged, and stay open after closing the Party Finder. Collapse it: the title should count pending
@@ -651,15 +655,15 @@ Check, roughly in this order:
     listing (Recruitment Criteria should open), as the leader with the listing up (**Open your listing**: your
     listing's details), and as a member (the party's Recruitment Criteria). The button should go once the window is
     open. Also with the party full and the listing closed: does Recruit Members still open anything?
-44. **Record as another job**: register on tenebris as SCH, then sit in the party as SGE with the listing up. "tenebris
+44. **Record as another job**: register on pfsear.ch as SCH, then sit in the party as SGE with the listing up. "pfsear.ch
     is out of date" should list it with **Record as SGE**; Cancel in its confirmation changes nothing, and confirming
     should make the slot SGE only (on the website too) and the change go. Also for an accepted member, not just you.
 45. **No background checks**: with **Auto-refresh** off, `/xllog` (or the server's access log)
-    should show no `GET /api/plugin/recruitment` while no Tenebris window is open; opening the main window or the
+    should show no `GET /api/plugin/recruitment` while no pfsear.ch window is open; opening the main window or the
     panel should check once ("checked … ago", no "next in"). Tick **Auto-refresh**: it should check straight away and
     then every interval; untick it: "next in" should go and the checks stop.
 46. **Close**: **Close recruitment…**, then Cancel: nothing changes; then **Close it**: the website should show it
-    closed and the plugin "… is closed on tenebris." With a tenebris that doesn't have the endpoint yet, it should say
+    closed and the plugin "… is closed on pfsear.ch." With a pfsear.ch server that doesn't have the endpoint yet, it should say
     to close it on the website.
 47. **Full party closes it**: with a recruitment open and 7 in the party, have the 8th join: after about 10 s the
     plugin should notify "Recruitment closed" and show none open. Have someone leave and rejoin within 10 s first: the
@@ -668,6 +672,6 @@ Check, roughly in this order:
 ## Troubleshooting
 
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
-- "Token invalid or revoked": create a new token in tenebris (**Create one on tenebris** under Settings opens the page).
+- "Token invalid or revoked": create a new token in pfsear.ch (**Create one on pfsear.ch** under Settings opens the page).
 - "Not allowed …": a `403`. Either the recruitment isn't the token owner's, or the owner is no longer a member of the
-  Tenebris Discord server.
+  pfsear.ch Discord server.

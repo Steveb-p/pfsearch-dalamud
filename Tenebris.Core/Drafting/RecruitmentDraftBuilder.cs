@@ -110,10 +110,10 @@ public static class RecruitmentDraftBuilder
         }
 
         blockers.Add(seatJob.FromListing
-            ? $"{(who == null ? "Your" : who + "'s")} seat is registered as {seatJob.Job}, which a tenebris slot can't take."
+            ? $"{(who == null ? "Your" : who + "'s")} seat is registered as {seatJob.Job}, which a pfsear.ch slot can't take."
             : who == null
-                ? $"You're on {seatJob.Job ?? "a non-combat job"}, which a tenebris slot can't take. Switch to a level-capped combat job first."
-                : $"{who} is on {seatJob.Job ?? "a non-combat job"}, which a tenebris slot can't take.");
+                ? $"You're on {seatJob.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Switch to a level-capped combat job first."
+                : $"{who} is on {seatJob.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take.");
         return null;
     }
 
@@ -203,7 +203,7 @@ public static class RecruitmentDraftBuilder
     }
 
     public static string NoJobMessage(int seatIndex, IReadOnlyList<string> dropped)
-        => $"Seat {seatIndex + 1} only takes {string.Join("/", dropped)}, and tenebris slots take level-capped combat jobs only. Change that seat in the game, then try again.";
+        => $"Seat {seatIndex + 1} only takes {string.Join("/", dropped)}, and pfsear.ch slots take level-capped combat jobs only. Change that seat in the game, then try again.";
 
     /// <summary>The duty's name, or else the comment's first non-blank line, cut to the title limit.</summary>
     public static string PrefillTitle(ResolvedDuty duty, string comment)

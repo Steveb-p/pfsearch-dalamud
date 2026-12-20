@@ -920,13 +920,13 @@ internal sealed class SavedPartiesWindow : Window
         }
         else
         {
-            ImGui.TextDisabled("Changes go to tenebris as you make them.");
+            ImGui.TextDisabled("Changes go to pfsear.ch as you make them.");
         }
 
         UiKit.RightAligned("##reload", () =>
         {
             using var disabled = ImRaii.Disabled(this.session.GetSnapshot().Parties.Busy);
-            if (UiKit.IconButton("##reloadparties", FontAwesomeIcon.Redo, "Loads your saved parties from tenebris again, after a change on the website or by someone else."))
+            if (UiKit.IconButton("##reloadparties", FontAwesomeIcon.Redo, "Loads your saved parties from pfsear.ch again, after a change on the website or by someone else."))
             {
                 this.session.LoadParties();
             }

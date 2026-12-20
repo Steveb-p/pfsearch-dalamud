@@ -96,7 +96,7 @@ public static class SeatLayoutPlanner
         if (open.Count <= freeSeats.Count && reservedCount > seatsAfterOpen)
         {
             errors.Add($"{reservedCount} accepted member(s) aren't in the party yet, but only {Math.Max(0, seatsAfterOpen)} seat(s) would be left for them: "
-                       + $"the party and the recruitment's slots don't fit in {seatCount} seats. Someone in the party holds a seat without a tenebris slot; "
+                       + $"the party and the recruitment's slots don't fit in {seatCount} seats. Someone in the party holds a seat without a pfsear.ch slot; "
                        + "give them one (a co-leader can register for a slot), or remove a slot.");
         }
 

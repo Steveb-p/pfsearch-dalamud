@@ -3,11 +3,13 @@
   <!--
     Dalamud.NET.Sdk finds the Dalamud dev files itself: ~/.xlcore/dalamud/Hooks/dev on Linux (XIVLauncher.Core),
     %AppData%\XIVLauncher\addon\Hooks\dev on Windows. Set DALAMUD_HOME to point it elsewhere.
-    The plugin manifest is Tenebris.json next to this file (DalamudPackager prefers it over csproj properties).
+    The plugin manifest is PfSearch.json next to this file (DalamudPackager prefers it over csproj properties).
   -->
   <PropertyGroup>
     <Version>0.1.0.0</Version>
     <RootNamespace>Tenebris</RootNamespace>
+    <!-- The plugin's InternalName, and the name of its dll, manifest and package. -->
+    <AssemblyName>PfSearch</AssemblyName>
     <!-- net10.0-windows targets build on Linux too, they just need the Windows targeting packs. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

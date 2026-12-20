@@ -199,7 +199,7 @@ internal sealed class ListingTracker(
 
         notifications.Enqueue(
             "Party Finder change needed",
-            string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /tenebris and press Apply to Party Finder.",
+            string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /pfsearch and press Apply to Party Finder.",
             NotificationType.Warning);
     }
 
@@ -217,15 +217,15 @@ internal sealed class ListingTracker(
         var asking = fresh.Where(c => c.LikelyIdentities.Any()).ToList();
         var syncable = fresh.Where(c => c.Correction == null && !asking.Contains(c)).ToList();
         var parts = fresh.Where(c => c.Correction != null)
-            .Select(c => $"{c.Short}: press \"Record as {c.Correction!.Job}\" in /tenebris.")
-            .Concat(asking.Select(c => $"{c.Short}: is this {c.LikelyIdentities.First().HeldFor}? Answer in /tenebris, then update tenebris from the game."))
+            .Select(c => $"{c.Short}: press \"Record as {c.Correction!.Job}\" in /pfsearch.")
+            .Concat(asking.Select(c => $"{c.Short}: is this {c.LikelyIdentities.First().HeldFor}? Answer in /pfsearch, then update pfsear.ch from the game."))
             .ToList();
         if (syncable.Count > 0)
         {
-            parts.Insert(0, string.Join(", ", syncable.Select(c => c.Short)) + "; update tenebris from the game (/tenebris sync).");
+            parts.Insert(0, string.Join(", ", syncable.Select(c => c.Short)) + "; update pfsear.ch from the game (/pfsearch sync).");
         }
 
-        notifications.Enqueue("tenebris is out of date", string.Join(" ", parts), NotificationType.Info);
+        notifications.Enqueue("pfsear.ch is out of date", string.Join(" ", parts), NotificationType.Info);
     }
 
     /// <summary>For a member: once when the party's listing starts differing, worded to pass on to the party leader.</summary>

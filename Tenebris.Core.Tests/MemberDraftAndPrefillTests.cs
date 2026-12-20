@@ -101,7 +101,7 @@ public class MemberDraftTests
 
         Assert.False(draft.LedByPartyLeader);
         Assert.Equal("Morwen Ka'lir", draft.PartyLeader!.Name);
-        Assert.Contains("Your tenebris characters aren't loaded yet.", draft.Problems(Now, null));
+        Assert.Contains("Your pfsear.ch characters aren't loaded yet.", draft.Problems(Now, null));
         var request = draft.ToRequest(Now, [new Character { Id = 7, Name = "Clarissa Fenwood", World = "Twintania" }]);
         Assert.Equal(7, request.LeaderCharacterId);
         Assert.Null(request.LeaderCharacter);

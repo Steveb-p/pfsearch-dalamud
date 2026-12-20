@@ -235,7 +235,7 @@ internal sealed class PartyFinderApplier : IDisposable
 
         if (context.Recruitment.IsClosedAt(DateTimeOffset.UtcNow))
         {
-            return new Preconditions("The recruitment is closed in tenebris.", false);
+            return new Preconditions("The recruitment is closed in pfsear.ch.", false);
         }
 
         if (this.condition[ConditionFlag.InCombat] || this.condition[ConditionFlag.BoundByDuty]

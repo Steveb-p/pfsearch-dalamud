@@ -216,7 +216,7 @@ internal sealed class PartyFinderOpener : IDisposable
                     GameUi.TryClick(this.gameGui, PartyFinderUi.LookingForGroupAddon, PartyFinderUi.RecruitMembersButtonId)).ConfigureAwait(false);
                 if (pressed)
                 {
-                    this.log.Debug("Pressed Party Finder → Recruit Members for the Tenebris panel.");
+                    this.log.Debug("Pressed Party Finder → Recruit Members for the pfsear.ch panel.");
                 }
             }
 

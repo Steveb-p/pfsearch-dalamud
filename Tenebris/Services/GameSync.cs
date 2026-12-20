@@ -36,7 +36,7 @@ internal sealed class GameSync(
         if (state != RecruitmentState.Open || recruitment == null)
         {
             return new SyncSource(SyncSourceKind.None,
-                state == RecruitmentState.NoneOpen ? "You have no open recruitment on tenebris." : "tenebris hasn't answered yet.");
+                state == RecruitmentState.NoneOpen ? "You have no open recruitment on pfsear.ch." : "pfsear.ch hasn't answered yet.");
         }
 
         if (recruitment.IsClosedAt(DateTimeOffset.UtcNow))
@@ -150,7 +150,7 @@ internal sealed class GameSync(
         }
 
         session.Sync(draft.ToRequest() with { ListingId = ListingIds.Format(listingId) }, fromCommand
-            ? (outcome, ok) => notifications.Enqueue("Update tenebris from the game", outcome, ok ? NotificationType.Success : NotificationType.Warning)
+            ? (outcome, ok) => notifications.Enqueue("Update pfsear.ch from the game", outcome, ok ? NotificationType.Success : NotificationType.Warning)
             : null);
         return null;
     }

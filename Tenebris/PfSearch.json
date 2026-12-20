@@ -1,0 +1,16 @@
+{
+  "Author": "Paweł Niedzielski",
+  "Name": "pfsear.ch",
+  "Punchline": "Keeps your Party Finder listing in line with who reserved a spot on pfsear.ch.",
+  "Description": "For party leaders filling a Party Finder listing through pfsear.ch. Polls your open pfsear.ch recruitment, lets you accept or decline registrations, and shows what your Party Finder listing should look like: slots reserved for accepted members who aren't in the party yet are omitted, so random players can't take them. Nothing in the game changes until you press \"Apply to Party Finder\".\n\nRequires a plugin token from your pfsear.ch Settings page.",
+  "Tags": [
+    "party finder",
+    "raid",
+    "recruitment",
+    "static"
+  ],
+  "CategoryTags": [
+    "utility"
+  ],
+  "AcceptsFeedback": false
+}

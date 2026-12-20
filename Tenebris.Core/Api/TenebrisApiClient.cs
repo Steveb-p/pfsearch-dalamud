@@ -301,7 +301,7 @@ public sealed class TenebrisApiClient : IDisposable
         catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
         {
             throw new TenebrisApiException(TenebrisErrorKind.Unsupported,
-                "Your tenebris doesn't support changing positions from the plugin yet. Change them on the website.", e.StatusCode, e.ServerError, inner: e);
+                "This pfsear.ch server doesn't support changing positions from the plugin yet. Change them on the website.", e.StatusCode, e.ServerError, inner: e);
         }
 
         using (response)
@@ -367,7 +367,7 @@ public sealed class TenebrisApiClient : IDisposable
         catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
         {
             throw new TenebrisApiException(TenebrisErrorKind.Unsupported,
-                "Your tenebris doesn't support holding slots from the plugin yet. Hold or free them on the website.", e.StatusCode, e.ServerError, inner: e);
+                "This pfsear.ch server doesn't support holding slots from the plugin yet. Hold or free them on the website.", e.StatusCode, e.ServerError, inner: e);
         }
 
         using (response)
@@ -414,7 +414,7 @@ public sealed class TenebrisApiClient : IDisposable
         catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
         {
             throw new TenebrisApiException(TenebrisErrorKind.Unsupported,
-                "Your tenebris doesn't support closing recruitments from the plugin yet. Close it on the website.", e.StatusCode, e.ServerError, inner: e);
+                "This pfsear.ch server doesn't support closing recruitments from the plugin yet. Close it on the website.", e.StatusCode, e.ServerError, inner: e);
         }
 
         using (response)
@@ -443,7 +443,7 @@ public sealed class TenebrisApiClient : IDisposable
     {
         if (string.IsNullOrWhiteSpace(connection.Token))
         {
-            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "Paste your plugin token first (tenebris → Settings → Plugin tokens).");
+            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "Paste your plugin token first (pfsear.ch → Settings → Plugin tokens).");
         }
 
         using var request = new HttpRequestMessage(method, connection.Resolve(path));
@@ -476,11 +476,11 @@ public sealed class TenebrisApiClient : IDisposable
         }
         catch (OperationCanceledException e)
         {
-            throw new TenebrisApiException(TenebrisErrorKind.Timeout, $"tenebris didn't answer within {this.http.Timeout.TotalSeconds:0} s.", inner: e);
+            throw new TenebrisApiException(TenebrisErrorKind.Timeout, $"pfsear.ch didn't answer within {this.http.Timeout.TotalSeconds:0} s.", inner: e);
         }
         catch (HttpRequestException e)
         {
-            throw new TenebrisApiException(TenebrisErrorKind.Network, $"Can't reach tenebris: {e.Message}", inner: e);
+            throw new TenebrisApiException(TenebrisErrorKind.Network, $"Can't reach pfsear.ch: {e.Message}", inner: e);
         }
 
         if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotModified)
@@ -517,24 +517,24 @@ public sealed class TenebrisApiClient : IDisposable
         return status switch
         {
             HttpStatusCode.Unauthorized => new TenebrisApiException(TenebrisErrorKind.Unauthorized,
-                "Token invalid or revoked. Create a new one on your tenebris Settings page and paste it here.", status, serverError),
+                "Token invalid or revoked. Create a new one on your pfsear.ch Settings page and paste it here.", status, serverError),
             HttpStatusCode.Forbidden => new TenebrisApiException(TenebrisErrorKind.Forbidden,
-                serverError ?? "Not allowed: the recruitment isn't led by the token's owner, or the owner isn't a member of the Tenebris Discord server.",
+                serverError ?? "Not allowed: the recruitment isn't led by the token's owner, or the owner isn't a member of the pfsear.ch Discord server.",
                 status, serverError),
             HttpStatusCode.NotFound => new TenebrisApiException(TenebrisErrorKind.NotFound,
                 serverError ?? "No such registration.", status, serverError),
             HttpStatusCode.Conflict => new TenebrisApiException(TenebrisErrorKind.Conflict,
                 serverError ?? "That conflicts with the recruitment's current state (it may have closed).", status, serverError),
             HttpStatusCode.BadRequest or HttpStatusCode.UnsupportedMediaType => new TenebrisApiException(TenebrisErrorKind.BadRequest,
-                $"tenebris couldn't read the request ({code}{(serverError != null ? $": {serverError}" : "")}). That's a bug in the plugin; please report it.",
+                $"pfsear.ch couldn't read the request ({code}{(serverError != null ? $": {serverError}" : "")}). That's a bug in the plugin; please report it.",
                 status, serverError),
             HttpStatusCode.UnprocessableEntity => new TenebrisApiException(TenebrisErrorKind.Invalid,
                 violations.Count > 0
-                    ? "tenebris didn't take it: " + string.Join(" ", violations.Select(v => $"{v.Path}: {v.Message}"))
-                    : serverError ?? "tenebris didn't take the request.",
+                    ? "pfsear.ch didn't take it: " + string.Join(" ", violations.Select(v => $"{v.Path}: {v.Message}"))
+                    : serverError ?? "pfsear.ch didn't take the request.",
                 status, serverError, violations: violations),
             _ => new TenebrisApiException(TenebrisErrorKind.Server,
-                $"tenebris answered {code} {response.ReasonPhrase}" + (serverError != null ? $": {serverError}" : "."), status, serverError),
+                $"pfsear.ch answered {code} {response.ReasonPhrase}" + (serverError != null ? $": {serverError}" : "."), status, serverError),
         };
     }
 
@@ -557,12 +557,12 @@ public sealed class TenebrisApiClient : IDisposable
         {
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             var value = await JsonSerializer.DeserializeAsync<T>(stream, TenebrisJson.Options, cancellationToken).ConfigureAwait(false);
-            return value ?? throw new TenebrisApiException(TenebrisErrorKind.InvalidResponse, "tenebris sent an empty response.", response.StatusCode);
+            return value ?? throw new TenebrisApiException(TenebrisErrorKind.InvalidResponse, "pfsear.ch sent an empty response.", response.StatusCode);
         }
         catch (JsonException e)
         {
             throw new TenebrisApiException(TenebrisErrorKind.InvalidResponse,
-                "tenebris sent something that isn't the expected JSON. Is the URL right?", response.StatusCode, inner: e);
+                "pfsear.ch sent something that isn't the expected JSON. Is the URL right?", response.StatusCode, inner: e);
         }
     }
 }

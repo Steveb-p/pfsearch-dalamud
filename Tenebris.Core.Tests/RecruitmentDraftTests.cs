@@ -386,7 +386,7 @@ public class RecruitmentDraftTests
         IReadOnlyList<Character> characters =
         [
             new Character { Id = 7, Name = "Tessa Ulmo", World = "Omega" },
-            new Character { Id = 8, Name = "tessa ulmo", World = "TWINTANIA" },
+            new Character { Id = 8, Name = "Tessa ulmo", World = "TWINTANIA" },
         ];
 
         Assert.Equal(8, draft.FindLeaderCharacter(characters)!.Id);
@@ -398,7 +398,7 @@ public class RecruitmentDraftTests
         var draft = Build(TypicalListing());
         IReadOnlyList<Character> others = [new Character { Id = 7, Name = "Tessa Ulmo", World = "Omega" }];
 
-        Assert.Contains(draft.Problems(Now, others), p => p.Contains("isn't one of your characters on tenebris"));
+        Assert.Contains(draft.Problems(Now, others), p => p.Contains("isn't one of your characters on pfsear.ch"));
         Assert.Contains(draft.Problems(Now, null), p => p.Contains("aren't loaded yet"));
         Assert.Empty(draft.Problems(Now, Claimed));
     }

@@ -58,8 +58,8 @@ public sealed record SeatJob(string? Job, bool FromListing, string? CurrentJob)
         }
 
         problem = this.FromListing
-            ? $"{member.NameWithWorld} is registered in the listing as {this.Job}, which a tenebris slot can't take."
-            : $"{member.NameWithWorld} is on {this.Job ?? "a non-combat job"}, which a tenebris slot can't take. Ask them to switch to a level-capped combat job, then try again.";
+            ? $"{member.NameWithWorld} is registered in the listing as {this.Job}, which a pfsear.ch slot can't take."
+            : $"{member.NameWithWorld} is on {this.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Ask them to switch to a level-capped combat job, then try again.";
         return null;
     }
 }

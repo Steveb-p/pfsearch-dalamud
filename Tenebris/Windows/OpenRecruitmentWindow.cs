@@ -36,7 +36,7 @@ internal sealed class OpenRecruitmentWindow : Window
     private bool openAnother;
 
     public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory)
-        : base("Open a tenebris recruitment from your listing###TenebrisOpenRecruitment")
+        : base("Open a pfsear.ch recruitment from your listing###TenebrisOpenRecruitment")
     {
         this.config = config;
         this.session = session;
@@ -81,14 +81,14 @@ internal sealed class OpenRecruitmentWindow : Window
     {
         if (this.draft is not { } d)
         {
-            ImGui.TextDisabled("Nothing drafted. Use \"Open from my listing\" in the Tenebris window.");
+            ImGui.TextDisabled("Nothing drafted. Use \"Open from my listing\" in the pfsear.ch window.");
             return;
         }
 
         var snapshot = this.session.GetSnapshot();
         if (snapshot.Join.Succeeded)
         {
-            ImGui.TextColored(UiKit.Green, "You co-lead it now. The Tenebris window is following it.");
+            ImGui.TextColored(UiKit.Green, "You co-lead it now. The pfsear.ch window is following it.");
             if (ImGui.Button("Close"))
             {
                 this.IsOpen = false;
@@ -99,7 +99,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
         if (snapshot.Create.Succeeded)
         {
-            ImGui.TextColored(ImGuiColors.HealerGreen, "Recruitment opened. The Tenebris window is following it now.");
+            ImGui.TextColored(ImGuiColors.HealerGreen, "Recruitment opened. The pfsear.ch window is following it now.");
             if (ImGui.Button("Close"))
             {
                 this.IsOpen = false;
@@ -177,14 +177,14 @@ internal sealed class OpenRecruitmentWindow : Window
         var owner = d.ListingOwner.NameWithWorld;
         if (lookup.Busy)
         {
-            UiText.Wrapped(UiKit.Grey, $"Checking whether {owner}'s listing already recruits on tenebris…");
+            UiText.Wrapped(UiKit.Grey, $"Checking whether {owner}'s listing already recruits on pfsear.ch…");
             ImGui.Spacing();
             return;
         }
 
         if (lookup.Error != null)
         {
-            UiText.Error($"Couldn't check whether {owner}'s listing already recruits on tenebris: {lookup.Error}");
+            UiText.Error($"Couldn't check whether {owner}'s listing already recruits on pfsear.ch: {lookup.Error}");
             this.DrawCheckAgain(d);
             ImGui.Spacing();
             return;
@@ -198,14 +198,14 @@ internal sealed class OpenRecruitmentWindow : Window
         if (found.Recruitments.Count == 0)
         {
             UiText.Wrapped(UiKit.Grey, found.OthersHidden
-                ? $"{owner}'s listing already recruits on tenebris, in a recruitment you can't see. Ask its leaders to make you a co-leader, or open another below."
-                : $"No tenebris recruitment for {owner}'s listing yet.");
+                ? $"{owner}'s listing already recruits on pfsear.ch, in a recruitment you can't see. Ask its leaders to make you a co-leader, or open another below."
+                : $"No pfsear.ch recruitment for {owner}'s listing yet.");
             this.DrawCheckAgain(d);
             ImGui.Spacing();
             return;
         }
 
-        UiKit.Section("Already on tenebris", $"for {owner}'s listing");
+        UiKit.Section("Already on pfsear.ch", $"for {owner}'s listing");
         foreach (var recruitment in found.Recruitments)
         {
             using var id = ImRaii.PushId(recruitment.Id.ToString());
@@ -228,7 +228,7 @@ internal sealed class OpenRecruitmentWindow : Window
             this.LookUp(d);
         }
 
-        UiKit.Tooltip("Asks tenebris again which recruitments are open for this listing.");
+        UiKit.Tooltip("Asks pfsear.ch again which recruitments are open for this listing.");
     }
 
     /// <summary>One recruitment open for the listing: who runs it, how full it is, and joining it as a co-leader.</summary>
@@ -238,7 +238,7 @@ internal sealed class OpenRecruitmentWindow : Window
         ImGui.SameLine();
         if (recruitment.ExactListing)
         {
-            UiKit.Chip("this listing", UiKit.Green, "tenebris has this very listing's id for it.");
+            UiKit.Chip("this listing", UiKit.Green, "pfsear.ch has this very listing's id for it.");
         }
         else
         {
@@ -272,7 +272,7 @@ internal sealed class OpenRecruitmentWindow : Window
             }
 
             UiKit.Tooltip("You run it with its leaders: accept and decline members, and keep the listing in line with it.\n"
-                          + "The Tenebris window follows it from then on.");
+                          + "The pfsear.ch window follows it from then on.");
             ImGui.SameLine();
         }
 
@@ -356,14 +356,14 @@ internal sealed class OpenRecruitmentWindow : Window
         if (!d.LedByPartyLeader && characters != null && d.FindLeaderCharacter(characters) is { } character)
         {
             ImGui.SameLine();
-            UiKit.Chip($"tenebris character #{character.Id}", UiKit.Green);
+            UiKit.Chip($"pfsear.ch character #{character.Id}", UiKit.Green);
         }
 
         using (ImRaii.PushIndent(LabelWidth, false))
         {
             if (d.LedByPartyLeader)
             {
-                UiText.Wrapped(UiKit.Grey, "The party's leader. Whoever claimed that character on tenebris leads it, or the character itself, "
+                UiText.Wrapped(UiKit.Grey, "The party's leader. Whoever claimed that character on pfsear.ch leads it, or the character itself, "
                                            + "by name, if nobody did. You co-lead it either way.");
             }
             else
@@ -379,7 +379,7 @@ internal sealed class OpenRecruitmentWindow : Window
                     this.Redraft(d, leadYourself);
                 }
 
-                UiKit.Tooltip($"You lead it on tenebris, and {d.PartyLeader.NameWithWorld} is in it as a member of the party.\n"
+                UiKit.Tooltip($"You lead it on pfsear.ch, and {d.PartyLeader.NameWithWorld} is in it as a member of the party.\n"
                               + "For when they would rather not lead it.");
                 if (this.redraftError != null)
                 {
@@ -462,7 +462,7 @@ internal sealed class OpenRecruitmentWindow : Window
             if (slot.Jobs.Count == 0)
             {
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(UiKit.Red, "no tenebris job");
+                ImGui.TextColored(UiKit.Red, "no pfsear.ch job");
             }
             else
             {
@@ -551,7 +551,7 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         UiText.Wrapped(d.HoldRest == null ? UiKit.Orange : ImGui.GetStyle().Colors[(int)ImGuiCol.Text],
-            $"Your listing leaves {d.HeldSlots.Count} seat(s) out: {StandardHolds.Describe(d.HeldSlots)}. Hold them on tenebris for the rest of your party?");
+            $"Your listing leaves {d.HeldSlots.Count} seat(s) out: {StandardHolds.Describe(d.HeldSlots)}. Hold them on pfsear.ch for the rest of your party?");
         if (ImGui.RadioButton("Yes, hold them", d.HoldRest == true))
         {
             d.HoldRest = true;
@@ -667,12 +667,12 @@ internal sealed class OpenRecruitmentWindow : Window
         var characters = snapshot.Me?.Characters;
         if (characters == null)
         {
-            ImGui.TextDisabled(snapshot.MeBusy ? "Checking your tenebris characters…" : snapshot.MeError ?? "Your tenebris characters aren't loaded.");
+            ImGui.TextDisabled(snapshot.MeBusy ? "Checking your pfsear.ch characters…" : snapshot.MeError ?? "Your pfsear.ch characters aren't loaded.");
         }
         else if (d.FindLeaderCharacter(characters) == null)
         {
-            UiText.Wrapped(UiKit.Orange, $"{d.Leader.NameWithWorld} isn't claimed on your tenebris account. Claim it there, then press \"Check again\".");
-            if (ImGui.SmallButton("Open tenebris"))
+            UiText.Wrapped(UiKit.Orange, $"{d.Leader.NameWithWorld} isn't claimed on your pfsear.ch account. Claim it there, then press \"Check again\".");
+            if (ImGui.SmallButton("Open pfsear.ch"))
             {
                 Util.OpenLink(this.config.GetWebsiteUrl());
             }

@@ -49,7 +49,7 @@ public static class Reconciler
 
         if (recruitment.IsClosed)
         {
-            warnings.Add("This recruitment is closed in tenebris.");
+            warnings.Add("This recruitment is closed in pfsear.ch.");
         }
 
         var ordered = recruitment.Slots.OrderBy(s => s.Position).ToList();
@@ -94,7 +94,7 @@ public static class Reconciler
                 }
 
                 staleOccupant = occupant.NameWithWorld;
-                syncHints.Add($"{occupant.NameWithWorld} ({occupant.Job}) left the party, but tenebris still has them in slot {Label(slot.Position)}; it's treated as open. Update tenebris from the game to sync it.");
+                syncHints.Add($"{occupant.NameWithWorld} ({occupant.Job}) left the party, but pfsear.ch still has them in slot {Label(slot.Position)}; it's treated as open. Update pfsear.ch from the game to sync it.");
             }
 
             if (accepted == null)

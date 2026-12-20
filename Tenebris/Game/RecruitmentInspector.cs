@@ -49,7 +49,7 @@ internal static unsafe class RecruitmentInspector
         // The private listing's password: the raw value, what the plugin reads it as, and what the window shows.
         var privacy = PartyFinderUi.DecodePassword(r->Password);
         lines.Add($"Password raw={r->Password} (0x{r->Password:X4}) -> " + (privacy.IsPrivate
-            ? $"private, password {privacy.Password}" + (privacy.Password is { } number && ListingPassword.IsTenebrisPassword(number) ? "" : " (set in game, not a tenebris password)")
+            ? $"private, password {privacy.Password}" + (privacy.Password is { } number && ListingPassword.IsTenebrisPassword(number) ? "" : " (set in game, not a pfsear.ch password)")
             : "not private"));
         var window = (AddonLookingForGroupCondition*)GameUi.GetReadyAddon(gameGui, PartyFinderUi.ConditionAddon);
         if (window == null)

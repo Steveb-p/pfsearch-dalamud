@@ -86,7 +86,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
             {
                 case SlotKind.Seated when !desired.IsRosterMember && !desired.IsOccupant:
                     changes.Add(new StaleChange(StaleKind.JoinedOpenSlot, desired.Position,
-                        $"{name} ({desired.MemberJob}) joined into {SlotName(desired.Position)}; tenebris still shows it open",
+                        $"{name} ({desired.MemberJob}) joined into {SlotName(desired.Position)}; pfsear.ch still shows it open",
                         $"{desired.MemberName} joined", $"joined|{name}|{desired.Position}")
                     {
                         Identities = HeldFor(desired.MemberName!, desired.MemberWorld!),
@@ -95,7 +95,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
 
                 case SlotKind.Seated when desired.IsOccupant && slot?.Occupant is { Held: true, InParty: false }:
                     changes.Add(new StaleChange(StaleKind.NotJoinedOnTenebris, desired.Position,
-                        $"{name} ({SlotName(desired.Position)}) is in the party; tenebris says not joined yet",
+                        $"{name} ({SlotName(desired.Position)}) is in the party; pfsear.ch says not joined yet",
                         $"{desired.MemberName} is in the party", $"not-joined|{name}"));
                     break;
 
@@ -103,7 +103,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                     if (!accepted.InParty)
                     {
                         changes.Add(new StaleChange(StaleKind.NotJoinedOnTenebris, desired.Position,
-                            $"{name} ({SlotName(desired.Position)}) is in the party; tenebris says not joined yet",
+                            $"{name} ({SlotName(desired.Position)}) is in the party; pfsear.ch says not joined yet",
                             $"{desired.MemberName} is in the party", $"not-joined|{name}"));
                     }
 
@@ -112,7 +112,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                     {
                         var slotJobs = PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs);
                         changes.Add(new StaleChange(StaleKind.OtherSeat, desired.Position,
-                            $"{name} sits in the party as {seatJob}, which {SlotName(desired.Position)} ({slotJobs}) doesn't take; tenebris has them there as {accepted.Job}",
+                            $"{name} sits in the party as {seatJob}, which {SlotName(desired.Position)} ({slotJobs}) doesn't take; pfsear.ch has them there as {accepted.Job}",
                             $"{desired.MemberName} is on {seatJob}", $"other-seat|{name}|{seatJob}",
                             new JobCorrection(accepted.Id, name, seatJob, SlotName(desired.Position), slotJobs)));
                     }
@@ -121,20 +121,20 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
 
                 case SlotKind.Reserved when slot?.Accepted is { InParty: true } || slot?.Occupant is { Held: true, InParty: true }:
                     changes.Add(new StaleChange(StaleKind.LeftOnTenebris, desired.Position,
-                        $"{desired.Member} ({SlotName(desired.Position)}) isn't in the party; tenebris says they are",
+                        $"{desired.Member} ({SlotName(desired.Position)}) isn't in the party; pfsear.ch says they are",
                         $"{desired.MemberName ?? desired.Member} left", $"left|{desired.Member}"));
                     break;
 
                 case SlotKind.Open when desired.StaleOccupant != null:
                     changes.Add(new StaleChange(StaleKind.OccupantLeft, desired.Position,
-                        $"{desired.StaleOccupant} left the party; tenebris still shows them in {SlotName(desired.Position)}",
+                        $"{desired.StaleOccupant} left the party; pfsear.ch still shows them in {SlotName(desired.Position)}",
                         $"{slot?.Occupant?.Name ?? desired.StaleOccupant} left", $"occupant-left|{desired.StaleOccupant}"));
                     break;
 
                 case SlotKind.Open when heldListing:
                     changes.Add(new StaleChange(StaleKind.OpenInPrivateListing, desired.Position,
-                        $"{SlotName(desired.Position)} ({PartyFinderSlotMask.DescribeCodes(desired.AcceptedJobs)}) is open for anyone on tenebris, but your listing is private: a sync holds it for whoever has the password",
-                        $"{SlotName(desired.Position)} is open on tenebris but private in game", $"private-open|{desired.Position}"));
+                        $"{SlotName(desired.Position)} ({PartyFinderSlotMask.DescribeCodes(desired.AcceptedJobs)}) is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password",
+                        $"{SlotName(desired.Position)} is open on pfsear.ch but private in game", $"private-open|{desired.Position}"));
                     break;
             }
         }
@@ -142,7 +142,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
         foreach (var member in result.UnplacedMembers)
         {
             changes.Add(new StaleChange(StaleKind.NoSlot, null,
-                $"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party, but tenebris has no slot for them",
+                $"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party, but pfsear.ch has no slot for them",
                 $"{member.Name} joined", $"no-slot|{member.NameWithWorld}")
             {
                 Identities = HeldFor(member.Name, member.World),

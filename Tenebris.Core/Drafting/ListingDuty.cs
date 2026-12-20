@@ -42,7 +42,7 @@ public static class ListingDuty
             dutyId,
             name,
             name == null
-                ? $"ContentFinderCondition {id}, which the game's sheets don't name; sent as it is (tenebris ignores one it doesn't know)."
+                ? $"ContentFinderCondition {id}, which the game's sheets don't name; sent as it is (pfsear.ch ignores one it doesn't know)."
                 : $"ContentFinderCondition {id}.");
     }
 

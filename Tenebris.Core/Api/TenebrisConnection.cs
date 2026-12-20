@@ -31,7 +31,7 @@ public sealed record TenebrisConnection(string BaseUrl, string Token)
     {
         if (!this.TryGetBaseUri(out var baseUri))
         {
-            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "The tenebris URL override isn't a valid http(s) URL (e.g. http://localhost:8124). Clear it to use the server's.");
+            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "The pfsear.ch URL override isn't a valid http(s) URL (e.g. http://localhost:8124). Clear it to use the server's.");
         }
 
         var root = baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/');

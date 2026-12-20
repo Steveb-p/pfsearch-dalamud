@@ -268,7 +268,7 @@ public class ListingPasswordTests
     [InlineData(999)]
     [InlineData(12345)]
     public void ARawValueOutsideTheRangeWasSetInGame(int raw)
-        => Assert.Equal("The listing's password was set in game, not by tenebris: set the recruitment's 4271",
+        => Assert.Equal("The listing's password was set in game, not by pfsear.ch: set the recruitment's 4271",
             ListingPassword.Compare("4271", new ListingPrivacy(true, raw))!.Description);
 
     [Theory]

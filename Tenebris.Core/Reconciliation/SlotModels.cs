@@ -99,7 +99,7 @@ public sealed record DesiredSlot
 
     public string Describe() => this.Kind switch
     {
-        SlotKind.Open when this.StaleOccupant != null => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)} ({this.StaleOccupant} left; sync tenebris)",
+        SlotKind.Open when this.StaleOccupant != null => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)} ({this.StaleOccupant} left; sync pfsear.ch)",
         SlotKind.Open => $"open for {PartyFinderSlotMask.DescribeCodes(this.AcceptedJobs)}",
         SlotKind.Seated when this.IsRosterMember || this.IsOccupant => $"{this.MemberNameWithWorld} ({this.MemberJob}) is in the party",
         SlotKind.Seated => $"taken by {this.MemberNameWithWorld} ({this.MemberJob ?? "?"}), not on the roster",

@@ -5,24 +5,24 @@ Screenshots of the plugin's windows drawn outside the game:
 - `recruitment.png`: the main window's Recruitment tab, with the slots, their positions, and pending registrations.
 - `hold.png`: holding an open slot for someone from the slots table.
 - `change-held.png`: changing who a held slot is held for (their name, world and jobs) from the slots table.
-- `party-finder.png`: the Party Finder tab, comparing the listing and tenebris with the party.
+- `party-finder.png`: the Party Finder tab, comparing the listing and pfsear.ch with the party.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
 - `none.png`: the main window with no recruitment open.
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
-- `open-party.png`: the same, holding them for a saved party picked from tenebris: three of its members coming, each
+- `open-party.png`: the same, holding them for a saved party picked from pfsear.ch: three of its members coming, each
   held their seat by name with the jobs of theirs it takes, and one not (a guest takes his seat), his tooltip shown.
-- `open-found.png`: a member of the party opening one for its leader's listing, which already recruits on tenebris:
+- `open-found.png`: a member of the party opening one for its leader's listing, which already recruits on pfsear.ch:
   one recruitment to join as a co-leader (its button hovered), an older one for the leader's previous listing that
-  tenebris doesn't see you in the party of, and the form folded away.
+  pfsear.ch doesn't see you in the party of, and the form folded away.
 - `criteria-party.png`: the compact panel beside Recruitment Criteria with no recruitment open, setting the seats up
   for a saved party: a seat omitted for each member coming, the rest open, with the write button's tooltip.
 - `parties-members.png`: the Saved parties window, changing a member of a party: their jobs in the order they'd
   rather play them, and their position.
 - `parties-sharing.png`: the same window's "Who has it" tab, with a co-owner and a member, a new invite link shown
   once, the form to make another (its button's tooltip shown), and the links still waiting.
-- `private-sync.png`: the Party Finder tab while the listing is private and tenebris still has its seats open.
+- `private-sync.png`: the Party Finder tab while the listing is private and pfsear.ch still has its seats open.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
 does (`JobIconSet`). The windows follow Dalamud's default style as it looks in game, with the plugin's own colours (`UiKit`), and the

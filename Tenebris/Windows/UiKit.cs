@@ -246,14 +246,14 @@ internal static class UiText
     /// <summary>A small "tenebris" button that opens a tenebris page in the browser, with the URL as its tooltip.</summary>
     public static void OpenInBrowserButton(string url)
     {
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "tenebris"))
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "pfsear.ch"))
         {
             Util.OpenLink(url);
         }
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Opens this recruitment on the tenebris website:\n" + url);
+            ImGui.SetTooltip("Opens this recruitment on the pfsear.ch website:\n" + url);
         }
     }
 
