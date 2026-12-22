@@ -40,6 +40,9 @@ The plugin was called Tenebris before (`/tenebris`, InternalName `Tenebris`). Da
 plugin: install it from the repository and remove Tenebris. On its first start it takes over Tenebris's settings
 (`pluginConfigs/Tenebris.json`), token included, so there's nothing to set up again.
 
+Its InternalName is `PfSearchCompanion`, not `PfSearch` as in 0.2.0: Dalamud's own repository has a `PFSearch`, and
+Dalamud leaves a plugin with the same name, in any case, out of every other repository.
+
 ## Policy note (read this before changing anything)
 
 Dalamud's plugin rules forbid interacting with the game server automatically ("polling data or making requests
@@ -83,7 +86,7 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
    recruitment open (pfsear.ch closes one by itself an hour after its start without one). It sends `If-None-Match`, so
    an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
-The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/PfSearch.json` on
+The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/PfSearchCompanion.json` on
 XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
 
 ## Using it
@@ -482,8 +485,8 @@ Requirements:
   Set `DALAMUD_HOME` to use another folder. This repository targets **Dalamud API 15** (`Dalamud.NET.Sdk/15.0.0`).
 
 ```sh
-dotnet build Tenebris.slnx              # Debug: Tenebris/bin/x64/Debug/PfSearch.dll
-dotnet build Tenebris.slnx -c Release   # Release: also Tenebris/bin/x64/Release/PfSearch/latest.zip
+dotnet build Tenebris.slnx              # Debug: Tenebris/bin/x64/Debug/PfSearchCompanion.dll
+dotnet build Tenebris.slnx -c Release   # Release: also Tenebris/bin/x64/Release/PfSearchCompanion/latest.zip
 dotnet test Tenebris.slnx               # unit tests (no game needed)
 ```
 
@@ -491,7 +494,7 @@ Projects:
 
 | Project | What |
 |---|---|
-| `Tenebris` | The plugin (`PfSearch.dll`): window, party reading, Party Finder applier, debug logger. |
+| `Tenebris` | The plugin (`PfSearchCompanion.dll`): window, party reading, Party Finder applier, debug logger. |
 | `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
 | `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
 
@@ -507,8 +510,8 @@ Dalamud installs pfsear.ch from `/xlplugins` and keeps it up to date. A GitHub r
    page), and publish it.
 
 The **Release** workflow then checks the tag against the project's version, builds and tests the plugin, attaches
-`PfSearch-0.2.0.zip` to the release, and uploads it, with its `PfSearch.json` and the release's notes (Dalamud's
-changelog), to each pfsear.ch server set up for it: the `production` and
+`PfSearchCompanion-0.2.0.zip` to the release, and uploads it, with its `PfSearchCompanion.json` and the release's
+notes (Dalamud's changelog), to each pfsear.ch server set up for it: the `production` and
 `test` environments, each with a `TENEBRIS_URL` variable and a `TENEBRIS_RELEASE_TOKEN` secret (tenebris-server's
 `docs/plugin-releases.md` says how to make the token). A server that isn't set up is skipped with a warning.
 
@@ -538,8 +541,8 @@ It builds into a temporary folder, so the `bin/` folders a dev plugin loads from
 
 1. Build (Debug is fine).
 2. In game: `/xlsettings` → **Experimental** → **Dev Plugin Locations**, add the full path to the built
-   `PfSearch.dll`. Dalamud runs under Wine there, so use the Wine path to your Linux file system, e.g.
-   `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\Tenebris\bin\x64\Debug\PfSearch.dll`. Save.
+   `PfSearchCompanion.dll`. Dalamud runs under Wine there, so use the Wine path to your Linux file system, e.g.
+   `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\Tenebris\bin\x64\Debug\PfSearchCompanion.dll`. Save.
 3. `/xlplugins` → **Dev Tools** → **Installed Dev Plugins**, enable **pfsear.ch**. Rebuild and use the reload button
    to pick up changes.
 

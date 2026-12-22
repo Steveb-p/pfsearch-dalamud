@@ -165,7 +165,7 @@ internal sealed class TenebrisSession : IDisposable
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        this.api = new TenebrisApiClient(handler, $"PfSearch-Dalamud/{version}");
+        this.api = new TenebrisApiClient(handler, $"PfSearchCompanion-Dalamud/{version}");
         this.poller = new RecruitmentPoller(this.api, this.GetPollTarget);
         this.poller.OnUpdated += this.OnPollUpdated;
         this.poller.Start();

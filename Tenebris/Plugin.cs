@@ -32,7 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ICommandManager commandManager;
     private readonly IFramework framework;
     private readonly Configuration config;
-    private readonly WindowSystem windowSystem = new("PfSearch");
+    private readonly WindowSystem windowSystem = new("PfSearchCompanion");
     private readonly NotificationService notifications;
     private readonly TenebrisSession session;
     private readonly ListingTracker tracker;

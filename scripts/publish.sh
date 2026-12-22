@@ -82,9 +82,9 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 echo "Building $version..." >&2
 dotnet build "$root/Tenebris/Tenebris.csproj" -c Release -nologo -v:q -p:Version="$assembly_version" -p:OutputPath="$out/bin/" >&2
-zip=$out/bin/PfSearch/latest.zip
+zip=$out/bin/PfSearchCompanion/latest.zip
 [[ -f $zip ]] || die "the build made no $zip"
-unzip -p "$zip" PfSearch.json >"$out/manifest.json"
+unzip -p "$zip" PfSearchCompanion.json >"$out/manifest.json"
 built=$(jq -r .AssemblyVersion "$out/manifest.json")
 [[ $built == "$assembly_version" ]] || die "the build's manifest says $built, not $assembly_version"
 
