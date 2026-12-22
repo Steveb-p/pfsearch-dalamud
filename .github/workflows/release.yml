@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release's tag, like v0.1.0
+        description: An existing release's tag, like v0.1.0, to upload again. For a new version, publish a release instead.
         required: true
 
 env:
@@ -33,6 +33,19 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Check the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags are v<major>.<minor>.<patch>, like v0.1.0; got ${TAG}."
+            exit 1
+          fi
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            echo "::error::There's no release ${TAG}. To release a new version, publish a GitHub release with that tag; running this by hand only uploads an existing one again."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
@@ -41,10 +54,6 @@ jobs:
         id: version
         run: |
           version="${TAG#v}"
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Release tags are v<major>.<minor>.<patch>, like v0.1.0; got ${TAG}."
-            exit 1
-          fi
           project=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Tenebris/Tenebris.csproj)
           if [[ "$project" != "${version}.0" ]]; then
             echo "::error file=Tenebris/Tenebris.csproj::Tenebris.csproj has Version ${project}. Set it to ${version}.0 before releasing ${TAG}."
