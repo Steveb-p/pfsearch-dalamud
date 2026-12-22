@@ -171,6 +171,9 @@ internal sealed class TenebrisSession : IDisposable
         this.poller.Start();
     }
 
+    /// <summary>The client, for the services that keep their own state (<see cref="ListImportSession"/>).</summary>
+    public TenebrisApiClient Api => this.api;
+
     public SessionSnapshot GetSnapshot()
     {
         lock (this.gate)

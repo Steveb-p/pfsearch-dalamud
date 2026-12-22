@@ -89,6 +89,12 @@ internal sealed class MainWindow : Window, IDisposable
     /// <summary>Opens the Saved parties window.</summary>
     public Action? OpenSavedParties { get; set; }
 
+    /// <summary>Opens the window that imports the friend list and blacklist from the game.</summary>
+    public Action? OpenImport { get; set; }
+
+    /// <summary>What the marks in the game's Friend List go by, for the debug section.</summary>
+    public Func<List<string>>? DumpFriendListRows { get; set; }
+
     public void Dispose()
     {
     }
@@ -240,9 +246,15 @@ internal sealed class MainWindow : Window, IDisposable
             }
 
             ImGui.SameLine();
+            if (UiKit.IconButton("##import", FontAwesomeIcon.UserPlus, "Import from the game: add your friend list or blacklist there to yours on pfsear.ch."))
+            {
+                this.OpenImport?.Invoke();
+            }
+
+            ImGui.SameLine();
             this.panels.DrawRefreshButton();
             ImGui.SameLine();
-            this.panels.DrawBackgroundChecksToggle($"Auto-refresh every {this.config.GetPollIntervalSeconds()} s");
+            this.panels.DrawBackgroundChecksToggle("Auto-refresh");
         });
     }
 
@@ -980,6 +992,16 @@ internal sealed class MainWindow : Window, IDisposable
             UiText.Warning($"Couldn't look the listings up: {lookupError}");
         }
 
+        UiKit.Section("Friend List");
+        var markFriends = this.config.MarkListedFriends;
+        if (ImGui.Checkbox("Mark who's on my pfsear.ch friend list", ref markFriends))
+        {
+            this.config.MarkListedFriends = markFriends;
+            this.saveConfig();
+        }
+
+        UiKit.Hint("A badge beside each of them in the game's Friend List. Nothing about your friends is sent for it.");
+
         UiKit.Section("Compact panel");
         var companion = this.config.ShowNextToPartyFinder;
         if (ImGui.Checkbox("Show it next to my party's Party Finder windows", ref companion))
@@ -1130,6 +1152,15 @@ internal sealed class MainWindow : Window, IDisposable
         if (ImGui.Button("Dump Party Finder rows"))
         {
             foreach (var line in PartyFinderRows.Dump(this.gameGui, this.listingBrowser.Lookups))
+            {
+                this.callbackLogger.Add(line);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Dump Friend List rows"))
+        {
+            foreach (var line in this.DumpFriendListRows?.Invoke() ?? [])
             {
                 this.callbackLogger.Add(line);
             }

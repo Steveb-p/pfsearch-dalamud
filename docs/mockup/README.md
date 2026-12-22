@@ -25,6 +25,13 @@ Screenshots of the plugin's windows drawn outside the game:
   rather play them, and their position.
 - `parties-sharing.png`: the same window's "Who has it" tab, with a co-owner and a member, a new invite link shown
   once, the form to make another (its button's tooltip shown), and the links still waiting.
+- `friends.png`: the import window's Friend list tab, picking friends from the game to add to the friend list on
+  pfsear.ch, with those on it, on the blacklist (the tooltip of its × shown) or the player's own marked.
+- `friends-importing.png`: the same while pfsear.ch looks them up.
+- `friends-done.png`: the same once it's done, with one the Lodestone doesn't have.
+- `friends-empty.png`: the same before the game has loaded the friend list.
+- `blacklist.png`, `blacklist-empty.png`: its Blacklist tab, and that before the game's Blacklist window was open.
+- `friend-list.png`: the game's Friend List, approximated, with the badges on those on the friend list on pfsear.ch.
 - `private-sync.png`: the Party Finder tab while the listing is private and pfsear.ch still has its seats open.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
@@ -46,6 +53,13 @@ google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --wind
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1340,660 --screenshot=$PWD/docs/mockup/compact.png "file://$PWD/docs/mockup/mockup.html?shot=compact"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=880,860 --screenshot=$PWD/docs/mockup/parties-members.png "file://$PWD/docs/mockup/mockup.html?shot=parties-members"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=880,700 --screenshot=$PWD/docs/mockup/parties-sharing.png "file://$PWD/docs/mockup/mockup.html?shot=parties-sharing"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=760,630 --screenshot=$PWD/docs/mockup/friends.png "file://$PWD/docs/mockup/mockup.html?shot=friends"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=600,710 --screenshot=$PWD/docs/mockup/friends-importing.png "file://$PWD/docs/mockup/mockup.html?shot=friends-importing"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=600,690 --screenshot=$PWD/docs/mockup/friends-done.png "file://$PWD/docs/mockup/mockup.html?shot=friends-done"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=600,460 --screenshot=$PWD/docs/mockup/friends-empty.png "file://$PWD/docs/mockup/mockup.html?shot=friends-empty"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=600,460 --screenshot=$PWD/docs/mockup/blacklist.png "file://$PWD/docs/mockup/mockup.html?shot=blacklist"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=600,340 --screenshot=$PWD/docs/mockup/blacklist-empty.png "file://$PWD/docs/mockup/mockup.html?shot=blacklist-empty"
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=520,440 --screenshot=$PWD/docs/mockup/friend-list.png "file://$PWD/docs/mockup/mockup.html?shot=friend-list"
 ```
 
 `icons/` and `data.js` are extracted from the game, so they're git-ignored; the screenshots contain game icons too.

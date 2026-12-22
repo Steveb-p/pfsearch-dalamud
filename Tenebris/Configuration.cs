@@ -75,6 +75,9 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool MarkRecruitingListings { get; set; } = true;
 
+    /// <summary>Mark the friends on the token owner's friend list on pfsear.ch in the game's Friend List.</summary>
+    public bool MarkListedFriends { get; set; } = true;
+
     public bool NotifyToast { get; set; } = true;
 
     public bool NotifyChat { get; set; } = true;

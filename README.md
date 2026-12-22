@@ -77,8 +77,8 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 4. Open your recruitment on pfsear.ch, or straight from the game with **Open from my listing** (below). There's
    nothing to pick in the plugin: it fetches `/api/plugin/recruitment`, which is always the one open recruitment you
    lead or co-lead. By default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
-   **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** (Settings), or **Auto-refresh every
-   30 s** next to Refresh, to have it check every 30 s (configurable, never more often than every 15 s) for
+   **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh**, next to Refresh or in
+   Settings, to have it check every 30 s (configurable, never more often than every 15 s) for
    as long as the game runs: new registrations then notify you, and each check is a sign of life that keeps the
    recruitment open (pfsear.ch closes one by itself an hour after its start without one). It sends `If-None-Match`, so
    an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
@@ -311,6 +311,21 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
 
   Each change goes to pfsear.ch on its click, one at a time (`POST /api/plugin/parties/…`), and the pickers below see
   it straight away. Removing someone, taking access away, leaving and deleting ask first.
+- **Import from the game** (the button beside Saved parties, `/pfsearch friends` or `/pfsearch blacklist`): adds
+  characters on your friend list or blacklist in the game to the same list on pfsear.ch, a tab for each. It marks those
+  on either list there already; a character is on one of the two at most. Tick some, or all, and press **Import**: only
+  then are the ticked names and home worlds sent (`POST /api/plugin/character-lists/friends/import` or
+  `…/blacklist/import`). pfsear.ch looks up the ones it doesn't know on the Lodestone, one every few seconds, and the
+  window shows how far it is and who couldn't be matched; it goes on with the window or the game closed. It only goes
+  that way: nothing changes in the game, someone removed there stays on pfsear.ch, and an import takes nobody off either
+  list. The **×** beside someone who's on one takes them off it (`POST /api/plugin/character-lists/characters/…/remove`),
+  and they can be ticked again.
+  Friends are read from the game's memory: when there are none, open the friend list in the game first, as the plugin
+  doesn't request it from the game server. The blacklist is read off the game's Blacklist window, so open that with the
+  import window open; the notes in it aren't read. **Open Friend List** and **Open Blacklist** on the tabs open them.
+- **Friend List marks**: a badge beside each friend in the game's Friend List who's on your friend list on pfsear.ch.
+  Opening the Friend List loads your lists from pfsear.ch (at most once a minute); nothing about your friends is sent.
+  Turn it off in Settings.
 - **Setting the listing up for a saved party**: with no recruitment open, the compact panel beside **Recruitment
   Criteria** (yours, as the party's leader or alone) offers **Set the seats up for a saved party**. Pick one, untick
   who isn't coming, and it lists the seats of an 8-seat duty: your party where the game seats it, a seat omitted for

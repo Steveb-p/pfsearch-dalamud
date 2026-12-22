@@ -82,7 +82,7 @@
   .btn i { font-size: 12px; }
   .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-  .check { display: inline-flex; align-items: center; gap: 6px; }
+  .check { display: inline-flex; align-items: center; vertical-align: middle; gap: 6px; }
   .check .box { width: 20px; height: 20px; background: var(--frame-bg); border-radius: 3px; display: grid; place-items: center; color: #fff; font-size: 12px; }
   .radio { display: inline-flex; align-items: center; gap: 6px; }
   .radio .o { width: 20px; height: 20px; background: var(--frame-bg); border-radius: 50%; display: grid; place-items: center; }
@@ -147,6 +147,12 @@
   .tip .spot { display: flex; align-items: center; gap: 8px; height: 24px; }
   .tip .spot span:first-child { width: 24px; }
   .pfwin .note { margin-top: 10px; font-size: 11px; color: #b5bcc2; font-style: italic; }
+  .friendlist { width: 460px; padding: 14px 16px 16px 30px; }
+  .friendlist .friend { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; border-top: 1px solid rgba(255,255,255,.12); font-size: 14px; }
+  .friendlist .n { flex: 1; color: #96bed3; }
+  .friendlist .w { color: #c9cdd1; font-size: 12px; }
+  .friendlist .dot { width: 9px; height: 9px; border-radius: 50%; margin-left: 4px; }
+  .friendlist .badge { position: absolute; left: -17px; top: 8px; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,.75); display: grid; place-items: center; font-size: 8px; color: #fff; background: var(--accept); }
 </style>
 </head>
 <body>
@@ -204,7 +210,7 @@ function win(title, width, height, inner, closable = true) {
 }
 
 const statusStrip = () => `<div class="strip">${dot("green")}<span>pfsear.ch</span><span class="dim">· ${esc(R.leader)}</span><span class="grow"></span>
-  <span class="dim">checked 12 s ago</span>${iconBtn("users")}${iconBtn("rotate")}${check("Auto-refresh every 30 s", false)}</div>`;
+  <span class="dim">checked 12 s ago</span>${iconBtn("users")}${iconBtn("user-plus")}${iconBtn("rotate")}${check("Auto-refresh", false)}</div>`;
 
 const tabs = active => `<div class="tabs">${[
   ["Recruitment (2)", "recruitment"], [`<span class="orange">Party Finder (3)</span>`, "party-finder"], ["Settings", "settings"], ["Debug", "debug"],
@@ -620,6 +626,63 @@ function badgeTooltip() {
   cursorAt(r.left + 11, r.top + 11);
 }
 
+// ---- Importing from the game -----------------------------------------------------------------------------------------
+const STANDINGS = {
+  friend: ["on your friend list", "green"], blacklisted: ["on your blacklist", "red"], own: ["your character", "grey"],
+  waiting: ["waiting…", "grey"], missing: ["not found", "yellow"], new: ["", "grey"],
+};
+const FRIENDS = [
+  { name: "Ann Smith", world: "Odin", standing: "friend" }, { name: "Avis Nim", world: "Shiva", standing: "friend" },
+  { name: "Bram Ashford", world: "Lich", on: true }, { name: "Corin Hale", world: "Odin", on: true },
+  { name: "Erahn Vae", world: "Odin", standing: "blacklisted" }, { name: "Isolde Wren", world: "Twintania", on: true },
+  { name: "Kaito Rin", world: "Odin", on: true }, { name: "Luna Starfall", world: "Phoenix" },
+  { name: "Mira Vale", world: "Shiva", on: true }, { name: "Nyx Ulmo", world: "Twintania", standing: "own" },
+  { name: "Old Companion", world: "Zodiark" }, { name: "Solan Ambry", world: "Cerberus", on: true },
+];
+
+const BLACKLISTED = [
+  { name: "Ann Smith", world: "Odin", standing: "friend" }, { name: "Erahn Vae", world: "Odin", standing: "blacklisted" },
+  { name: "Gil Seller", world: "Lich", on: true }, { name: "Loot Ninja", world: "Zodiark", on: true }, { name: "Rude Tank", world: "Raiden" },
+];
+
+function importWindow(height, body, list = "friends") {
+  const name = list === "friends" ? "friend list" : "blacklist";
+  return win("Import from the game", 560, height, `<div class="tabs"><div class="tab ${list === "friends" ? "on" : ""}">Friend list</div><div class="tab ${list === "friends" ? "" : "on"}">Blacklist</div></div>
+    <span class="grey wrap">Tick who to add to your ${name} on pfsear.ch. Only the names and home worlds of those you tick are sent, when you press Import. Nothing changes in the game.</span>${body}`);
+}
+
+function importPicker(friends, { disabled = false, all, button, unnamed = "", open = "Open Friend List" }) {
+  const rows = friends.map((f, i) => {
+    const [text, color] = STANDINGS[f.standing || "new"];
+    const locked = disabled || ["friend", "blacklisted", "own", "waiting"].includes(f.standing);
+    return `<tr class="${i % 2 ? "alt" : ""}"><td style="${locked ? "opacity:.5" : ""}">${check(f.name, f.on)}</td><td class="dim" style="width:23%">${f.world}</td><td style="width:31%;color:${colour(color)}"><span id="standing-${i}">${text}</span></td><td style="width:26px;padding:0;${disabled ? "opacity:.5" : ""}">${["friend", "blacklisted"].includes(f.standing) && !(disabled && FRIENDS[i].standing !== f.standing) ? `<span class="btn" id="remove-${i}" style="padding:0;width:24px;height:22px;justify-content:center;display:inline-flex;align-items:center">${fa("times")}</span>` : ""}</td></tr>`;
+  }).join("");
+  return `<div class="row"><span class="input hint grow">Search by name or world</span>${check("Hide those already listed", false)}</div>
+    <div style="flex:1;min-height:0;border:1px solid var(--border);padding:8px;overflow:hidden"><table>${rows}</table></div>
+    <div class="row" style="${disabled ? "opacity:.5" : ""}">${check(all, false)}</div>
+    ${unnamed ? `<span class="grey wrap">${unnamed}</span>` : ""}
+    <div class="row"><span id="import">${btn(button, disabled ? "primary disabled" : "primary")}</span><span class="grow"></span>${btn(open)}</div>`;
+}
+
+const importing = () => `<div class="framed"><div style="position:relative;height:24px;background:var(--frame-bg);border-radius:3px;overflow:hidden;display:grid;place-items:center">
+    <span style="position:absolute;inset:0 50% 0 0;background:#e6b400"></span><span style="position:relative">3 of 6</span></div>
+    <span class="grey">Importing. pfsear.ch looks up the characters it doesn't know on the Lodestone, one every few seconds. You can close this window or the game: it goes on without them.</span></div>`;
+
+const imported = () => `<div class="framed" style="background:color-mix(in srgb, var(--yellow) 10%, transparent);border:none">Imported 40 s ago: 5 added, 1 not found on the Lodestone.
+    <div>▾ Who couldn't be added (1)</div><div style="padding-left:21px">Corin Hale @ Odin <span class="dim">the Lodestone has none, or several</span></div></div>`;
+
+const withStandings = standings => FRIENDS.map(f => ({ ...f, on: false, standing: standings[f.name] || f.standing }));
+
+function gameFriendList() {
+  const row = (f, i) => `<div class="friend">${f.standing === "friend" ? `<span class="badge" ${i === 1 ? 'id="badge"' : ""}>${fa("check")}</span>` : ""}
+    <span class="dot" style="background:${i % 3 ? "#6b7176" : "#5fe0a6"}"></span><span class="n">${esc(f.name)}</span><span class="w">${esc(f.world)}</span></div>`;
+  return `<div class="pfwin friendlist"><span class="close">✕</span>
+    <div class="leader" style="margin-bottom:10px">Friend List</div>
+    ${withStandings({ "Isolde Wren": "friend", "Luna Starfall": "friend" }).slice(0, 9).map(row).join("")}
+    <div class="note">The game's Friend List, approximated for this mockup: only the round badges are the plugin's.</div></div>`;
+}
+
+// ---- Settings ------------------------------------------------------------------------------------------------------
 function settingsTab() {
   const label = text => `<span style="width:110px;flex:none">${text}</span>`;
   const hint = text => `<div class="grey wrap" style="padding-left:26px">${esc(text)}</div>`;
@@ -639,6 +702,9 @@ function settingsTab() {
     ${section("Party Finder list")}
     <div class="row"><span id="mark">${check("Mark listings recruiting on pfsear.ch", true)}</span></div>
     ${hint("Sends the listings you browse to pfsear.ch: their IDs, recruiters and home worlds. Off, it sends none.")}
+    ${section("Friend List")}
+    <div class="row">${check("Mark who's on my pfsear.ch friend list", true)}</div>
+    ${hint("A badge beside each of them in the game's Friend List. Nothing about your friends is sent for it.")}
     ${section("Compact panel")}
     <div class="row">${check("Show it next to my party's Party Finder windows", true)}</div>
     <div class="row">${check("Detach it: keep it open wherever I drag it", false)}</div>
@@ -706,6 +772,29 @@ switch (shot) {
   case "parties-sharing":
     stage.innerHTML = partiesWindow("sharing", sharingTab(), 640, `<span class="green">Link made.</span>`);
     document.fonts.ready.then(() => tipBelow("makelink", "Nobody is looked up: you send the link yourself, and whoever opens it joins, on the website or in the plugin."));
+    break;
+  case "friends":
+    stage.innerHTML = importWindow(590, importPicker(FRIENDS, { all: "Select all (8)", button: "Import 6", unnamed: "1 friend is left out: the game has no name or home world for them." }));
+    document.fonts.ready.then(() => tipBelow("remove-4", "Take Erahn Vae off your blacklist on pfsear.ch. Nothing changes in the game."));
+    break;
+  case "friends-importing":
+    stage.innerHTML = importWindow(670, importing() + importPicker(withStandings({ "Bram Ashford": "friend", "Corin Hale": "missing", "Isolde Wren": "friend", "Kaito Rin": "waiting", "Mira Vale": "waiting", "Solan Ambry": "waiting" }), { disabled: true, all: "Select all (3)", button: "Importing…" }));
+    break;
+  case "friends-done":
+    stage.innerHTML = importWindow(650, imported() + importPicker(withStandings({ "Bram Ashford": "friend", "Corin Hale": "missing", "Isolde Wren": "friend", "Kaito Rin": "friend", "Mira Vale": "friend", "Solan Ambry": "friend" }), { all: "Select all (3)", button: "Import" }).replace("btn primary", "btn primary disabled"));
+    break;
+  case "friends-empty":
+    stage.innerHTML = importWindow(420, `<span class="yellow wrap">The game hasn't loaded your friend list yet, or it's empty.</span><span class="grey wrap">Open the game's Friend List and your friends show up here. The plugin doesn't ask the game server for them by itself.</span><div class="row">${btn("Open Friend List", "primary")}</div>`);
+    break;
+  case "blacklist":
+    stage.innerHTML = importWindow(420, importPicker(BLACKLISTED, { all: "Select all (3)", button: "Import 2", open: "Open Blacklist" }), "blacklist");
+    break;
+  case "blacklist-empty":
+    stage.innerHTML = importWindow(300, `<span class="yellow wrap">Open the game's Blacklist to see it here.</span><span class="grey wrap">Keep this window open meanwhile: the plugin reads the names and home worlds off the game's Blacklist window.</span><div class="row">${btn("Open Blacklist", "primary")}</div>`, "blacklist");
+    break;
+  case "friend-list":
+    stage.innerHTML = gameFriendList();
+    document.fonts.ready.then(() => tipBelow("badge", "On your friend list on pfsear.ch"));
     break;
   case "compact":
     stage.innerHTML = listingWindow() + compactPanel();

@@ -51,7 +51,7 @@ public static class TenebrisJson
 /// The plugin API from docs/plugin-api.md: Bearer auth, ETag polling of the leader's open recruitment, accept/decline.
 /// Only ever talks to tenebris; nothing here touches the game.
 /// </summary>
-public sealed class TenebrisApiClient : IDisposable
+public sealed partial class TenebrisApiClient : IDisposable
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
 
