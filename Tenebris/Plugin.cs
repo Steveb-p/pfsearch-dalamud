@@ -117,7 +117,11 @@ public sealed class Plugin : IDalamudPlugin
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory);
         this.titleFont = pluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit => toolkit.AddDalamudDefaultFont(UiBuilder.DefaultFontSizePx * 1.3f, null)));
-        var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, this.titleFont);
+        this.listImport = new ListImportSession(this.config, log, this.session.Api);
+        var friendListReader = new FriendListReader(playerState, gameData);
+        var friendPicker = new FriendPicker(this.config, this.SaveConfig, this.session, this.listImport, friendListReader, icons);
+        var quickHolds = new QuickHolds(this.session, icons);
+        var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, friendPicker, quickHolds, this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -144,8 +148,7 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(this.companionWindow);
         this.savedPartiesWindow = new SavedPartiesWindow(this.config, this.session, icons, partyProvider);
         this.windowSystem.AddWindow(this.savedPartiesWindow);
-        this.listImport = new ListImportSession(this.config, log, this.session.Api);
-        this.importWindow = new ImportWindow(this.config, this.session, this.listImport, new FriendListReader(playerState, gameData), new BlacklistReader(playerState));
+        this.importWindow = new ImportWindow(this.config, this.session, this.listImport, friendListReader, new BlacklistReader(playerState));
         this.windowSystem.AddWindow(this.importWindow);
         this.mainWindow.OpenImport = () => this.importWindow.Show();
         var friendListRows = new FriendListRows(gameGui, gameData);

@@ -47,10 +47,12 @@ internal sealed class RecruitmentPanels(
     DraftFactory draftFactory,
     OpenRecruitmentWindow openRecruitmentWindow,
     JobIconRenderer icons,
+    FriendPicker friendPicker,
+    QuickHolds quickHolds,
     IFontHandle titleFont)
 {
     private readonly Dictionary<int, int> pickedSlots = [];
-    private readonly Dictionary<int, OccupyDraft> occupyDrafts = [];
+    private readonly Dictionary<int, HoldDraft> holdDrafts = [];
     private string? syncError;
     private string passwordInput = "";
     private int? banRequested;
@@ -195,13 +197,20 @@ internal sealed class RecruitmentPanels(
 
     private void DrawSlotRows(string id, string header, IReadOnlyList<(Slot Slot, SlotState State)> rows, Recruitment recruitment, bool editPositions, SessionSnapshot snapshot)
     {
-        using var table = ImRaii.Table(id, editPositions ? 4 : 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
+        var inParty = this.CurrentView(recruitment)?.Party.Members ?? [];
+        var quickColumn = editPositions && rows.All(r => r.State.Name == null);
+        using var table = ImRaii.Table(id, (editPositions ? 4 : 3) + (quickColumn ? 1 : 0), ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
             return;
         }
 
-        ImGui.TableSetupColumn(header, ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn(header, ImGuiTableColumnFlags.WidthStretch, 1);
+        if (quickColumn)
+        {
+            ImGui.TableSetupColumn("Hold for", ImGuiTableColumnFlags.WidthStretch, 2);
+        }
+
         ImGui.TableSetupColumn("##status", ImGuiTableColumnFlags.WidthFixed, 92 * UiKit.Scale);
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, (editPositions ? 60 : 30) * UiKit.Scale);
         if (editPositions)
@@ -209,7 +218,13 @@ internal sealed class RecruitmentPanels(
             ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 56 * UiKit.Scale);
         }
 
-        ImGui.TableHeadersRow();
+        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+        for (var column = 0; column < ImGui.TableGetColumnCount(); column++)
+        {
+            ImGui.TableSetColumnIndex(column);
+            ImGui.TableHeader(ImGui.TableGetColumnName(column));
+            UiKit.Tooltip(quickColumn && column == 1 ? QuickHolds.Explanation : null);
+        }
 
         foreach (var (slot, state) in rows)
         {
@@ -220,10 +235,24 @@ internal sealed class RecruitmentPanels(
             {
                 this.DrawMember(state.Job, state.Name, state.Group == SlotGroup.In && state.Color == UiKit.Green ? ImGuiColors.DalamudWhite : state.Color, 22);
                 UiKit.Tooltip(state.Detail);
+                if (editPositions && slot.Occupant is { Held: true, Name: null, InParty: false } held && state.Group == SlotGroup.Waiting)
+                {
+                    ImGui.SameLine();
+                    quickHolds.Draw(recruitment, slot, inParty, snapshot.Slots.Busy, () => this.OpenHoldPopup(slot, held));
+                }
             }
             else
             {
                 icons.DrawJobs(slot.AcceptedJobs, 22);
+            }
+
+            if (quickColumn)
+            {
+                ImGui.TableNextColumn();
+                if (!slot.IsTaken)
+                {
+                    quickHolds.Draw(recruitment, slot, inParty, snapshot.Slots.Busy, () => this.OpenHoldPopup(slot));
+                }
             }
 
             ImGui.TableNextColumn();
@@ -234,7 +263,7 @@ internal sealed class RecruitmentPanels(
             {
                 this.DrawPositionCombo(recruitment, slot, snapshot.Labels.Busy);
                 ImGui.TableNextColumn();
-                this.DrawHoldButton(slot, snapshot.Slots.Busy);
+                this.DrawHoldButton(recruitment, slot, snapshot.Slots.Busy);
             }
             else
             {
@@ -244,29 +273,8 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>
-    /// The jobs and name an open slot is about to be held for, or a held one changed to, while its popup is open.
-    /// </summary>
-    /// <param name="held">Who the slot is held for now, when changing it; null to hold an open one.</param>
-    private sealed class OccupyDraft(IEnumerable<string> jobs, Occupant? held = null)
-    {
-        public HashSet<string> Jobs { get; } = [.. held?.Jobs ?? jobs];
-
-        public string Name = held?.Name ?? "";
-
-        public string World = held?.World ?? "";
-
-        public Occupant? Held => held;
-
-        /// <summary>Whether it says something else than who the slot is held for now.</summary>
-        public bool Changes(IReadOnlyList<string> jobs)
-            => held == null
-               || !string.Equals(this.Name.Trim(), held.Name ?? "", StringComparison.Ordinal)
-               || !string.Equals(this.World.Trim(), held.World ?? "", StringComparison.Ordinal)
-               || !jobs.ToHashSet().SetEquals(held.Jobs);
-    }
-
-    private static string SlotName(Slot slot)
+    /// <summary>"slot 3 (MT)"</summary>
+    public static string SlotName(Slot slot)
         => $"slot {Reconciler.Label(slot.Position)}" + (slot.Label is { } label ? $" ({label})" : "");
 
     /// <summary>
@@ -274,21 +282,20 @@ internal sealed class RecruitmentPanels(
     /// a slot held for someone, changing who (their name, world and jobs) or opening it again. Each a tenebris call, on
     /// the leader's confirmation in a popup.
     /// </summary>
-    private void DrawHoldButton(Slot slot, bool busy)
+    private void DrawHoldButton(Recruitment recruitment, Slot slot, bool busy)
     {
         var name = SlotName(slot);
         if (!slot.IsTaken)
         {
             using (ImRaii.Disabled(busy))
             {
-                if (UiKit.IconButton("##occupy", FontAwesomeIcon.UserPlus, $"Mark {name} taken: hold it for someone, by the jobs they'd play, and by name if you know it."))
+                if (UiKit.IconButton("##occupy", FontAwesomeIcon.UserPlus, $"Mark {name} taken: hold it for a friend or someone else, by the jobs they'd play, and by name if you know it."))
                 {
-                    this.occupyDrafts[slot.Position] = new OccupyDraft(slot.AcceptedJobs);
-                    ImGui.OpenPopup("##occupyPopup");
+                    this.OpenHoldPopup(slot);
                 }
             }
 
-            this.DrawOccupyPopup(slot, name);
+            this.DrawHoldPopup(recruitment, slot, name);
             return;
         }
 
@@ -301,12 +308,11 @@ internal sealed class RecruitmentPanels(
         {
             if (UiKit.IconButton("##changeHeld", FontAwesomeIcon.UserEdit, $"Change who {name} is held for: their name, world or jobs."))
             {
-                this.occupyDrafts[slot.Position] = new OccupyDraft(slot.AcceptedJobs, held);
-                ImGui.OpenPopup("##occupyPopup");
+                this.OpenHoldPopup(slot, held);
             }
         }
 
-        this.DrawOccupyPopup(slot, name);
+        this.DrawHoldPopup(recruitment, slot, name);
         ImGui.SameLine(0, 2 * UiKit.Scale);
         using (ImRaii.Disabled(busy))
         {
@@ -323,50 +329,110 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    private void DrawOccupyPopup(Slot slot, string name)
+    private void OpenHoldPopup(Slot slot, Occupant? held = null)
     {
-        using var popup = ImRaii.Popup("##occupyPopup");
-        if (!popup.Success || !this.occupyDrafts.TryGetValue(slot.Position, out var draft))
+        this.holdDrafts[slot.Position] = new HoldDraft(slot.AcceptedJobs, held);
+        friendPicker.Open();
+        ImGui.OpenPopup("##holdPopup");
+    }
+
+    private void DrawHoldPopup(Recruitment recruitment, Slot slot, string name)
+    {
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * UiKit.Scale);
+        using var popup = ImRaii.Popup("##holdPopup");
+        padding.Dispose();
+        if (!popup.Success || !this.holdDrafts.TryGetValue(slot.Position, out var draft))
         {
             return;
         }
 
-        ImGui.TextUnformatted(draft.Held is { } held ? $"Change who {name} is held for (now {held.NameWithWorld})" : $"Hold {name} for someone");
-        ImGui.TextDisabled("The jobs they'd play:");
+        var width = 340 * UiKit.Scale;
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
+        try
+        {
+            this.DrawTitle(draft.Held == null ? $"Hold {ShortSlotName(slot)}" : $"Change who has {ShortSlotName(slot)}");
+            friendPicker.Draw(draft, recruitment, slot.Position, width);
+            ImGui.Spacing();
+            DrawHeldFor(draft);
+            this.DrawHoldJobs(draft, slot);
+            ImGui.Spacing();
+            this.DrawHoldButtons(draft, slot, name);
+        }
+        finally
+        {
+            ImGui.PopTextWrapPos();
+        }
+    }
+
+    private static string ShortSlotName(Slot slot) => slot.Label ?? $"slot {Reconciler.Label(slot.Position)}";
+
+    /// <summary>Who the slot would be held for: a friend, a name typed in (with their world to fill in), or whoever plays the jobs.</summary>
+    private static void DrawHeldFor(HoldDraft draft)
+    {
+        if (draft.Name.Length == 0)
+        {
+            UiKit.Icon(FontAwesomeIcon.Users, UiKit.Muted);
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled("Whoever joins on one of these jobs");
+            return;
+        }
+
+        UiKit.Icon(FontAwesomeIcon.User, UiKit.Yellow);
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(draft.Name);
+        ImGui.SameLine();
+        if (draft.IsTyped)
+        {
+            var world = draft.World;
+            ImGui.SetNextItemWidth(110 * UiKit.Scale);
+            if (ImGui.InputTextWithHint("##world", "World?", ref world, 50))
+            {
+                draft.World = world;
+            }
+
+            UiKit.Tooltip("Their home world. With it, they're known when they join.");
+        }
+        else
+        {
+            ImGui.TextDisabled(draft.World);
+        }
+
+        ImGui.SameLine();
+        if (UiKit.IconButton("##clear", FontAwesomeIcon.Times, "Nobody by name: hold it for whoever joins on one of the jobs."))
+        {
+            draft.Clear();
+        }
+    }
+
+    private void DrawHoldJobs(HoldDraft draft, Slot slot)
+    {
         var column = 0;
         foreach (var job in slot.AcceptedJobs)
         {
-            if (column++ % 6 != 0)
+            if (column++ % 9 != 0)
             {
-                ImGui.SameLine();
+                ImGui.SameLine(0, 4 * UiKit.Scale);
             }
 
-            var on = draft.Jobs.Contains(job);
-            if (ImGui.Checkbox(job, ref on))
+            var on = draft.IsTicked(job);
+            if (icons.Toggle(job, on))
             {
-                if (on)
-                {
-                    draft.Jobs.Add(job);
-                }
-                else
-                {
-                    draft.Jobs.Remove(job);
-                }
+                draft.Tick(job, !on);
             }
         }
 
-        ImGui.Spacing();
-        ImGui.SetNextItemWidth(170 * UiKit.Scale);
-        ImGui.InputTextWithHint("##name", "Name (optional)", ref draft.Name, 190);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(110 * UiKit.Scale);
-        ImGui.InputTextWithHint("##world", "World (optional)", ref draft.World, 50);
-        ImGui.TextDisabled("With their name and world, they're known when they join; without, whoever joins on one of the jobs takes it.");
-        ImGui.Spacing();
+        if (draft.Picked is { Jobs.Count: > 0 } friend && draft.JobsFor(friend).Count == 0)
+        {
+            UiText.Warning($"{friend.Name} plays {string.Join(", ", friend.Jobs)} in your saved parties: this slot takes none of them.");
+        }
+    }
 
-        var jobs = slot.AcceptedJobs.Where(draft.Jobs.Contains).ToList();
-        var changes = draft.Changes(jobs);
-        using (ImRaii.Disabled(jobs.Count == 0 || !changes))
+    private void DrawHoldButtons(HoldDraft draft, Slot slot, string name)
+    {
+        var jobs = draft.Jobs;
+        using (ImRaii.Disabled(jobs.Count == 0 || !draft.Changes))
         {
             if (UiKit.ColoredButton(draft.Held == null ? "Hold it" : "Save", UiKit.AcceptButton))
             {
@@ -383,11 +449,7 @@ internal sealed class RecruitmentPanels(
             }
         }
 
-        if ((jobs.Count == 0 || !changes) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            ImGui.SetTooltip(jobs.Count == 0 ? "Tick at least one job." : "Nothing changed yet.");
-        }
-
+        UiKit.Tooltip(jobs.Count == 0 ? "Pick at least one job." : !draft.Changes ? "Nothing changed yet." : null);
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
@@ -455,7 +517,7 @@ internal sealed class RecruitmentPanels(
             {
                 this.DrawPositionCombo(recruitment, slot, snapshot.Labels.Busy);
                 ImGui.TableNextColumn();
-                this.DrawHoldButton(slot, snapshot.Slots.Busy);
+                this.DrawHoldButton(recruitment, slot, snapshot.Slots.Busy);
             }
             else
             {

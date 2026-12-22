@@ -221,24 +221,41 @@ const footer = () => `<div class="sep"></div><div class="row">${btn("Apply to Pa
 
 const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? btn("Change ▾") : ""}</div>`;
 
-function slotTable(header, rows, hold) {
-  return `<table><tr><th>${header}</th><th style="width:92px"></th><th style="width:60px">Position</th><th style="width:58px"></th></tr>
-    ${rows.map((s, i) => `<tr class="${i % 2 ? "alt" : ""} line">
-      <td>${s.name ? member(s.job, s.name, s.status === "In party" ? null : s.color, 22) : jobsIcons(s.jobs, 22)}</td>
-      <td>${chip(s.status, s.color)}</td>
-      <td>${combo(s.label, 56)}</td>
-      <td>${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap"><span id="change-${s.label}">${iconBtn("user-pen", hold === s.label ? "hover" : "")}</span><span id="vacate-${s.label}">${iconBtn("user-minus")}</span></span>` : "") : `<span id="hold-${s.label}">${iconBtn("user-plus", hold === s.label ? "hover" : "")}</span>`}</td>
-    </tr>`).join("")}</table>`;
+// The saved parties' members to hold each open slot for in one click: the job shown, their name, and how many more there are.
+const QUICK = {
+  H2: [["SCH", "Isolde Wren"], ["SGE", "Ann Smith"]], R1: [["MCH", "Corin Hale"], ["BRD", "Ann Smith"]],
+  R2: [["PCT", "Bob Stone"], ["BLM", "Ann Smith"], ["RDM", "Corin Hale"], ["SMN", "Rin Okabe"]], M2: [["VPR", "Avis Nim"], ["MCH", "Corin Hale"]],
+};
+function quickHolds(label) {
+  if (shot === "hold-empty") return `<span class="dim">-</span>`;
+  const picks = QUICK[label], fit = label === "R2" ? 2 : picks.length;
+  return `<span class="row tight" style="min-height:0;flex-wrap:nowrap">${picks.slice(0, fit).map(([job, name], i) => `<span class="btn" id="quick-${label}-${i}" style="gap:4px">${jobIcon(job, 20)}${name}</span>`).join("")}${picks.length > fit ? btn(`+${picks.length - fit}`) : ""}</span>`;
 }
 
-function recruitmentTab(hold) {
+function slotTable(header, rows, hold, unnamed = false) {
+  const open = !rows[0].name;
+  return `<table><tr><th>${header}</th>${open ? `<th style="width:66%"><span id="quick-header">Hold for</span></th>` : ""}<th style="width:92px"></th><th style="width:60px">Position</th><th style="width:58px"></th></tr>
+    ${rows.map((s, i) => {
+      const avis = s.name && s.name.startsWith("Avis");
+      return `<tr class="${i % 2 ? "alt" : ""} line">
+      <td>${avis && unnamed ? `<span class="row" style="min-height:0;flex-wrap:nowrap">${member(s.job, "someone on VPR or MCH", s.color, 22)}${quickHolds("M2")}</span>`
+        : s.name ? member(s.job, s.name, s.status === "In party" ? null : s.color, 22) : jobsIcons(s.jobs, 22)}</td>
+      ${open ? `<td>${quickHolds(s.label)}</td>` : ""}
+      <td style="width:92px">${chip(s.status, s.color)}</td>
+      <td style="width:60px">${combo(s.label, 56)}</td>
+      <td style="width:58px">${avis ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap"><span id="change-${s.label}">${iconBtn("user-pen", hold === s.label ? "hover" : "")}</span><span id="vacate-${s.label}">${iconBtn("user-minus")}</span></span>` : s.name ? "" : `<span id="hold-${s.label}">${iconBtn("user-plus", hold === s.label ? "hover" : "")}</span>`}</td>
+    </tr>`;
+    }).join("")}</table>`;
+}
+
+function recruitmentTab(hold, unnamed = false) {
   return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${btn("pfsear.ch", "", "up-right-from-square")}</div>
     <div class="grey wrap">${esc(R.details)}</div>
     <div class="row"><span>Led by ${esc(R.leader)}</span></div>
     ${passwordRow(true)}
     <div class="framed grey">${esc(R.notes)}</div>
     ${section("Party", chip(`${counts.in} in`, "green") + chip(`${counts.reserved} reserved`, "yellow") + chip(`${counts.open} open`, "grey"))}
-    ${slotTable("Taken by", taken, hold)}
+    ${slotTable("Taken by", taken, hold, unnamed)}
     <div style="height:4px"></div>
     ${slotTable("Open for", open, hold)}
     ${section("Pending registrations", chip(String(R.pending.length), "violet"))}
@@ -319,36 +336,58 @@ function listingWindow() {
     <div class="note">The game's listing details window, approximated for this mockup.</div></div>`;
 }
 
-function holdPopup(anchor) {
-  const slot = R.slots.find(s => s.label === "H2");
-  const r = document.getElementById(anchor).getBoundingClientRect();
-  const pop = document.createElement("div");
-  pop.className = "popup";
-  pop.style.left = (r.left - 290) + "px";
-  pop.style.top = (r.bottom + 2) + "px";
-  pop.style.width = "330px";
-  pop.innerHTML = `<span>Hold slot 4 (H2) for someone</span><span class="dim">The jobs they'd play:</span>
-    <div class="row">${slot.jobs.map((j, i) => check(j, i === 1)).join("")}</div>
-    <div class="row tight"><span class="input" style="width:170px">Luna Starfall</span><span class="input" style="width:110px">Phoenix</span></div>
-    <span class="dim wrap">With their name and world, they're known when they join; without, whoever joins on one of the jobs takes it.</span>
-    <div class="row tight">${btn("Hold it", "accept")}${btn("Cancel")}</div>`;
-  document.body.appendChild(pop);
+// The friends to hold a slot for, by where they're known from: their world, and either their jobs in the saved parties that the slot takes or the slot they have.
+const HOLD_FRIENDS = [
+  "Saved parties", { name: "Ann Smith", world: "Odin", jobs: ["SGE"] }, { name: "Isolde Wren", world: "Twintania", jobs: ["SCH", "SGE"] },
+  { name: "Bob Stone", world: "Odin" }, { name: "Corin Hale", world: "Odin" }, "pfsear.ch friends", { name: "Bram Ashford", world: "Lich" }, { name: "Luna Starfall", world: "Phoenix" },
+];
+const link = text => ({ link: text });
+
+function friendRow(f, picked) {
+  if (typeof f === "string") return `<tr><td class="dim" style="height:24px" colspan="2">${f}</td><td style="height:24px">${f === "Only in the game" ? btn("Hide", "small") : ""}</td></tr>`;
+  if (f.link) return `<tr><td class="${f.plain ? "" : "violet"}" style="height:24px" colspan="3">${f.link}</td></tr>`;
+  return `<tr style="${f.name === picked ? "background:#4a4a4a" : ""}">
+    <td style="height:24px;${f.has ? "opacity:.5" : ""}"><span id="friend-${f.name.split(" ")[0]}">${f.name}</span></td><td class="dim" style="height:24px;width:30%">${f.world}</td>
+    <td style="height:24px;width:1%;white-space:nowrap">${f.has ? `<span class="dim">${f.has}</span>` : `<span class="jobs">${(f.jobs || []).map(j => jobIcon(j, 18)).join("")}</span>`}</td></tr>`;
 }
 
-function changePopup(anchor) {
-  const slot = R.slots.find(s => s.label === "M2");
+const friendList = (search, rows, { picked, height = 208, scroll = true } = {}) => `<span class="input ${search ? "" : "hint"}">${search || "Search your friends, or type any Name@World"}</span>
+    <div style="height:${height}px;background:rgba(255,255,255,.035);border-radius:4px;padding:8px;overflow:hidden;position:relative"><table>${rows.map(f => friendRow(f, picked)).join("")}</table>
+      ${scroll ? `<span style="position:absolute;right:2px;top:2px;width:10px;height:110px;border-radius:5px;background:#4f4f4f"></span>` : ""}</div>`;
+const jobTile = (job, on) => `<span style="width:30px;height:30px;display:grid;place-items:center;border-radius:3px;background:${on ? "var(--accept)" : "var(--frame-bg)"}"><span style="opacity:${on ? 1 : .4}">${jobIcon(job, 24)}</span></span>`;
+
+/** The popup that holds a slot, or changes who it's held for, kept on screen as ImGui does. */
+function holdPopup(anchor, label, { title, picker, name, world, typed = false, jobs, button }) {
+  const slot = R.slots.find(s => s.label === label);
   const r = document.getElementById(anchor).getBoundingClientRect();
   const pop = document.createElement("div");
   pop.className = "popup";
-  pop.style.left = (r.left - 330) + "px";
-  pop.style.top = (r.bottom + 2) + "px";
-  pop.style.width = "360px";
-  pop.innerHTML = `<span>Change who slot 6 (M2) is held for (now Avis)</span><span class="dim">The jobs they'd play:</span>
-    <div class="row">${slot.jobs.map(j => check(j, true)).join("")}</div>
-    <div class="row tight"><span class="input" style="width:170px">Avis Nim</span><span class="input" style="width:110px">Shiva</span></div>
-    <span class="dim wrap">With their name and world, they're known when they join; without, whoever joins on one of the jobs takes it.</span>
-    <div class="row tight">${btn("Save", "accept")}${btn("Cancel")}</div>`;
+  pop.style.cssText = "width:366px;padding:10px 12px";
+  const who = name
+    ? `<span class="yellow">${fa("user")}</span><span>${name}</span>${typed ? `<span class="input hint" style="width:110px">World?</span>` : `<span class="dim">${world}</span>`}${iconBtn("xmark")}`
+    : `<span style="color:var(--muted)">${fa("users")}</span><span class="dim">Whoever joins on one of these jobs</span>`;
+  pop.innerHTML = `<span class="h1">${title}</span>${picker}
+    <div class="row" style="margin-top:4px">${who}</div>
+    <div class="row tight">${slot.jobs.map(j => jobTile(j, jobs.includes(j))).join("")}</div>
+    <div class="row tight" style="margin-top:4px">${btn(button, "accept")}${btn("Cancel")}</div>`;
   document.body.appendChild(pop);
+  const size = pop.getBoundingClientRect();
+  pop.style.left = Math.min(r.left + 14, innerWidth - size.width - 8) + "px";
+  pop.style.top = Math.min(r.bottom + 2, innerHeight - size.height - 8) + "px";
+}
+
+const HOLD_PICKED = {
+  title: "Hold H2", picker: friendList("", HOLD_FRIENDS, { picked: "Ann Smith" }),
+  name: "Ann Smith", world: "Odin", jobs: ["SGE"], button: "Hold it",
+};
+
+/** Points at a friend in the popup, once the fonts are in. */
+function pointAtFriend(name, tip) {
+  document.fonts.ready.then(() => {
+    if (tip) return tipBelow(`friend-${name}`, tip);
+    const r = document.getElementById(`friend-${name}`).getBoundingClientRect();
+    cursorAt(r.left + 50, r.top + 8);
+  });
 }
 
 function cursorAt(x, y) {
@@ -717,20 +756,36 @@ switch (shot) {
   case "recruitment":
     stage.innerHTML = mainWindow("recruitment", recruitmentTab());
     break;
-  case "hold": {
+  case "quick-hold":
+    stage.innerHTML = mainWindow("recruitment", recruitmentTab(null, true));
+    document.fonts.ready.then(() => tipBelow("quick-H2-1", "Hold slot 4 (H2) for Ann Smith@Odin of Static, on SGE."));
+    break;
+  case "hold":
     stage.innerHTML = mainWindow("recruitment", recruitmentTab("H2"));
-    holdPopup("hold-H2");
-    const r = document.getElementById("hold-H2").getBoundingClientRect();
-    cursorAt(r.left + 14, r.top + 12);
+    document.fonts.ready.then(() => holdPopup("hold-H2", "H2", HOLD_PICKED));
+    pointAtFriend("Ann", "In Static, on SGE, then BRD, then BLM, then DRG.");
     break;
-  }
-  case "change-held": {
+  case "hold-empty":
+    stage.innerHTML = mainWindow("recruitment", recruitmentTab("H2"));
+    document.fonts.ready.then(() => holdPopup("hold-H2", "H2", {
+      title: "Hold H2", jobs: ["SCH", "SGE"], button: "Hold it",
+      picker: friendList("", [{ link: `<span class="grey wrap">Nobody is in your saved parties or on your friend list on pfsear.ch yet.</span>`, plain: true }, link("Open the game's Friend List for more")], { height: 112, scroll: false }),
+    }));
+    break;
+  case "change-held":
     stage.innerHTML = mainWindow("recruitment", recruitmentTab("M2"));
-    changePopup("change-M2");
-    const r = document.getElementById("change-M2").getBoundingClientRect();
-    cursorAt(r.left + 14, r.top + 12);
+    document.fonts.ready.then(() => holdPopup("change-M2", "M2", {
+      title: "Change who has M2", name: "Avis", typed: true, jobs: ["VPR", "MCH"], button: "Save",
+      picker: friendList("sol", [{ link: 'Hold it for "sol"', plain: true }, "pfsear.ch friends", { name: "Solanène Dray", world: "Moogle" }, "In this recruitment already", { name: "Solan Ambry", world: "Cerberus", has: "OT" },
+        link("Show 2 more from the game's friend list")], { scroll: false }),
+    }));
+    pointAtFriend("Solanène");
     break;
-  }
+  case "compact-hold":
+    stage.innerHTML = listingWindow() + compactPanel();
+    document.fonts.ready.then(() => holdPopup("chold-H2", "H2", HOLD_PICKED));
+    pointAtFriend("Ann");
+    break;
   case "pf-list":
     stage.innerHTML = partyFinderList();
     document.fonts.ready.then(badgeTooltip);
@@ -798,7 +853,7 @@ switch (shot) {
     break;
   case "compact":
     stage.innerHTML = listingWindow() + compactPanel();
-    document.fonts.ready.then(() => tipBelow("chold-R1", "Mark slot 7 (R1) taken: hold it for someone, by the jobs they'd play, and by name if you know it."));
+    document.fonts.ready.then(() => tipBelow("chold-R1", "Mark slot 7 (R1) taken: hold it for a friend or someone else, by the jobs they'd play, and by name if you know it."));
     break;
 }
 </script>

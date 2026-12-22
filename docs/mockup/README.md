@@ -3,10 +3,16 @@
 Screenshots of the plugin's windows drawn outside the game:
 
 - `recruitment.png`: the main window's Recruitment tab, with the slots, their positions, and pending registrations.
-- `hold.png`: holding an open slot for someone from the slots table.
-- `change-held.png`: changing who a held slot is held for (their name, world and jobs) from the slots table.
+- `quick-hold.png`: the same tab with a slot held by job alone, and the saved parties' members to hold it and the open
+  slots for in one click (one's tooltip shown).
+- `hold.png`: holding an open slot from the slots table, for a friend picked from the list, the saved parties' members
+  first, which filled in their name, world and the jobs they play in those (the tooltip says which).
+- `hold-empty.png`: the same with no friends to pick from yet.
+- `change-held.png`: changing who a slot is held for from the slots table: a name without a world, with the friends
+  searched.
 - `party-finder.png`: the Party Finder tab, comparing the listing and pfsear.ch with the party.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
+- `compact-hold.png`: holding an open slot for a friend from there.
 - `pf-list.png`: the game's Party Finder list with the listings recruiting on pfsear.ch marked, one with spots open
   (hovered, its tooltip listing them) and one full.
 - `settings.png`: the main window's Settings tab.
@@ -43,7 +49,9 @@ Regenerate them with the game installed (XIVLauncher.Core's default path shown):
 
 ```bash
 dotnet run -c Release --project docs/mockup/tool -- ~/.xlcore/ffxiv/game/sqpack docs/mockup
-for s in recruitment hold change-held party-finder settings open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
+for s in recruitment quick-hold party-finder settings open-ask private-sync; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,800 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
+for s in hold hold-empty change-held; do google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=760,960 --screenshot=$PWD/docs/mockup/$s.png "file://$PWD/docs/mockup/mockup.html?shot=$s"; done
+google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1340,760 --screenshot=$PWD/docs/mockup/compact-hold.png "file://$PWD/docs/mockup/mockup.html?shot=compact-hold"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=720,520 --screenshot=$PWD/docs/mockup/pf-list.png "file://$PWD/docs/mockup/mockup.html?shot=pf-list"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=760,460 --screenshot=$PWD/docs/mockup/none.png "file://$PWD/docs/mockup/mockup.html?shot=none"
 google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --window-size=1060,820 --screenshot=$PWD/docs/mockup/open-hold.png "file://$PWD/docs/mockup/mockup.html?shot=open-hold"

@@ -71,6 +71,54 @@ internal sealed class JobIconRenderer(ITextureProvider textures, IDataManager da
         }
     }
 
+    /// <summary>A job's icon to click on and off: bright on a green tile while on, dim while off.</summary>
+    /// <returns>Whether it was clicked.</returns>
+    public bool Toggle(string code, bool on, float size = 24)
+    {
+        var padding = new Vector2(3, 3) * ImGuiHelpers.GlobalScale;
+        var iconSize = new Vector2(size, size) * ImGuiHelpers.GlobalScale;
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + iconSize + (padding * 2);
+        var clicked = ImGui.InvisibleButton($"##job{code}", max - min);
+        var hovered = ImGui.IsItemHovered();
+        var drawList = ImGui.GetWindowDrawList();
+        drawList.AddRectFilled(min, max, on ? ImGui.GetColorU32(UiKit.AcceptButton) : ImGui.GetColorU32(hovered ? ImGuiCol.FrameBgHovered : ImGuiCol.FrameBg), ImGui.GetStyle().FrameRounding);
+        this.DrawOver(drawList, code, min + padding, iconSize, on || hovered ? 1 : 0.4f);
+        if (hovered)
+        {
+            ImGui.SetTooltip($"{(JobCatalog.TryGetByCode(code, out var job) ? this.JobName(job) : code)}\n{(on ? "Click to leave it out." : "Click to add it.")}");
+        }
+
+        return clicked;
+    }
+
+    /// <summary>A button with a job's icon before its label.</summary>
+    public bool Button(string code, string label)
+    {
+        var padding = ImGui.GetStyle().FramePadding;
+        var min = ImGui.GetCursorScreenPos();
+        var size = new Vector2(ButtonWidth(label), ImGui.GetFrameHeight());
+        var clicked = ImGui.Button($"##{label}", size);
+        var icon = size.Y - (4 * ImGuiHelpers.GlobalScale);
+        var drawList = ImGui.GetWindowDrawList();
+        this.DrawOver(drawList, code, min + new Vector2(padding.X, (size.Y - icon) / 2), new Vector2(icon, icon), 1);
+        drawList.AddText(min + new Vector2(size.X - padding.X - ImGui.CalcTextSize(label).X, padding.Y), ImGui.GetColorU32(ImGuiCol.Text), label);
+        return clicked;
+    }
+
+    /// <summary>Width of <see cref="Button"/>.</summary>
+    public static float ButtonWidth(string label)
+        => ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
+
+    private void DrawOver(ImDrawListPtr drawList, string code, Vector2 min, Vector2 size, float alpha)
+    {
+        if (JobCatalog.TryGetByCode(code, out var job))
+        {
+            var wrap = textures.GetFromGameIcon(new GameIconLookup(JobIconBase + job.ClassJobId)).GetWrapOrEmpty();
+            drawList.AddImage(wrap.Handle, min, min + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));
+        }
+    }
+
     private void Draw(IconToken token, float size)
     {
         uint? icon = token.Role is { } role ? RoleIcon(role) : token.Job is { } job ? JobIconBase + job.ClassJobId : null;

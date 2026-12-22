@@ -138,6 +138,11 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
   slot by its position, or its jobs. Open slots show the game's own icons: a role icon when a slot takes every
   level-capped job of a role (all four healers is the healer icon; every job is all three role icons), job icons for
   the rest. Hover an icon for its name.
+- **Hold for**, beside each open slot in the main window: the members of your saved parties who play its jobs, as
+  buttons. One click holds the slot for them, by name and on those of their jobs it takes (the **Holding slots** calls
+  below). Whoever would rather stand on its position comes first, then those with its jobs highest on their list, and
+  those with a slot, a registration waiting or a seat in your party already are left out. What doesn't fit opens with
+  **+2**. A slot held by job alone ("someone on WAR") has the same buttons, to say who's coming.
 - **Beside your party's Party Finder windows**: while **Recruitment Criteria** is open (you editing yours, or a member
   viewing the party's), or the details of **your party's own listing** (the current party leader's; another party's
   listing doesn't count), a compact pfsear.ch panel sits next to that window (on its right, or its left when there's
@@ -337,13 +342,22 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   posted, so check the window and press **Recruit Members** yourself. Then **Open from my listing** asks about the
   omitted seats: hold them for the same saved party there.
 - **Holding slots** for someone who isn't on pfsear.ch, as the website's "Hold it for someone" does: in the slots
-  tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs ticked (some of the slot's) and, if given,
+  tables, in the main window and the compact panel, an open slot's last button holds it, for the jobs picked by their icons (some of the slot's) and, if given,
   a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`). A slot
   held for someone has two: one to change who it's held for, in the same popup filled in with their jobs, name and
-  world (`…/held`, same body; clear the name and world to hold it for whoever plays the jobs), and one to open it
+  world (`…/held`, same body; without a name and world it's held for whoever plays the jobs), and one to open it
   again (`…/vacate`, no body). Each answers with the recruitment, 204 when none is open, 409 when the slot is taken
   (or, for held and vacate, not held), 422 for jobs the slot doesn't take; a 404 says the pfsear.ch doesn't have them
   yet. Someone a sync found in the party stays so while their name and world don't change.
+- **Holding a slot for a friend**: that popup, for an open slot and a held one alike, lists your friends to click,
+  searched by name or world: your saved parties' members first (those who play the slot's jobs on top), then your friend
+  list on pfsear.ch, then those who have another slot of the recruitment, who can't be picked. The last row adds the
+  friends who are only on the game's friend list, or opens it while the game hasn't loaded it. For anyone else, type
+  their name, with `@World` if you know it, and click **Hold it for "…"**. Under the list is who it would be held for,
+  with a × to hold it for whoever plays the jobs. A pick clicks on the jobs they play in your saved parties among the
+  slot's, unless you clicked jobs yourself. Opening the popup loads your lists (at most once a minute) and your saved
+  parties from pfsear.ch; nothing about your friends is sent until you press **Hold it** or **Save**, and then only that
+  name and world.
 - **Duty**: pfsear.ch keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
   duty id is sent as it is when its duty type says it's a duty (field operations like Eureka, Bozja, Delubrum Reginae
   and the Occult Crescent included). Roulettes and the categories that number their own content (deep dungeons,

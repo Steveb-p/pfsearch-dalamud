@@ -26,7 +26,7 @@ internal static class UiKit
     public static readonly Vector4 AcceptButton = new(0.133f, 0.4f, 0.227f, 1);
     public static readonly Vector4 DeclineButton = new(0.416f, 0.165f, 0.165f, 1);
 
-    private static readonly Vector4 FrameBackground = new(1, 1, 1, 0.035f);
+    public static readonly Vector4 FrameBackground = new(1, 1, 1, 0.035f);
     private static readonly Vector4 FrameBorder = new(1, 1, 1, 0.09f);
     private static readonly Vector4 StripBackground = new(1, 1, 1, 0.05f);
 

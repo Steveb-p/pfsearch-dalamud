@@ -115,7 +115,10 @@ internal sealed class MainWindow : Window, IDisposable
         if (!this.config.GetConnection().IsComplete)
         {
             this.selectTab = Tab.Settings;
+            return;
         }
+
+        this.session.LoadParties();
     }
 
     public override void Draw()
