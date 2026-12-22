@@ -134,6 +134,18 @@
   .pfwin .seat.dps { background: #6a2a2a; }
   .pfwin .btns { display: flex; gap: 40px; justify-content: center; margin-top: 14px; }
   .pfwin .gbtn { width: 136px; text-align: center; padding: 4px 0; border-radius: 3px; background: linear-gradient(#6e6e6e, #4a4a4a); border: 1px solid #2a2a2a; color: #fff; }
+  .pflist { width: 640px; margin-left: 24px; padding: 14px 16px 16px; }
+  .pflist .row1, .pflist .row2 { display: flex; align-items: center; gap: 10px; }
+  .pflist .listing { position: relative; border-top: 1px solid rgba(255,255,255,.12); padding: 7px 6px 8px; height: 74px; }
+  .pflist .row1 .d { flex: 1; font-size: 16px; color: #96bed3; }
+  .pflist .row2 { color: #c9cdd1; font-size: 12px; margin-top: 6px; }
+  .pflist .row2 .c { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pflist .seat { width: 22px; height: 22px; border-width: 1px; }
+  .pflist .seats { margin: 0; gap: 3px; }
+  .badge { position: absolute; left: -28px; top: 26px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.75); display: grid; place-items: center; font-size: 10px; color: #fff; background: var(--accept); }
+  .badge.full { background: var(--muted); }
+  .tip .spot { display: flex; align-items: center; gap: 8px; height: 24px; }
+  .tip .spot span:first-child { width: 24px; }
   .pfwin .note { margin-top: 10px; font-size: 11px; color: #b5bcc2; font-style: italic; }
 </style>
 </head>
@@ -579,6 +591,60 @@ function sharingTab() {
     <div class="row" style="min-height:26px">${roleChip("Co-owner")}<span>1 of 5 joined, works 5 more h</span><span class="grow"></span>${btn("Revoke", "small")}</div>`;
 }
 
+// ---- The game's Party Finder list, with the listings recruiting on pfsear.ch marked -----------------------------------
+function partyFinderList() {
+  const seat = role => `<div class="seat ${role[0]}"><img class="job" src="icons/${role[1]}.png" width="16" height="16"></div>`;
+  const T = ["", 62581], H = ["healer", 62582], D = ["dps", 62583];
+  const listing = (duty, comment, recruiter, seats, badge = "") => `<div class="listing">${badge}
+    <div class="row1"><span class="d">${esc(duty)}</span><span class="seats" style="display:flex">${seats.map(seat).join("")}</span></div>
+    <div class="row2"><span class="c">${esc(comment)}</span><span>${esc(recruiter)}</span></div></div>`;
+  return `<div class="pfwin pflist"><span class="close">✕</span>
+    <div class="leader" style="margin-bottom:12px">Party Finder</div>
+    ${listing("AAC Heavyweight M4 (Savage)", "Reclear, 1 chest. Know your spots.", "Bram Ashford", [H, D, D])}
+    ${listing("Futures Rewritten (Ultimate)", R.notes, "Tessa Ulmo", [H, D, D], `<span class="badge" id="badge">${fa("user-plus")}</span>`)}
+    ${listing("The Unending Coil of Bahamut (Ultimate)", "Fresh prog, learning party.", "Luna Starfall", [T, H, D, D, D])}
+    ${listing("Dragonsong's Reprise (Ultimate)", "Static fill, private.", "Solan Ambry", [D], `<span class="badge full">${fa("users")}</span>`)}
+    ${listing("Treasure Hunt", "8 maps, bring your own.", "Kaito Rin", [H, D, D, D])}
+    <div class="note">The game's Party Finder list, approximated for this mockup: only the round badges are the plugin's.</div></div>`;
+}
+
+function badgeTooltip() {
+  const r = document.getElementById("badge").getBoundingClientRect();
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  tip.innerHTML = `<div class="violet">Recruiting on pfsear.ch</div><div class="sep"></div><div>${esc(R.title)}</div><div class="green">${open.length} of ${R.slots.length} spots open</div>`
+    + open.map(s => `<div class="spot"><span class="grey">${s.label}</span>${jobsIcons(s.jobs, 20)}</div>`).join("");
+  tip.style.left = (r.left + 26) + "px";
+  tip.style.top = (r.top + 26) + "px";
+  document.body.appendChild(tip);
+  cursorAt(r.left + 11, r.top + 11);
+}
+
+function settingsTab() {
+  const label = text => `<span style="width:110px;flex:none">${text}</span>`;
+  const hint = text => `<div class="grey wrap" style="padding-left:26px">${esc(text)}</div>`;
+  return `${section("Connection")}
+    <div class="row">${label("Server")}${combo("pfsear.ch", 200)}</div>
+    <div class="row">${label("Plugin token")}<span class="input" style="width:300px">••••••••••••••••••••••••</span>${btn("Test connection")}</div>
+    <div class="row green" style="padding-left:118px">${fa("check")}Connected as ${esc(R.leader)}</div>
+    <div class="row" style="padding-left:118px"><span class="dim">▶</span>Override URLs (debug)</div>
+    ${section("Checking pfsear.ch")}
+    <div class="row">${check("Auto-refresh every", false)}<span class="input" style="width:160px;justify-content:center;opacity:.5">30 s</span></div>
+    ${hint("Off: only when a pfsear.ch window opens, on Refresh, and after your own actions here.")}
+    <div class="row">${check("Close the recruitment once my party is full", true)}</div>
+    ${hint("After the party has been at 8 for 10 s; it tells you. You can open a new one any time.")}
+    ${section("Notifications")}
+    <div class="row" style="gap:16px">${check("Toast", true)}${check("Line in my chat log", true)}</div>
+    ${hint("For a new registration seen in the background, or a listing that needs a change.")}
+    ${section("Party Finder list")}
+    <div class="row"><span id="mark">${check("Mark listings recruiting on pfsear.ch", true)}</span></div>
+    ${hint("Sends the listings you browse to pfsear.ch: their IDs, recruiters and home worlds. Off, it sends none.")}
+    ${section("Compact panel")}
+    <div class="row">${check("Show it next to my party's Party Finder windows", true)}</div>
+    <div class="row">${check("Detach it: keep it open wherever I drag it", false)}</div>
+    ${hint("Also the button in the panel's title bar, or /pfsearch panel.")}`;
+}
+
 // ---- Shots ---------------------------------------------------------------------------------------------------------
 const stage = document.getElementById("stage");
 switch (shot) {
@@ -599,6 +665,13 @@ switch (shot) {
     cursorAt(r.left + 14, r.top + 12);
     break;
   }
+  case "pf-list":
+    stage.innerHTML = partyFinderList();
+    document.fonts.ready.then(badgeTooltip);
+    break;
+  case "settings":
+    stage.innerHTML = mainWindow("settings", settingsTab());
+    break;
   case "party-finder":
     stage.innerHTML = mainWindow("party-finder", partyFinderTab(), 700);
     break;

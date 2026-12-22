@@ -69,6 +69,12 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool DetachedPanel { get; set; }
 
+    /// <summary>
+    /// Mark the listings recruiting on tenebris in the game's Party Finder list. Sends the listings the player browses
+    /// (their ids, recruiters and home worlds) to tenebris.
+    /// </summary>
+    public bool MarkRecruitingListings { get; set; } = true;
+
     public bool NotifyToast { get; set; } = true;
 
     public bool NotifyChat { get; set; } = true;

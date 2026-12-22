@@ -29,6 +29,8 @@ This plugin runs on the leader's game client and:
   calls in the accepted members who aren't in the party yet, through pfsear.ch, when you press **Call everyone in**;
 - notifies you locally (toast and/or a line in your own chat log) when a new registration comes in (seen while checking
   in the background) or the listing needs a change. Nothing is sent anywhere;
+- marks the listings recruiting on pfsear.ch in the game's own Party Finder list, with their open spots on hover (see
+  **Listings recruiting on pfsear.ch**);
 - closes the recruitment on pfsear.ch when you press **Close recruitment…**, or by itself once your party fills up to 8.
 
 When a reserved member joins your party, the comparison asks to reopen their slot; when someone leaves, it asks to
@@ -431,6 +433,23 @@ A co-leader who sits in the party while someone else leads it in game (and owns 
 - Your own listing data is only used when you're the party leader and sit in its seat 1, with everyone in the party
   seated in it: an old listing of yours (from before someone else led) is refused rather than read as the party's.
 
+### Listings recruiting on pfsear.ch
+
+While you browse the game's Party Finder, a round badge on the window's left edge marks each listing with an open
+recruitment you can see on pfsear.ch: green with spots open, grey once it's full. Hover it for the title and the open
+spots. It takes no clicks. Turn it off under **Settings**, **Mark listings recruiting on pfsear.ch** (on by default).
+
+- It only uses the listings the game receives because you opened, paged or refreshed the list. It never requests or
+  refreshes any, and doesn't touch the game's window.
+- Each listing's id, recruiter and home world go to pfsear.ch
+  (`GET /api/plugin/recruitments/by-listings?listings[]=<id>:<name>@<world>`), only with a token set and the setting
+  on: once no more came in for half a second, up to 50 per request, one request at a time. An answer is used for 2
+  minutes, and after that the listing is only asked about again when the game receives it again. After an error it
+  waits a minute (10 when pfsear.ch refused it), and Settings says why.
+- A row is marked only when its place in the game's list and the recruiter's name on it agree, so another plugin
+  changing the list leaves rows unmarked rather than marked wrongly. The game keeps the ids of the first 50 rows
+  where the plugin can read them: rows past that aren't marked.
+
 ### How pfsear.ch slots map to in-game seats
 
 A pfsear.ch `position` identifies and orders a slot; it isn't the in-game seat number, because the game decides who
@@ -668,6 +687,18 @@ Check, roughly in this order:
 47. **Full party closes it**: with a recruitment open and 7 in the party, have the 8th join: after about 10 s the
     plugin should notify "Recruitment closed" and show none open. Have someone leave and rejoin within 10 s first: the
     wait should start over.
+
+48. **Rows and listings**: open the Party Finder's list and press **Dump Party Finder rows** in the Debug tab: every
+    row should say `match`, and its texts should be those on screen. Again scrolled halfway and to the end, on the
+    second page, after **Refresh**, sorted the other way, in another category, and in the compact view. `NAME DIFFERS`
+    on every row means the row shows the recruiter another way (send the dump); on some, that the ids aren't in the
+    rows' order. If a plugin of yours shows more than 50 per page, dump with it on too: `Displayed` and how many ids are
+    set say whether the rows past 50 can be marked.
+49. **Badges**: with a recruitment open for a listing you can find, its row should have a badge within a second or two,
+    in both views and at another UI scale. It should follow the row as the list scrolls and the window moves, go when
+    the row leaves the list, and not show over a game window covering it.
+50. **Off means off**: untick **Mark listings recruiting on pfsear.ch**: the badges should go, and browsing should send
+    nothing (`by-listings` in the server's access log).
 
 ## Troubleshooting
 

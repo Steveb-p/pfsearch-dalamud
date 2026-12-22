@@ -8,6 +8,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Tenebris.Core.Browsing;
 using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Api;
@@ -222,6 +223,14 @@ public sealed class TenebrisApiClient : IDisposable
 
         using var response = await this.SendAsync(connection, HttpMethod.Get, path, null, null, cancellationToken).ConfigureAwait(false);
         return await ReadBodyAsync<ListingRecruitments>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary><c>GET /api/plugin/recruitments/by-listings</c>: the open recruitments for up to <see cref="ListingLookups.BatchSize"/> browsed listings.</summary>
+    public async Task<BrowsedListings> FindBrowsedListingsAsync(TenebrisConnection connection, IReadOnlyList<ReceivedListing> listings, CancellationToken cancellationToken)
+    {
+        var query = string.Join("&", listings.Select(l => "listings[]=" + Uri.EscapeDataString($"{ListingIds.Format(l.Id)}:{l.Recruiter}@{l.World}")));
+        using var response = await this.SendAsync(connection, HttpMethod.Get, $"/api/plugin/recruitments/by-listings?{query}", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<BrowsedListings>(response, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

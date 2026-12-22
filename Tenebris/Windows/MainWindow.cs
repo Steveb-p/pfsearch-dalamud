@@ -40,6 +40,7 @@ internal sealed class MainWindow : Window, IDisposable
     private readonly ListingCapture listingCapture;
     private readonly RecruitmentPanels panels;
     private readonly DraftFactory draftFactory;
+    private readonly ListingBrowser listingBrowser;
 
     // A tab to switch to on the next draw.
     private Tab? selectTab;
@@ -58,7 +59,8 @@ internal sealed class MainWindow : Window, IDisposable
         GameSync gameSync,
         ListingCapture listingCapture,
         RecruitmentPanels panels,
-        DraftFactory draftFactory)
+        DraftFactory draftFactory,
+        ListingBrowser listingBrowser)
         : base("pfsear.ch###TenebrisMain")
     {
         this.config = config;
@@ -75,6 +77,7 @@ internal sealed class MainWindow : Window, IDisposable
         this.listingCapture = listingCapture;
         this.panels = panels;
         this.draftFactory = draftFactory;
+        this.listingBrowser = listingBrowser;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -962,6 +965,21 @@ internal sealed class MainWindow : Window, IDisposable
 
         UiKit.Hint("For a new registration seen in the background, or a listing that needs a change.");
 
+        UiKit.Section("Party Finder list");
+        var mark = this.config.MarkRecruitingListings;
+        if (ImGui.Checkbox("Mark listings recruiting on pfsear.ch", ref mark))
+        {
+            this.config.MarkRecruitingListings = mark;
+            this.saveConfig();
+        }
+
+        UiKit.Tooltip("A badge beside each listing in the game's Party Finder with an open recruitment you can see. Hover it for the open spots.");
+        UiKit.Hint("Sends the listings you browse to pfsear.ch: their IDs, recruiters and home worlds. Off, it sends none.");
+        if (mark && this.listingBrowser.Error is { } lookupError)
+        {
+            UiText.Warning($"Couldn't look the listings up: {lookupError}");
+        }
+
         UiKit.Section("Compact panel");
         var companion = this.config.ShowNextToPartyFinder;
         if (ImGui.Checkbox("Show it next to my party's Party Finder windows", ref companion))
@@ -1103,6 +1121,15 @@ internal sealed class MainWindow : Window, IDisposable
         if (ImGui.Button("Dump buttons of open PF windows"))
         {
             foreach (var line in RecruitmentInspector.DumpButtons(this.gameGui))
+            {
+                this.callbackLogger.Add(line);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Dump Party Finder rows"))
+        {
+            foreach (var line in PartyFinderRows.Dump(this.gameGui, this.listingBrowser.Lookups))
             {
                 this.callbackLogger.Add(line);
             }

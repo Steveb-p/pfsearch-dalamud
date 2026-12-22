@@ -488,6 +488,38 @@ public sealed record ListingRecruitments
     public bool OthersHidden { get; init; }
 }
 
+/// <summary><c>GET /api/plugin/recruitments/by-listings</c>: the browsed listings with open recruitments the token owner may see.</summary>
+public sealed record BrowsedListings
+{
+    public IReadOnlyList<BrowsedListing> Listings { get; init; } = [];
+}
+
+/// <summary>A browsed listing and the open recruitments for it, oldest first.</summary>
+public sealed record BrowsedListing
+{
+    public string ListingId { get; init; } = "";
+    public IReadOnlyList<BrowsedRecruitment> Recruitments { get; init; } = [];
+}
+
+/// <summary>An open recruitment as someone browsing the Party Finder sees it: its size and the spots still open.</summary>
+public sealed record BrowsedRecruitment
+{
+    public Guid Id { get; init; }
+    public string Title { get; init; } = "";
+    public int Slots { get; init; }
+    public IReadOnlyList<OpenSpot> OpenSpots { get; init; } = [];
+
+    [JsonIgnore]
+    public int Taken => this.Slots - this.OpenSpots.Count;
+}
+
+/// <summary>A spot nobody has taken: its position (or null) and the jobs it takes.</summary>
+public sealed record OpenSpot
+{
+    public string? Label { get; init; }
+    public IReadOnlyList<string> AcceptedJobs { get; init; } = [];
+}
+
 /// <summary>An open recruitment for a listing, as someone in its party finds it, and whether they can join it.</summary>
 public sealed record ListingRecruitment
 {

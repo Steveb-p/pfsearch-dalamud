@@ -45,6 +45,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderOpener partyFinderOpener;
     private readonly ListingCapture listingCapture;
     private readonly CriteriaWatcher criteriaWatcher;
+    private readonly ListingBrowser listingBrowser;
+    private readonly ListingIndicator listingIndicator;
     private readonly FullPartyCloser fullPartyCloser;
     private readonly IChatGui chatGui;
     private readonly IFontHandle titleFont;
@@ -106,6 +108,8 @@ public sealed class Plugin : IDalamudPlugin
         this.chatGui = chatGui;
         this.gameSync = new GameSync(this.config, this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
+        this.listingBrowser = new ListingBrowser(partyFinderGui, this.config, this.session, log);
+        this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory);
         this.titleFont = pluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit => toolkit.AddDalamudDefaultFont(UiBuilder.DefaultFontSizePx * 1.3f, null)));
@@ -124,7 +128,8 @@ public sealed class Plugin : IDalamudPlugin
             this.gameSync,
             this.listingCapture,
             panels,
-            draftFactory);
+            draftFactory,
+            this.listingBrowser);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
         this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, new SavedPartyListingWriter(gameGui, partyProvider, this.config), () =>
@@ -148,6 +153,7 @@ public sealed class Plugin : IDalamudPlugin
                           + "\"/pfsearch callin\" shows who \"Call everyone in\" would message, to confirm.",
         });
 
+        pluginInterface.UiBuilder.Draw += this.listingIndicator.Draw;
         pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
         pluginInterface.UiBuilder.OpenMainUi += this.mainWindow.Toggle;
         pluginInterface.UiBuilder.OpenConfigUi += this.mainWindow.Toggle;
@@ -157,6 +163,7 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         this.framework.Update -= this.OnFrameworkUpdate;
+        this.pluginInterface.UiBuilder.Draw -= this.listingIndicator.Draw;
         this.pluginInterface.UiBuilder.Draw -= this.windowSystem.Draw;
         this.pluginInterface.UiBuilder.OpenMainUi -= this.mainWindow.Toggle;
         this.pluginInterface.UiBuilder.OpenConfigUi -= this.mainWindow.Toggle;
@@ -167,6 +174,7 @@ public sealed class Plugin : IDalamudPlugin
         this.callbackLogger.Dispose();
         this.companionWindow.Dispose();
         this.partyFinderOpener.Dispose();
+        this.listingBrowser.Dispose();
         this.listingCapture.Dispose();
         this.criteriaWatcher.Dispose();
         this.applier.Dispose();
@@ -263,6 +271,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         this.tracker.Update();
         this.fullPartyCloser.Update();
+        this.listingBrowser.Update();
         this.notifications.Drain();
     }
 

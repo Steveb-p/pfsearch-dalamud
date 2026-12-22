@@ -8,6 +8,7 @@ using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Networking.Http;
 using Dalamud.Plugin.Services;
 using Tenebris.Core.Api;
+using Tenebris.Core.Browsing;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
 
@@ -641,6 +642,10 @@ internal sealed class TenebrisSession : IDisposable
             }
         });
     }
+
+    /// <summary>The open recruitments for listings the player browses, for <see cref="ListingBrowser"/>. Throws <see cref="TenebrisApiException"/>.</summary>
+    public Task<BrowsedListings> FindBrowsedListingsAsync(TenebrisConnection connection, IReadOnlyList<ReceivedListing> listings, CancellationToken cancellationToken)
+        => this.api.FindBrowsedListingsAsync(connection, listings, cancellationToken);
 
     /// <summary>Forgets the last lookup and join, as the preview window opens for another draft.</summary>
     public void ResetListingLookup()
