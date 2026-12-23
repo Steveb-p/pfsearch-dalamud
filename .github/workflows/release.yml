@@ -50,16 +50,9 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
 
-      - name: Check the version
+      - name: Take the version from the tag
         id: version
-        run: |
-          version="${TAG#v}"
-          project=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Tenebris/Tenebris.csproj)
-          if [[ "$project" != "${version}.0" ]]; then
-            echo "::error file=Tenebris/Tenebris.csproj::Tenebris.csproj has Version ${project}. Set it to ${version}.0 before releasing ${TAG}."
-            exit 1
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Take the zip already attached to the release
         id: attached
@@ -86,7 +79,7 @@ jobs:
 
       - name: Build
         if: steps.attached.outputs.found != 'true'
-        run: dotnet build Tenebris.slnx -c Release -warnaserror
+        run: dotnet build Tenebris.slnx -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }}.0
 
       - name: Run tests
         if: steps.attached.outputs.found != 'true'
@@ -95,8 +88,14 @@ jobs:
       - name: Package
         if: steps.attached.outputs.found != 'true'
         run: |
+          zip=Tenebris/bin/x64/Release/PfSearchCompanion/latest.zip
+          built=$(unzip -p "$zip" PfSearchCompanion.json | jq -r .AssemblyVersion)
+          if [[ "$built" != "${{ steps.version.outputs.version }}.0" ]]; then
+            echo "::error::The build's manifest says ${built}, not ${{ steps.version.outputs.version }}.0."
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/release"
-          cp Tenebris/bin/x64/Release/PfSearchCompanion/latest.zip "$RUNNER_TEMP/release/PfSearchCompanion-${{ steps.version.outputs.version }}.zip"
+          cp "$zip" "$RUNNER_TEMP/release/PfSearchCompanion-${{ steps.version.outputs.version }}.zip"
 
       - name: Attach to the release
         if: steps.attached.outputs.found != 'true'

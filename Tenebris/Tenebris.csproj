@@ -6,7 +6,8 @@
     The plugin manifest is PfSearchCompanion.json next to this file (DalamudPackager prefers it over csproj properties).
   -->
   <PropertyGroup>
-    <Version>0.3.0.0</Version>
+    <!-- Dev builds only: a release takes its version from its tag, a testing build from scripts/publish.sh. -->
+    <Version>0.0.0.0</Version>
     <RootNamespace>Tenebris</RootNamespace>
     <!-- The plugin's InternalName, and the name of its dll, manifest and package. -->
     <AssemblyName>PfSearchCompanion</AssemblyName>

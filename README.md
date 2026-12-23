@@ -535,18 +535,23 @@ Projects:
 
 Members install the plugin from a pfsear.ch server's custom plugin repository, whose address its `/plugin/downloads`
 page gives to those with recruitment access: added under `/xlsettings` → Experimental → Custom Plugin Repositories,
-Dalamud installs pfsear.ch from `/xlplugins` and keeps it up to date. A GitHub release puts a version there:
+Dalamud installs pfsear.ch from `/xlplugins` and keeps it up to date.
 
-1. Set `<Version>` in `Tenebris/Tenebris.csproj` to the new version with a fourth `.0` (`0.2.0.0` for 0.2.0), and
-   merge that into `main`.
-2. On GitHub, draft a release from `main` with a new tag, `v0.2.0`, write its notes (members see them on the downloads
-   page), and publish it.
+To put a version there, publish a GitHub release from `main` with a new tag, `v0.2.0`, and notes (members see them on
+the downloads page and as Dalamud's changelog), on GitHub or from a terminal:
 
-The **Release** workflow then checks the tag against the project's version, builds and tests the plugin, attaches
-`PfSearchCompanion-0.2.0.zip` to the release, and uploads it, with its `PfSearchCompanion.json` and the release's
-notes (Dalamud's changelog), to each pfsear.ch server set up for it: the `production` and
-`test` environments, each with a `TENEBRIS_URL` variable and a `TENEBRIS_RELEASE_TOKEN` secret (tenebris-server's
-`docs/plugin-releases.md` says how to make the token). A server that isn't set up is skipped with a warning.
+```bash
+gh release create v0.2.0 --target main --title 0.2.0 --notes-file notes.txt
+```
+
+The version comes from the tag, so there's nothing to change in the project first: `<Version>` in
+`Tenebris/Tenebris.csproj` is only for dev builds.
+
+The **Release** workflow then builds and tests the plugin, attaches `PfSearchCompanion-0.2.0.zip` to the release, and
+uploads it, with its `PfSearchCompanion.json` and the release's notes, to each pfsear.ch server set up for it: the
+`production` and `test` environments, each with a `TENEBRIS_URL` variable and a `TENEBRIS_RELEASE_TOKEN` secret
+(tenebris-server's `docs/plugin-releases.md` says how to make the token). A server that isn't set up is skipped with a
+warning.
 
 Run the workflow by hand with the tag to upload a release again, after editing its notes or setting up a server, say.
 It takes the zip already attached to the release then: a server refuses another build of a version it has, and only
@@ -561,12 +566,11 @@ updates the notes for the same one.
 TENEBRIS_RELEASE_TOKEN=… scripts/publish.sh https://test.pfsear.ch
 ```
 
-By default that's a testing build: numbered after the server's latest release (`0.1.0.1`, `0.1.0.2`…, whatever
-`<Version>` says), with the commit as its notes, or `--notes`. Dalamud offers it only to those who turned testing builds
-on for pfsear.ch (in `/xlsettings` → Experimental, **Get plugin testing builds**, then right-click pfsear.ch in
-`/xlplugins` → **Receive plugin testing versions**), and moves them on to the next release when it comes. With
-`--release` it publishes `<Version>` as a release for everyone instead, as a GitHub release would, but with no GitHub
-release behind it.
+By default that's a testing build: numbered after the server's latest release (`0.1.0.1`, `0.1.0.2`…), with the commit
+as its notes, or `--notes`. Dalamud offers it only to those who turned testing builds on for pfsear.ch (in
+`/xlsettings` → Experimental, **Get plugin testing builds**, then right-click pfsear.ch in `/xlplugins` → **Receive
+plugin testing versions**), and moves them on to the next release when it comes. With `--release 0.2.0` it publishes
+that version as a release for everyone instead, as a GitHub release would, but with no GitHub release behind it.
 
 It builds into a temporary folder, so the `bin/` folders a dev plugin loads from stay as they are.
 

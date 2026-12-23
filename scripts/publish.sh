@@ -5,15 +5,15 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: scripts/publish.sh [--release] [--notes TEXT | --notes-file FILE] <tenebris URL>
+Usage: scripts/publish.sh [--release VERSION] [--notes TEXT | --notes-file FILE] <tenebris URL>
 
 Builds the plugin and publishes it to the tenebris server at <tenebris URL> (https://test.pfsear.ch, say), with
 the release token in TENEBRIS_RELEASE_TOKEN.
 
 By default it's a testing build, for those who turned on pfsear.ch's testing builds in Dalamud: numbered after the
-server's latest release (0.1.0.1, 0.1.0.2...), whatever Tenebris.csproj says, with the commit as its notes.
+server's latest release (0.1.0.1, 0.1.0.2...), with the commit as its notes.
 
-  --release           Publish the version in Tenebris.csproj (0.2.0.0 is 0.2.0) as a release, for everyone.
+  --release VERSION   Publish it as this release (0.2.0, say), for everyone.
   --notes TEXT        The notes: Dalamud's changelog and the downloads page show them.
   --notes-file FILE   The notes, from a file.
 EOF
@@ -25,12 +25,13 @@ die() {
 }
 
 release=0
+version=
 notes=
 notes_given=0
 url=
 while (($#)); do
     case $1 in
-        --release) release=1 ;;
+        --release) (($# > 1)) || die "--release needs the version"; release=1; version=$2; shift ;;
         --notes) (($# > 1)) || die "--notes needs the text"; notes=$2; notes_given=1; shift ;;
         --notes-file) (($# > 1)) || die "--notes-file needs a file"; notes=$(<"$2"); notes_given=1; shift ;;
         -h | --help) usage; exit 0 ;;
@@ -43,9 +44,9 @@ done
 [[ -n ${TENEBRIS_RELEASE_TOKEN:-} ]] || die "set TENEBRIS_RELEASE_TOKEN to the release token of $url"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-project_version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Tenebris/Tenebris.csproj")
-[[ $project_version =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.0$ ]] || die "Tenebris.csproj's <Version> isn't major.minor.patch.0: $project_version"
-project_release=${BASH_REMATCH[1]}
+if ((release)) && [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    die "a release's version is major.minor.patch, like 0.2.0; got $version"
+fi
 
 api() {
     curl -sS --fail-with-body -H "Authorization: Bearer $TENEBRIS_RELEASE_TOKEN" "$@"
@@ -54,17 +55,16 @@ api() {
 published=$(api "$url/api/plugin-releases") || die "couldn't list what $url has published: $published"
 
 if ((release)); then
-    version=$project_release
-    assembly_version=$project_version
+    assembly_version=$version.0
     testing=0
     if jq -e --arg v "$version" 'any(.[]; .version == $v)' <<<"$published" >/dev/null; then
-        die "$url already has $version: bump <Version> in Tenebris.csproj"
+        die "$url already has $version: pick a newer one"
     fi
 else
     # The server lists the highest version first, so the first release is the latest
     base=$(jq -r '[.[] | select(.testing | not) | .version][0] // empty' <<<"$published")
     if [[ -z $base ]]; then
-        base=$project_release
+        base=0.0.0
         echo "$url has no release yet: numbering after $base, and only testers will see it." >&2
     fi
     last=$(jq -r --arg base "$base." '[.[] | select(.testing and (.version | startswith($base))) | .version | ltrimstr($base) | tonumber] | max // 0' <<<"$published")
