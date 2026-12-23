@@ -58,7 +58,7 @@ public static class ListingSeating
 
             if (seat.MemberContentId != 0)
             {
-                warnings.Add($"Seat {seat.Index + 1} lists someone who isn't in the party any more; treating it as open.");
+                warnings.Add("A seat lists someone who isn't in the party any more; treating it as open.");
             }
 
             seats.Add(new ResolvedSeat(seat.Index, seat.Mask == PartyFinderSlotMask.Omitted ? SeatKind.Omitted : SeatKind.Open, null, seat.Mask));
@@ -74,7 +74,7 @@ public static class ListingSeating
         {
             seats[0] = seats[0] with { Kind = SeatKind.Member, Member = leader };
             unseated.Remove(leader);
-            warnings.Add("The listing doesn't record who sits where; taking seat 1 as the party leader's.");
+            warnings.Add("The listing doesn't record who sits where; seating the party leader only.");
         }
 
         var strangers = listing.Seats.Where(s => s.MemberContentId != 0 && !byId.ContainsKey(s.MemberContentId)).Select(s => s.Index).ToList();
@@ -97,7 +97,7 @@ public static class ListingSeating
         var first = seating.Seats.FirstOrDefault();
         if (self != null && first?.Member is { } sitter && sitter != self)
         {
-            problems.Add($"Seat 1 of this client's listing data is {sitter.NameWithWorld}'s, not yours: it isn't your current listing.");
+            problems.Add($"This client's listing data is for {sitter.NameWithWorld}'s listing, not yours.");
         }
 
         if (seating.Unseated.Count > 0)

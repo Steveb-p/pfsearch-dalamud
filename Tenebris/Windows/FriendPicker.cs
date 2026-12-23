@@ -230,7 +230,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
             ImGui.SetScrollHereY();
         }
 
-        UiKit.Tooltip(otherSlot != null ? $"{friend.Name} has {RecruitmentPanels.SlotName(otherSlot)} already."
+        UiKit.Tooltip(otherSlot != null ? $"{friend.Name} has {otherSlot.Name} already."
             : friend.Jobs.Count > 0 ? $"In {string.Join(", ", friend.Parties)}, on {string.Join(", then ", friend.Jobs)}."
             : null);
 
@@ -239,7 +239,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
         ImGui.TableNextColumn();
         if (otherSlot != null)
         {
-            ImGui.TextDisabled(otherSlot.Label ?? $"slot {Reconciler.Label(otherSlot.Position)}");
+            ImGui.TextDisabled(otherSlot.Label ?? "has a slot");
         }
         else if (draft.JobsFor(friend) is { Count: > 0 } jobs)
         {

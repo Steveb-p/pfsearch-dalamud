@@ -51,7 +51,7 @@ public sealed record CriteriaCheck(bool Usable, string Reason, bool BelongsToPar
         }
         else if (!belongs)
         {
-            reason = $"The Recruitment Criteria this client has aren't {leader.NameWithWorld}'s party's (seat 1 isn't the party leader). Open Recruitment Criteria for your party.";
+            reason = $"The Recruitment Criteria this client has aren't {leader.NameWithWorld}'s party's. Open Recruitment Criteria for your party.";
         }
         else if (unseated.Count > 0 || strangers.Count > 0)
         {
@@ -63,7 +63,7 @@ public sealed record CriteriaCheck(bool Usable, string Reason, bool BelongsToPar
 
             if (strangers.Count > 0)
             {
-                parts.Add($"seat(s) {string.Join(", ", strangers.Select(i => i + 1))} hold someone who isn't in the party");
+                parts.Add(strangers.Count == 1 ? "one seat holds someone who isn't in the party" : $"{strangers.Count} seats hold people who aren't in the party");
             }
 
             reason = $"The Recruitment Criteria this client has are out of date: {string.Join("; ", parts)}. Reopen Recruitment Criteria, or use the Party Finder listing instead.";
@@ -134,7 +134,7 @@ public static class CriteriaSyncBuilder
             var (jobs, dropped) = RecruitmentDraftBuilder.SplitJobs(seat.Mask);
             if (jobs.Count == 0)
             {
-                blockers.Add(RecruitmentDraftBuilder.NoJobMessage(seat.Index, dropped));
+                blockers.Add(RecruitmentDraftBuilder.NoJobMessage(dropped));
                 continue;
             }
 

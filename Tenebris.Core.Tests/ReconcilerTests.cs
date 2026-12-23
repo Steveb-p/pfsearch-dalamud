@@ -348,7 +348,7 @@ public class OccupantTests
         var change = Assert.Single(ListingDiff.Compare(desired, listing, 1).ForOwner());
 
         Assert.Equal(ChangeKind.SeatToOpen, change.Kind);
-        Assert.Equal("Slot 5: open for SAM, but the listing omits that seat", change.Description);
+        Assert.Equal("Open for SAM, but the listing omits that seat", change.Description);
         Assert.True(change.RequiresApply);
     }
 

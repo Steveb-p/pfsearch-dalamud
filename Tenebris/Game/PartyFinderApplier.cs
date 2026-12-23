@@ -416,7 +416,7 @@ internal sealed class PartyFinderApplier : IDisposable
 
         this.Finish(ApplyState.Failed, "The Recruitment Criteria window closed after the slots were written, so nothing was submitted."
                                        + (this.config.RefreshCriteriaWindowAfterWrite
-                                           ? " Refreshing it may be what closes it: untick \"Refresh criteria window after writing\" in the Debug tab and press Apply again."
+                                           ? " Refreshing it may be what closes it: untick \"Refresh criteria window after writing\" in the debug window and press Apply again."
                                            : ""));
         return false;
     }
@@ -497,7 +497,7 @@ internal sealed class PartyFinderApplier : IDisposable
         else if (context.Result.LetInReserved)
         {
             return new WriteResult("Only reserved members are left to join, through a private listing with the recruitment's password, and it has none. "
-                                   + "Generate or set one in the Recruitment tab first.", context, plan, false);
+                                   + "Generate or set one in the pfsear.ch window first.", context, plan, false);
         }
         else if (context.Result.Slots.Any(s => s.Kind == SlotKind.Open)
                  && ListingPassword.ToNumber(context.Recruitment.Password) is { } current && info->Password == current)

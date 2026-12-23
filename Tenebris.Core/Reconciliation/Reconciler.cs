@@ -65,6 +65,7 @@ public static class Reconciler
                     slots.Add(new DesiredSlot
                     {
                         Position = slot.Position,
+                        Label = slot.Label,
                         Kind = SlotKind.Seated,
                         AcceptedJobs = slot.AcceptedJobs,
                         Mask = MaskForJob(seated.JobCode ?? occupant.Job),
@@ -81,6 +82,7 @@ public static class Reconciler
                     slots.Add(new DesiredSlot
                     {
                         Position = slot.Position,
+                        Label = slot.Label,
                         Kind = SlotKind.Reserved,
                         AcceptedJobs = slot.AcceptedJobs,
                         Mask = PartyFinderSlotMask.Omitted,
@@ -94,7 +96,7 @@ public static class Reconciler
                 }
 
                 staleOccupant = occupant.NameWithWorld;
-                syncHints.Add($"{occupant.NameWithWorld} ({occupant.Job}) left the party, but pfsear.ch still has them in slot {Label(slot.Position)}; it's treated as open. Update pfsear.ch from the game to sync it.");
+                syncHints.Add($"{occupant.NameWithWorld} ({occupant.Job}) left the party, but pfsear.ch still has them in {slot.Name}; it's treated as open. Update pfsear.ch from the game to sync it.");
             }
 
             if (accepted == null)
@@ -102,17 +104,18 @@ public static class Reconciler
                 var mask = PartyFinderSlotMask.ForJobs(slot.AcceptedJobs, out var unknown);
                 if (unknown.Count > 0)
                 {
-                    warnings.Add($"Slot {Label(slot.Position)} lists job codes the plugin doesn't know: {string.Join(", ", unknown)}.");
+                    warnings.Add($"{DesiredSlot.Sentence(slot.Name)} lists job codes the plugin doesn't know: {string.Join(", ", unknown)}.");
                 }
 
                 if (mask == PartyFinderSlotMask.Omitted)
                 {
-                    warnings.Add($"Slot {Label(slot.Position)} accepts no job the plugin knows, so it can't be opened in the Party Finder.");
+                    warnings.Add($"{DesiredSlot.Sentence(slot.Name)} accepts no job the plugin knows, so it can't be opened in the Party Finder.");
                 }
 
                 slots.Add(new DesiredSlot
                 {
                     Position = slot.Position,
+                    Label = slot.Label,
                     Kind = SlotKind.Open,
                     AcceptedJobs = slot.AcceptedJobs,
                     Mask = mask,
@@ -125,12 +128,13 @@ public static class Reconciler
             var member = holders.GetValueOrDefault(slot.Position);
             if (member?.JobCode != null && !string.Equals(member.JobCode, accepted.Job, StringComparison.OrdinalIgnoreCase))
             {
-                warnings.Add($"{character.NameWithWorld} is on {member.JobCode} in game but registered for slot {Label(slot.Position)} as {accepted.Job}.");
+                warnings.Add($"{character.NameWithWorld} is on {member.JobCode} in game but registered for {slot.Name} as {accepted.Job}.");
             }
 
             slots.Add(new DesiredSlot
             {
                 Position = slot.Position,
+                Label = slot.Label,
                 Kind = member != null ? SlotKind.Seated : SlotKind.Reserved,
                 AcceptedJobs = slot.AcceptedJobs,
                 Mask = member != null ? MaskForJob(accepted.Job) : PartyFinderSlotMask.Omitted,
@@ -234,9 +238,6 @@ public static class Reconciler
             }
         }
     }
-
-    /// <summary>One-based, as the game and tenebris' UI number slots.</summary>
-    public static string Label(int position) => (position + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static ulong MaskForJob(string code)
         => JobCatalog.TryGetByCode(code, out var job) ? 1UL << job.SlotBit : PartyFinderSlotMask.Omitted;

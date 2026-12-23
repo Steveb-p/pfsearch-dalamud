@@ -66,13 +66,14 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 
 1. On pfsear.ch ([pfsear.ch](https://pfsear.ch), or [test.pfsear.ch](https://test.pfsear.ch) to try changes not released yet), open
    **Settings** and create a **plugin token**. It's shown once; copy it. (With no token yet, **Create one on
-   pfsear.ch** under the plugin's Settings opens that page on the server picked there, `/me/settings#plugin`.)
-2. In game, type `/pfsearch` (or open the plugin's settings from `/xlplugins`).
-3. Under **Settings**, pick the **Server** (`pfsear.ch`, the default, or `test.pfsear.ch`) and paste the token: each
-   server has its own tokens. Press **Test connection**: it calls `/api/plugin/me` and shows who the token belongs to,
+   pfsear.ch** in the plugin's settings opens that page on the server picked there, `/me/settings#plugin`.)
+2. In game, type `/pfsearch settings` (or press the cog in the `/pfsearch` window's title bar, or open the plugin's
+   settings from `/xlplugins`).
+3. Under **Connection**, pick the **Server** (`pfsear.ch`, the default, or `test.pfsear.ch`) and paste the token: each
+   server has its own tokens. Press **Test**: it calls `/api/plugin/me` and shows who the token belongs to,
    by their first-claimed character ("a member" with none).
 
-   For debugging, **Override URLs (debug)** replaces the server's: **API URL** is where the game reaches pfsear.ch (say
+   For debugging, **Override URLs** in the debug window (**Open the debug window**, under Connection) replaces the server's: **API URL** is where the game reaches pfsear.ch (say
    `http://localhost:8124` under Wine), and **Website URL** where your browser is signed in (say
    `https://tenebris-server.wip`), for every link the plugin opens; empty means the API URL. While either is set,
    Settings says so, and the server can't be picked. A config from before the server picker keeps its URL as the API
@@ -80,8 +81,8 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 4. Open your recruitment on pfsear.ch, or straight from the game with **Open from my listing** (below). There's
    nothing to pick in the plugin: it fetches `/api/plugin/recruitment`, which is always the one open recruitment you
    lead or co-lead. By default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
-   **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh**, next to Refresh or in
-   Settings, to have it check every 30 s (configurable, never more often than every 15 s) for
+   **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** under
+   **Behaviour** in the settings to have it check every 30 s (configurable, never more often than every 15 s) for
    as long as the game runs: new registrations then notify you, and each check is a sign of life that keeps the
    recruitment open (pfsear.ch closes one by itself an hour after its start without one). It sends `If-None-Match`, so
    an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
@@ -91,11 +92,19 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
 
 ## Using it
 
-- **Recruitment**: the open recruitment's title, duty, notes, earliest start (if any), when it closes by itself, and a
+The main window (`/pfsearch`) shows one thing after another, with no tabs: the recruitment, **what needs attention**,
+the pending registrations, and the party's slots. What needs attention is an orange block that's only there while
+something is: your listing differs from the recruitment (with **Apply to Party Finder**), or pfsear.ch is behind the
+game (with **Update pfsear.ch**). While neither is, the line at the bottom says they match, and **…** beside it still
+offers both. The rest has its own windows: **Friends and parties** (the button at the top), **Settings** (the cog in the
+title bar), and a debug window opened from there.
+
+- **Recruitment**: the open recruitment's title, duty, earliest start (if any), when it closes by itself (hover those for
+  its notes), and a
   **[Full]** badge when every slot is taken, by an accepted member or an occupant (it stays open: a withdrawal, a
   release or a sync can reopen a slot). **Open in browser**, next to the title, opens the recruitment's page on the
   website (`/recruitments/{id}` on the picked server; the tooltip shows the link). People are always shown by character,
-  never by a Discord name: "Led by" the leader's character, co-leaders by their first-claimed character (or "a
+  never by a Discord name: "Led by" the leader's character (shown once there's a co-leader, or you're one), co-leaders by their first-claimed character (or "a
   member"), registrations by the character they registered with.
   With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
   is readable: **Open a recruitment on pfsear.ch** (the website's form, prefilled; see below) and **Open from my
@@ -112,7 +121,7 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
 - **Close recruitment…** (main window and compact panel) asks first, then closes it on pfsear.ch
   (`POST /api/plugin/recruitment/close`): nobody can register any more, and the plugin shows none open. You can open
   a new one any time.
-- **Close the recruitment once my party is full** (Settings, on by default): once your party fills up to 8 while the
+- **Close it once my party is full** (Settings, **Behaviour**, on by default): once your party fills up to 8 while the
   recruitment is open, and stays full for 10 s, the plugin closes it on pfsear.ch and notifies you. Only a party with
   an accepted member (the leader included) or an occupant in it counts, so a co-leader's own unrelated party doesn't;
   a party that was already full when the recruitment was opened doesn't either, and it happens once per recruitment.
@@ -150,8 +159,9 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
   source, the password with Copy, plus **Open pfsear.ch** (this plugin's window) and **Open in browser** (the recruitment's page on the
   website). The list on its own gets no panel. With both open it goes with the one opened last. It follows the window
   and goes when it closes; it only reads where the windows are and which listing the details show. Turn it off with
-  **Show next to my party's Party Finder windows** under Settings.
-- **Detached panel**: the button in the panel's title bar (or **Detach the compact panel** under Settings, or
+  **Show it next to my party's Party Finder windows** in the settings, under **In game**. Whether the listing and
+  pfsear.ch are out of date, and the button that updates pfsear.ch, only show while they are.
+- **Detached panel**: the button in the panel's title bar (or **Detach it** under In game in the settings, or
   `/pfsearch panel`) keeps it open on its own, wherever you drag it, with or without the Party Finder (say, once a full
   party has closed the listing). It remembers where you left it, and stays detached across sessions. Collapse it to its
   title bar (the arrow, or double-click the title), which says how many registrations are pending ("pfsear.ch · 2
@@ -195,7 +205,7 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
     character exactly; without one ("Solan Ambry"), whoever has that name, on any world and any job. One held by job
     alone is for whoever else plays that job, or one they'd swap to ("WAR or GNB", as the website shows it). Part of a
     name ("Avis", "Corinna") matches nobody, and isn't taken for whoever plays the held job either. Instead, under
-    someone pfsear.ch has no slot for (or shows in an open one), the plugin asks: **Is this Avis, held for slot 7
+    someone pfsear.ch has no slot for (or shows in an open one), the plugin asks: **Is this Avis, held for M1
     (VPR)?**, for each held slot whose name their name starts with word by word ("Avis" or "A. Nim" for Avis Nim), on
     its world if it has one (or by the whole name). **Yes, it's them** records on pfsear.ch that the slot is held for
     Avis Nim@Shiva (`POST /api/plugin/recruitment/held`, refused if the slot is held for someone else by then); the
@@ -204,7 +214,7 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
     **Held a slot for them?** picker, which asks first.
     One notification ("Mina Vari joined; update pfsear.ch from the game.", or "Avis Nim joined: is this Avis?")
     per new difference, behind the usual toggles, and the call-in confirmation says to sync first.
-- **Apply to Party Finder** (party leader only): brings the listing in line. Two modes:
+- **Apply to Party Finder** (party leader only): brings the listing in line. Two modes, under **Behaviour** in the settings:
   - *Edit the listing in place* (default): opens your listing, presses **Edit**, sets the slots, presses
     **Recruit Members**. No gap without a listing.
   - *End it, then post again*: presses **End Recruitment**, waits for the listing to end (the game doesn't ask
@@ -213,7 +223,7 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
     comment, etc. are whatever you used last). If no duty is selected it stops and leaves the window to you.
   - Untick **Press Recruit Members for me** to have it stop with the Recruitment Criteria window open, so you check and
     submit yourself.
-  - Tick **Private, with the recruitment's password** (either mode; disabled while the recruitment has no password) to
+  - Tick **Private listing, with this password** beside the password (either mode; disabled while the recruitment has no password) to
     have Apply also make the listing private with that password, as ticking Private and typing it in Recruitment
     Criteria does (it writes `StoredRecruitmentInfo.Password`). The comparison then also flags a listing that isn't
     private, or has another password; a private password outside 1000-9999 (including "private, nothing entered", which
@@ -305,21 +315,22 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   their own position when it's among the seats, else for the job highest on their list, moving someone placed
   earlier when that lets both in. Someone no seat left takes is said so, with nothing held for them. The website's
   form gets the names too.
-- **Saved parties** (the people button in the main window's top strip, the one beside the compact panel's party
+- **Saved parties** (**Friends and parties** at the top of the main window, the button beside the compact panel's party
   picker, or `/pfsearch parties`): the parties you play with, as on the website's My parties, changed from the game.
-  Make one, or join one with an invite link someone sent you (paste it). For each party:
+  **New party…** makes one, **Join with a link…** joins one with an invite link someone sent you. For each party:
   - **Members**: who's in it, with their jobs in the order they'd rather play them and where they'd rather stand.
     Owners and co-owners add someone (one of your characters, someone by name and world, or someone from your party
-    in game), change them (tick their jobs, then order them with the arrows) or remove them.
-  - **Who has it**: its owner, co-owners and members. Its owner makes members co-owners or back, and takes anyone's
+    in game), change them (click their jobs in the order they'd rather play them, which numbers them; click one off and on
+    again to move it to the end) or remove them.
+  - **Shared with…**: its owner, co-owners and members. Its owner makes members co-owners or back, and takes anyone's
     access away; a co-owner, a member's. Owners and co-owners make invite links (for a member, or a co-owner for its
     owner; working an hour to 30 days, for 1 to 25 people or anyone until then), shown once to copy and send yourself,
     and revoke the ones waiting. Nobody is looked up.
-  - **The party**: rename it, delete it (its owner), or leave it (anyone else).
+  - **Party ▾**: rename it, delete it (its owner), or leave it (anyone else).
 
   Each change goes to pfsear.ch on its click, one at a time (`POST /api/plugin/parties/…`), and the pickers below see
   it straight away. Removing someone, taking access away, leaving and deleting ask first.
-- **Import from the game** (the button beside Saved parties, `/pfsearch friends` or `/pfsearch blacklist`): adds
+- **Friend list** and **Blacklist** (tabs of the same window, `/pfsearch friends` or `/pfsearch blacklist`): adds
   characters on your friend list or blacklist in the game to the same list on pfsear.ch, a tab for each. It marks those
   on either list there already; a character is on one of the two at most. Tick some, or all, and press **Import**: only
   then are the ticked names and home worlds sent (`POST /api/plugin/character-lists/friends/import` or
@@ -330,7 +341,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   and they can be ticked again.
   Friends are read from the game's memory: when there are none, open the friend list in the game first, as the plugin
   doesn't request it from the game server. The blacklist is read off the game's Blacklist window, so open that with the
-  import window open; the notes in it aren't read. **Open Friend List** and **Open Blacklist** on the tabs open them.
+  Blacklist tab open; the notes in it aren't read. **Open Friend List** and **Open Blacklist** on the tabs open them.
 - **Friend List marks**: a badge beside each friend in the game's Friend List who's on your friend list on pfsear.ch.
   Opening the Friend List loads your lists from pfsear.ch (at most once a minute); nothing about your friends is sent.
   Turn it off in Settings.
@@ -423,7 +434,7 @@ slot, and any reserved ones.
   unticked): its open seats are for whoever you gave the password, not for anyone on pfsear.ch, so the sync sends them
   as held (`"held": [jobs]`): pfsear.ch holds a slot for whoever plays each seat's jobs, reusing a slot held so already
   or an open one taking exactly those jobs. Seats open for members pfsear.ch keeps reserved are left out first, as many
-  as there are. Until then, pfsear.ch counts as out of date ("slot 3 (WHM/AST) is open for anyone on pfsear.ch, but
+  as there are. Until then, pfsear.ch counts as out of date ("H1 (WHM/AST) is open for anyone on pfsear.ch, but
   your listing is private"). With the private mode ticked, the private listing is for pfsear.ch's registrants and its
   seats stay open slots. A member's sync can't tell whether the listing is private, so it sends open seats.
 - On success the plugin follows the result straight away and records your listing as matching it, so no Party Finder
@@ -444,6 +455,12 @@ A co-leader who sits in the party while someone else leads it in game (and owns 
    does) and fresh (the window is open, or was within 5 minutes). Seats are matched to party members by content id,
    exactly. If they're out of date (say, two people joined since), it names who isn't seated and tells you to reopen
    Recruitment Criteria, or falls back to the listing below.
+
+   The game doesn't send a member the listing again when someone joins, so for both sources the plugin seats whoever
+   joined since by itself, in an open seat for the job they're on. It does so only when that can leave just one set of
+   seats open: a Dragoon joining with two identical melee seats open, but not with a melee seat and an any-DPS seat.
+   Otherwise, or when someone left, it's out of date as above, and **Open Recruitment Criteria** shows even while the
+   listing's details are open.
 2. **The party leader's listing as received** in the Party Finder: on a page of the list, or in the listing's details
    (opening your party's listing). The details also say who sits in each seat (content ids), and then members are
    placed by that, exactly, instead of by job:
@@ -469,7 +486,7 @@ A co-leader who sits in the party while someone else leads it in game (and owns 
 
 While you browse the game's Party Finder, a round badge on the window's left edge marks each listing with an open
 recruitment you can see on pfsear.ch: green with spots open, grey once it's full. Hover it for the title and the open
-spots. It takes no clicks. Turn it off under **Settings**, **Mark listings recruiting on pfsear.ch** (on by default).
+spots. It takes no clicks. Turn it off in the settings, **In game**, **Party Finder: listings recruiting on pfsear.ch** (on by default).
 
 - It only uses the listings the game receives because you opened, paged or refreshed the list. It never requests or
   refreshes any, and doesn't touch the game's window.
@@ -720,7 +737,7 @@ Check, roughly in this order:
     plugin should notify "Recruitment closed" and show none open. Have someone leave and rejoin within 10 s first: the
     wait should start over.
 
-48. **Rows and listings**: open the Party Finder's list and press **Dump Party Finder rows** in the Debug tab: every
+48. **Rows and listings**: open the Party Finder's list and press **Dump Party Finder rows** in the debug window: every
     row should say `match`, and its texts should be those on screen. Again scrolled halfway and to the end, on the
     second page, after **Refresh**, sorted the other way, in another category, and in the compact view. `NAME DIFFERS`
     on every row means the row shows the recruiter another way (send the dump); on some, that the ids aren't in the
@@ -729,12 +746,12 @@ Check, roughly in this order:
 49. **Badges**: with a recruitment open for a listing you can find, its row should have a badge within a second or two,
     in both views and at another UI scale. It should follow the row as the list scrolls and the window moves, go when
     the row leaves the list, and not show over a game window covering it.
-50. **Off means off**: untick **Mark listings recruiting on pfsear.ch**: the badges should go, and browsing should send
+50. **Off means off**: untick **Party Finder: listings recruiting on pfsear.ch**: the badges should go, and browsing should send
     nothing (`by-listings` in the server's access log).
 
 ## Troubleshooting
 
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
-- "Token invalid or revoked": create a new token in pfsear.ch (**Create one on pfsear.ch** under Settings opens the page).
+- "Token invalid or revoked": create a new token in pfsear.ch (**Create one on pfsear.ch** in the settings opens the page).
 - "Not allowed …": a `403`. Either the recruitment isn't the token owner's, or the owner is no longer a member of the
   pfsear.ch Discord server.

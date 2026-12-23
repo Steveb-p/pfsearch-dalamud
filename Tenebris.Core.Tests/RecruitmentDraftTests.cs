@@ -129,7 +129,7 @@ public class RecruitmentDraftTests
         var draft = Build(listing);
 
         var blocker = Assert.Single(draft.Blockers);
-        Assert.Contains("Seat 2", blocker);
+        Assert.Contains("A seat only takes", blocker);
         Assert.Contains("CNJ/BLU", blocker);
         Assert.Empty(draft.Slots[1].Jobs);
         Assert.Contains(blocker, draft.Problems(Now, Claimed));
@@ -193,7 +193,7 @@ public class RecruitmentDraftTests
 
         var draft = Build(listing);
 
-        Assert.Contains(draft.Blockers, b => b.Contains("Seat 1 of this client's listing data is Early Bird@Lich's, not yours"));
+        Assert.Contains(draft.Blockers, b => b.Contains("listing data is for Early Bird@Lich's listing, not yours"));
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public class RecruitmentDraftTests
 
         Assert.Equal(0, draft.Slots[0].SeatIndex);
         Assert.Equal(2, draft.Slots.Count);
-        Assert.Contains(draft.Warnings, w => w.Contains("taking seat 1 as the party leader's"));
+        Assert.Contains(draft.Warnings, w => w.Contains("seating the party leader only"));
         Assert.Empty(draft.Blockers);
     }
 

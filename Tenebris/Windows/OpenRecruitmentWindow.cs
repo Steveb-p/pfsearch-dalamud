@@ -437,13 +437,12 @@ internal sealed class OpenRecruitmentWindow : Window
             this.DrawHoldFor(d);
         }
 
-        using var table = ImRaii.Table("##draftslots", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
+        using var table = ImRaii.Table("##draftslots", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
             return;
         }
 
-        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 18 * UiKit.Scale);
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
         ImGui.TableSetupColumn("Takes", ImGuiTableColumnFlags.WidthStretch, 1.4f);
         ImGui.TableSetupColumn("Who", ImGuiTableColumnFlags.WidthStretch, 1f);
@@ -453,9 +452,6 @@ internal sealed class OpenRecruitmentWindow : Window
             var slot = d.Slots[i];
             using var id = ImRaii.PushId($"slot{i}");
             ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled((i + 1).ToString());
             ImGui.TableNextColumn();
             this.DrawLabelCombo(d, d.SlotLabel(i), i, label => d.TrySetSlotLabel(i, label));
             ImGui.TableNextColumn();

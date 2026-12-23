@@ -5,7 +5,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
@@ -18,9 +17,9 @@ namespace Tenebris.Windows;
 
 /// <summary>
 /// The saved parties, as on the website's My parties: making them, who's in them and on which jobs, and who they're
-/// shared with through invite links. Every change goes to tenebris on a click, one at a time.
+/// shared with through invite links. Making one, joining one, sharing it and renaming it are in popups. Every change goes to tenebris on a click, one at a time.
 /// </summary>
-internal sealed class SavedPartiesWindow : Window
+internal sealed class SavedPartiesPanel
 {
     private static readonly (string Value, string Label)[] Expiries =
     [
@@ -66,39 +65,21 @@ internal sealed class SavedPartiesWindow : Window
     private int uses;
     private DateTimeOffset? copiedAt;
 
-    public SavedPartiesWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, PartySnapshotProvider partyProvider)
-        : base("Saved parties###TenebrisSavedParties")
+    public SavedPartiesPanel(Configuration config, TenebrisSession session, JobIconRenderer icons, PartySnapshotProvider partyProvider)
     {
         this.config = config;
         this.session = session;
         this.icons = icons;
         this.partyProvider = partyProvider;
-        this.SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = new Vector2(680, 440),
-            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
-        };
     }
 
-    /// <summary>Opens it on the party, or on the list.</summary>
-    public void Show(int? partyId = null)
-    {
-        if (partyId != null)
-        {
-            this.Select(partyId);
-        }
-
-        this.IsOpen = true;
-        this.BringToFront();
-    }
-
-    public override void OnOpen()
+    public void Load()
     {
         this.session.LoadParties();
         this.session.EnsureMe();
     }
 
-    public override void Draw()
+    public void Draw()
     {
         var snapshot = this.session.GetSnapshot();
         var status = snapshot.Parties;
@@ -107,7 +88,7 @@ internal sealed class SavedPartiesWindow : Window
         var selected = parties.FirstOrDefault(p => p.Id == this.selectedId);
 
         var footer = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
-        using (var list = ImRaii.Child("##parties", new Vector2(230 * UiKit.Scale, -footer), true))
+        using (var list = ImRaii.Child("##parties", new Vector2(210 * UiKit.Scale, -footer), true))
         {
             if (list.Success)
             {
@@ -122,7 +103,7 @@ internal sealed class SavedPartiesWindow : Window
             {
                 if (selected == null)
                 {
-                    ImGui.TextDisabled(parties.Count == 0 ? "Make a party on the left, or join one with a link." : "Pick a party on the left.");
+                    ImGui.TextDisabled(parties.Count == 0 ? "Make a party, or join one with a link." : "Pick a party on the left.");
                 }
                 else
                 {
@@ -136,8 +117,33 @@ internal sealed class SavedPartiesWindow : Window
 
     private void DrawList(PartiesStatus status, IReadOnlyList<SavedParty> parties, PartyManagementStatus manage)
     {
-        UiKit.SectionStart("Your parties");
-        UiKit.SectionEnd();
+        var actions = (ImGui.GetFrameHeightWithSpacing() * 2) + ImGui.GetStyle().ItemSpacing.Y;
+        using (var rows = ImRaii.Child("##list", new Vector2(0, -actions)))
+        {
+            if (rows.Success)
+            {
+                this.DrawPartyRows(status, parties);
+            }
+        }
+
+        if (ImGui.Button("New party…", new Vector2(-1, 0)))
+        {
+            this.session.ForgetPartyOutcome();
+            ImGui.OpenPopup("##newPartyPopup");
+        }
+
+        if (ImGui.Button("Join with a link…", new Vector2(-1, 0)))
+        {
+            this.session.ForgetPartyOutcome();
+            ImGui.OpenPopup("##joinPopup");
+        }
+
+        this.DrawNewPartyPopup(parties, manage.Busy != null);
+        this.DrawJoinPopup(parties, manage.Busy != null);
+    }
+
+    private void DrawPartyRows(PartiesStatus status, IReadOnlyList<SavedParty> parties)
+    {
         if (status.Parties == null && status.Busy)
         {
             ImGui.TextDisabled("Loading your saved parties…");
@@ -152,7 +158,7 @@ internal sealed class SavedPartiesWindow : Window
         }
         else if (parties.Count == 0)
         {
-            UiText.Wrapped(UiKit.Grey, "No saved parties yet. Make one below, or join one with a link someone sent you.");
+            UiText.Wrapped(UiKit.Grey, "No saved parties yet. Make one, or join one with a link someone sent you.");
         }
 
         foreach (var party in parties)
@@ -173,46 +179,70 @@ internal sealed class SavedPartiesWindow : Window
             }
         }
 
-        ImGui.Spacing();
-        UiKit.SectionStart("New party");
-        UiKit.SectionEnd();
-        var busy = manage.Busy != null;
-        ImGui.SetNextItemWidth(-1);
-        var enter = ImGui.InputTextWithHint("##newparty", "Its name", ref this.newName, 100, ImGuiInputTextFlags.EnterReturnsTrue);
-        using (ImRaii.Disabled(busy || this.newName.Trim().Length == 0))
+    }
+
+    private void DrawNewPartyPopup(IReadOnlyList<SavedParty> parties, bool busy)
+    {
+        using var popup = ImRaii.Popup("##newPartyPopup");
+        if (!popup.Success)
         {
-            if ((ImGui.Button("Make it ↵") || enter) && !busy && this.newName.Trim().Length > 0)
+            return;
+        }
+
+        FocusOnOpen();
+        ImGui.SetNextItemWidth(220 * UiKit.Scale);
+        var enter = ImGui.InputTextWithHint("##newparty", "The party's name", ref this.newName, 100, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        var name = this.newName.Trim();
+        using (ImRaii.Disabled(busy || name.Length == 0))
+        {
+            if ((UiKit.ColoredButton("Make it ↵", UiKit.PrimaryButton) || enter) && !busy && name.Length > 0)
             {
                 this.selectNewAmong = parties.Select(p => p.Id).ToHashSet();
-                this.session.CreateParty(this.newName.Trim());
+                this.session.CreateParty(name);
                 this.newName = "";
+                ImGui.CloseCurrentPopup();
             }
         }
+    }
 
-        UiKit.Tooltip("Makes an empty party, yours. Press Enter in the name to make it too.");
-
-        ImGui.Spacing();
-        UiKit.SectionStart("Join with a link");
-        UiKit.SectionEnd();
-        ImGui.SetNextItemWidth(-1);
-        var joinEnter = ImGui.InputTextWithHint("##joinlink", "Paste the invite link", ref this.joinLink, 400, ImGuiInputTextFlags.EnterReturnsTrue);
-        var token = InviteLinks.TokenOf(this.joinLink);
-        if (this.joinLink.Trim().Length > 0 && token == null)
+    private void DrawJoinPopup(IReadOnlyList<SavedParty> parties, bool busy)
+    {
+        using var popup = ImRaii.Popup("##joinPopup");
+        if (!popup.Success)
         {
-            UiText.Wrapped(UiKit.Orange, "That isn't an invite link: they end in /me/parties/join/ and 48 letters and digits.");
+            return;
         }
 
+        FocusOnOpen();
+        ImGui.SetNextItemWidth(320 * UiKit.Scale);
+        var enter = ImGui.InputTextWithHint("##joinlink", "Paste the invite link", ref this.joinLink, 400, ImGuiInputTextFlags.EnterReturnsTrue);
+        var token = InviteLinks.TokenOf(this.joinLink);
+        ImGui.SameLine();
         using (ImRaii.Disabled(busy || token == null))
         {
-            if ((ImGui.Button("Join ↵") || joinEnter) && !busy && token != null)
+            if ((UiKit.ColoredButton("Join ↵", UiKit.PrimaryButton) || enter) && !busy && token != null)
             {
                 this.selectNewAmong = parties.Select(p => p.Id).ToHashSet();
                 this.session.JoinParty(token);
                 this.joinLink = "";
+                ImGui.CloseCurrentPopup();
             }
         }
 
         UiKit.Tooltip("Joins the party the link is for, as a co-owner or a member: the link says which.");
+        if (this.joinLink.Trim().Length > 0 && token == null)
+        {
+            ImGui.TextColored(UiKit.Orange, "That isn't an invite link: they end in /me/parties/join/ and 48 letters and digits.");
+        }
+    }
+
+    private static void FocusOnOpen()
+    {
+        if (ImGui.IsWindowAppearing())
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
     }
 
     private void DrawParty(SavedParty party, SessionSnapshot snapshot)
@@ -220,40 +250,63 @@ internal sealed class SavedPartiesWindow : Window
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(party.Name);
         ImGui.SameLine();
-        UiKit.Chip(SavedPartyRoles.Label(party.Role), RoleColor(party.Role), party.IsOwner ? "It's yours." : $"Shared with you by {party.Owner?.Describe() ?? "a member"}.");
+        UiKit.Chip(SavedPartyRoles.Label(party.Role), RoleColor(party.Role), party.IsOwner ? "It's yours." : null);
+        var share = false;
+        var menu = false;
+        UiKit.RightAligned("##partyActions", () =>
+        {
+            var others = party.Access.Count;
+            share = ImGui.Button(others > 0 ? $"Shared with {others}…" : party.CanEdit ? "Share…" : "Who has it…");
+            UiKit.Tooltip(party.CanEdit ? "Who has the party besides you, and links to invite others." : "Who has the party besides you.");
+            ImGui.SameLine();
+            menu = ImGui.Button("Party ▾");
+        });
+        if (share || menu)
+        {
+            this.confirm = null;
+            this.renameFor = null;
+            ImGui.OpenPopup(share ? "##sharingPopup" : "##partyPopup");
+        }
+
+        ImGui.SetNextWindowSizeConstraints(new Vector2(560, 0) * UiKit.Scale, new Vector2(560, 520) * UiKit.Scale);
+        using (var popup = ImRaii.Popup("##sharingPopup"))
+        {
+            if (popup.Success)
+            {
+                this.DrawSharing(party, snapshot.PartyManagement);
+                DrawOutcome(snapshot.PartyManagement);
+            }
+        }
+
+        ImGui.SetNextWindowSizeConstraints(new Vector2(380, 0) * UiKit.Scale, new Vector2(380, 400) * UiKit.Scale);
+        using (var popup = ImRaii.Popup("##partyPopup"))
+        {
+            if (popup.Success)
+            {
+                this.DrawSettings(party, snapshot.PartyManagement);
+                DrawOutcome(snapshot.PartyManagement);
+            }
+        }
+
         if (!party.IsOwner)
         {
             UiText.Wrapped(UiKit.Grey, $"Shared with you by {party.Owner?.Describe() ?? "a member"}." + (party.CanEdit ? "" : " Only its owner and co-owners change it."));
         }
 
-        using var tabs = ImRaii.TabBar("##partytabs");
-        if (!tabs.Success)
-        {
-            return;
-        }
+        ImGui.Spacing();
+        this.DrawMembers(party, snapshot);
+    }
 
-        using (var tab = ImRaii.TabItem($"Members ({party.Members.Count}/{SavedParty.MaxMembers})###members"))
+    /// <summary>How the last change went, for a popup that hides the window's own line.</summary>
+    private static void DrawOutcome(PartyManagementStatus manage)
+    {
+        if (manage.Busy != null)
         {
-            if (tab.Success)
-            {
-                this.DrawMembers(party, snapshot);
-            }
+            ImGui.TextDisabled(manage.Busy);
         }
-
-        using (var tab = ImRaii.TabItem($"Who has it ({party.Access.Count + 1})###sharing"))
+        else if (manage.Error != null)
         {
-            if (tab.Success)
-            {
-                this.DrawSharing(party, snapshot.PartyManagement);
-            }
-        }
-
-        using (var tab = ImRaii.TabItem("The party###settings"))
-        {
-            if (tab.Success)
-            {
-                this.DrawSettings(party, snapshot.PartyManagement);
-            }
+            UiText.Error(manage.Error);
         }
     }
 
@@ -262,7 +315,7 @@ internal sealed class SavedPartiesWindow : Window
         var busy = snapshot.PartyManagement.Busy != null;
         if (party.Members.Count == 0)
         {
-            UiText.Wrapped(UiKit.Grey, party.CanEdit ? "Nobody in it yet. Add them below, yourself included." : "Nobody in it yet.");
+            UiText.Wrapped(UiKit.Grey, party.CanEdit ? "Nobody in it yet. Add them, yourself included." : "Nobody in it yet.");
         }
 
         foreach (var member in party.Members)
@@ -338,14 +391,14 @@ internal sealed class SavedPartiesWindow : Window
             {
                 using (ImRaii.Disabled(busy))
                 {
-                    if (ImGui.SmallButton("Change"))
+                    if (UiKit.IconButton("##change", FontAwesomeIcon.UserEdit, "Change who they are, their jobs or their position."))
                     {
                         this.editing = PartyMemberDraft.Of(member);
                         this.session.ForgetPartyOutcome();
                     }
 
                     ImGui.SameLine();
-                    if (ImGui.SmallButton("Remove"))
+                    if (UiKit.IconButton("##remove", FontAwesomeIcon.UserMinus, "Take them out of the party."))
                     {
                         this.confirm = $"remove{member.Id}";
                     }
@@ -442,59 +495,25 @@ internal sealed class SavedPartiesWindow : Window
                 {
                     if (!firstInRow)
                     {
-                        ImGui.SameLine();
+                        ImGui.SameLine(0, 4 * UiKit.Scale);
                     }
 
                     firstInRow = false;
-                    var ticked = draft.Plays(job);
-                    if (ImGui.Checkbox($"{job}##j{job}", ref ticked))
+                    var order = draft.OrderOf(job);
+                    if (this.icons.Toggle(job, order != null, order: draft.Jobs.Count > 1 ? order : null))
                     {
                         draft.Toggle(job);
                     }
                 }
             }
 
-            ImGui.EndGroup();
-
-            if (draft.Jobs.Count > 0)
+            if (draft.Jobs.Count > 1)
             {
-                Label("Rather play");
-                ImGui.BeginGroup();
-                for (var i = 0; i < draft.Jobs.Count; i++)
-                {
-                    using var id = ImRaii.PushId($"order{i}");
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.TextDisabled($"{i + 1}.");
-                    ImGui.SameLine();
-                    this.icons.DrawJob(draft.Jobs[i]);
-                    ImGui.SameLine();
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.TextUnformatted(draft.Jobs[i]);
-                    ImGui.SameLine();
-                    using (ImRaii.Disabled(i == 0))
-                    {
-                        if (UiKit.IconButton("##up", FontAwesomeIcon.ArrowUp, "Rather play it sooner"))
-                        {
-                            draft.Move(i, -1);
-                        }
-                    }
-
-                    ImGui.SameLine();
-                    using (ImRaii.Disabled(i == draft.Jobs.Count - 1))
-                    {
-                        if (UiKit.IconButton("##down", FontAwesomeIcon.ArrowDown, "Rather play it later"))
-                        {
-                            draft.Move(i, 1);
-                        }
-                    }
-                }
-
-                ImGui.EndGroup();
-                using (ImRaii.PushIndent(LabelWidth, false))
-                {
-                    UiText.Wrapped(UiKit.Grey, "They'd rather play the first one. When its seat is taken, the next one is tried. Use the arrows to change the order.");
-                }
+                ImGui.TextColored(UiKit.Grey, "Numbered in the order they'd rather play them.");
+                UiKit.Tooltip("When the first one's seat is taken, the next one is tried. To move a job to the end, click it off and on again.");
             }
+
+            ImGui.EndGroup();
 
             Label("Position");
             ImGui.SetNextItemWidth(120 * UiKit.Scale);
@@ -517,7 +536,7 @@ internal sealed class SavedPartiesWindow : Window
                 }
             }
 
-            UiKit.Tooltip(draft.Jobs.Count == 0 ? "Tick their jobs first: the positions are the ones their jobs play." : "Where they'd rather stand, when it's free.");
+            UiKit.Tooltip(draft.Jobs.Count == 0 ? "Pick their jobs first: the positions are the ones their jobs play." : "Where they'd rather stand, when it's free.");
 
             var problem = draft.Problem;
             if (problem != null)
@@ -953,7 +972,7 @@ internal sealed class SavedPartiesWindow : Window
         }
     }
 
-    private void Select(int? partyId)
+    public void Select(int? partyId)
     {
         if (partyId == this.selectedId)
         {

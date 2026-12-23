@@ -32,13 +32,14 @@ public class PartyManagementTests
 
         Assert.Equal(["SGE", "BRD", "BLM"], draft.Jobs);
 
-        draft.Move(2, -1);
-        Assert.Equal(["SGE", "BLM", "BRD"], draft.Jobs);
-        draft.Move(0, -1);
-        Assert.Equal(["SGE", "BLM", "BRD"], draft.Jobs);
+        Assert.Equal(1, draft.OrderOf("sge"));
+        Assert.Equal(3, draft.OrderOf("BLM"));
+        Assert.Null(draft.OrderOf("WHM"));
 
         draft.Toggle("SGE");
-        Assert.Equal(["BLM", "BRD"], draft.Jobs);
+        draft.Toggle("SGE");
+        Assert.Equal(["BRD", "BLM", "SGE"], draft.Jobs);
+        Assert.Equal(3, draft.OrderOf("SGE"));
     }
 
     [Fact]
@@ -60,7 +61,7 @@ public class PartyManagementTests
     public void SaysWhatTenebrisWouldNotTake()
     {
         var draft = PartyMemberDraft.New();
-        Assert.Equal("Tick the jobs they play.", draft.Problem);
+        Assert.Equal("Pick the jobs they play.", draft.Problem);
 
         draft.Toggle("PLD");
         draft.Position = "H1";

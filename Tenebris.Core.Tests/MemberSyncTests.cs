@@ -88,7 +88,7 @@ public class MemberSyncBuilderTests
 
         Assert.False(draft.CanSend);
         Assert.Empty(draft.Seats);
-        Assert.Contains(draft.Blockers, b => b.Contains("Seat 2 is registered as BLM, but nobody else in your party is on that job now") && b.Contains("out of date"));
+        Assert.Contains(draft.Blockers, b => b.Contains("A seat is registered as BLM, but nobody else in your party is on that job now") && b.Contains("out of date"));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class MemberSyncBuilderTests
         Assert.False(draft.CanSend);
         Assert.Empty(draft.Seats);
         var blocker = Assert.Single(draft.Blockers);
-        Assert.Contains("Seat 2 is registered as SAM", blocker);
+        Assert.Contains("A seat is registered as SAM", blocker);
         Assert.Contains("switched job since joining", blocker);
         Assert.Contains("Open Recruitment Criteria, or your party's listing's details", blocker);
     }
@@ -110,7 +110,7 @@ public class MemberSyncBuilderTests
     {
         var draft = MemberSyncBuilder.Build(OwnersListing(), [PartyLeader with { JobCode = "WAR" }, Me], 0, Now);
 
-        Assert.Contains(draft.Blockers, b => b.Contains("Seat 1 is registered as PLD, but the party leader isn't on that job now"));
+        Assert.Contains(draft.Blockers, b => b.Contains("The party leader's seat is registered as PLD, but they aren't on that job now"));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class MemberSyncBuilderTests
 
         var draft = MemberSyncBuilder.Build(listing, [PartyLeader, Me], 0, Now);
 
-        Assert.Contains(draft.Blockers, b => b.Contains("Seat 1") && b.Contains("party leader isn't"));
+        Assert.Contains(draft.Blockers, b => b.Contains("The party leader's seat"));
     }
 
     [Fact]
@@ -130,6 +130,71 @@ public class MemberSyncBuilderTests
 
         Assert.False(draft.CanSend);
         Assert.Contains(draft.Blockers, b => b.Contains("shows 2 people") && b.Contains("has 3"));
+    }
+
+    [Fact]
+    public void WhoeverJoinedSinceTakesTheOpenSeatForTheirJob()
+    {
+        // The game doesn't send the listing again: it still shows the party leader and a SAM, with two melee seats open.
+        var melee = Mask("MNK", "DRG", "NIN", "SAM", "RPR", "VPR");
+        var listing = Listing(5, 2,
+            new CapturedSeat(Mask("PLD"), Pld, 0xAAAA),
+            new CapturedSeat(Mask("SAM"), Sam, 0xBBBB),
+            new CapturedSeat(Mask("WHM", "AST"), 0),
+            new CapturedSeat(melee, 0),
+            new CapturedSeat(melee, 0));
+        var dragoon = new SeatedMember("New Dragoon", "Odin", "DRG", 0xDDDD);
+
+        var draft = MemberSyncBuilder.Build(listing, [PartyLeader, Me, dragoon], 0, Now);
+
+        Assert.True(draft.CanSend, string.Join(" ", draft.Blockers));
+        Assert.Empty(draft.Warnings);
+        Assert.Equal(new Occupant("New Dragoon", "Odin", "DRG"), draft.Seats[3].Occupant);
+        Assert.Equal(["WHM", "AST"], draft.Seats[2].Open);
+        Assert.NotNull(draft.Seats[4].Open);
+    }
+
+    [Fact]
+    public void WhoeverJoinedSinceIsFoundByJobWithoutContentIds()
+    {
+        var healer = new SeatedMember("New Healer", "Odin", "AST", 0xDDDD);
+
+        var draft = MemberSyncBuilder.Build(OwnersListing(), [PartyLeader, Me, healer], 0, Now);
+
+        Assert.True(draft.CanSend, string.Join(" ", draft.Blockers));
+        Assert.Equal("New Healer", draft.Seats[2].Occupant!.Name);
+    }
+
+    [Fact]
+    public void ASeatThatCantBeToldIsNotGuessed()
+    {
+        var listing = Listing(4, 2,
+            new CapturedSeat(Mask("PLD"), Pld, 0xAAAA),
+            new CapturedSeat(Mask("SAM"), Sam, 0xBBBB),
+            new CapturedSeat(Mask("DRG", "SAM"), 0),
+            new CapturedSeat(Mask("DRG", "BLM"), 0));
+        var dragoon = new SeatedMember("New Dragoon", "Odin", "DRG", 0xDDDD);
+        SeatedMember[] party = [PartyLeader, Me, dragoon];
+
+        Assert.False(MemberSyncBuilder.Build(listing, party, 0, Now).CanSend);
+        Assert.False(JoinedSince.LinesUp(listing, party));
+
+        // With a BLM joining too, both seats are taken whichever way round it went.
+        Assert.True(MemberSyncBuilder.Build(listing, [.. party, new SeatedMember("New Mage", "Odin", "BLM", 0xEEEE)], 0, Now).CanSend);
+    }
+
+    [Fact]
+    public void SomeoneWhoLeftIsNotCaughtUpWith()
+    {
+        var listing = Listing(4, 2,
+            new CapturedSeat(Mask("PLD"), Pld, 0xAAAA),
+            new CapturedSeat(Mask("SAM"), Sam, 0xCCCC), // Other Sam, who left
+            new CapturedSeat(Mask("WHM"), 0),
+            new CapturedSeat(Mask("DRG"), 0));
+        SeatedMember[] party = [PartyLeader, new("New Healer", "Odin", "WHM", 0xDDDD), new("New Dragoon", "Odin", "DRG", 0xEEEE)];
+
+        Assert.Same(listing, JoinedSince.Seat(listing, party));
+        Assert.False(MemberSyncBuilder.Build(listing, party, 0, Now).CanSend);
     }
 
     [Fact]
@@ -154,7 +219,7 @@ public class MemberSyncBuilderTests
         Assert.Contains(crafter.Blockers, b => b.Contains("Co Leader@Omega is on a non-combat job"));
 
         var noJob = MemberSyncBuilder.Build(Listing(2, 1, new CapturedSeat(Mask("PLD"), Pld), new CapturedSeat(Mask("GLA", "BLU"), 0)), [PartyLeader], 0, Now);
-        Assert.Contains(noJob.Blockers, b => b.Contains("Seat 2 only takes GLA/BLU"));
+        Assert.Contains(noJob.Blockers, b => b.Contains("A seat only takes GLA/BLU"));
 
         var full = Listing(8, 1, [new CapturedSeat(Mask("PLD"), Pld), .. Enumerable.Repeat(new CapturedSeat(Mask("BLM"), 0), 7)]);
         Assert.True(MemberSyncBuilder.Build(full, [PartyLeader], 0, Now).CanSend);

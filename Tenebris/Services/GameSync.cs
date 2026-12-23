@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Interface.ImGuiNotification;
 using Tenebris.Core.Drafting;
@@ -77,8 +78,11 @@ internal sealed class GameSync(
 
     private CriteriaCheck? CriteriaCheck(PartySnapshot party, DateTimeOffset now)
         => party.IsInParty && !party.IsLocalPlayerLeader && criteriaWatcher.Current() is { } criteria
-            ? Core.Drafting.CriteriaCheck.Evaluate(criteria, party.ToSeatedMembers(), now)
+            ? EvaluateCriteria(criteria, party.ToSeatedMembers(), now)
             : null;
+
+    private static CriteriaCheck EvaluateCriteria(CriteriaSnapshot criteria, IReadOnlyList<SeatedMember> members, DateTimeOffset now)
+        => Core.Drafting.CriteriaCheck.Evaluate(JoinedSince.Seat(criteria, members), members, now);
 
     /// <summary>The party leader's listing as last received, when there is one from the current party leader.</summary>
     public CapturedListing? CapturedForCurrentLeader()
@@ -116,7 +120,7 @@ internal sealed class GameSync(
                 return "The Recruitment Criteria aren't available any more.";
             }
 
-            draft = CriteriaSyncBuilder.Build(criteria, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
+            draft = CriteriaSyncBuilder.Build(JoinedSince.Seat(criteria, party.ToSeatedMembers()), party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
         }
         else if (source.Kind == SyncSourceKind.OwnListing)
         {

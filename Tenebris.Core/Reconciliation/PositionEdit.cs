@@ -21,7 +21,7 @@ public static class PositionEdit
         }
 
         var slot = recruitment.Slots.FirstOrDefault(s => s.Position == position)
-                   ?? throw new ArgumentException($"There's no slot {Reconciler.Label(position)}.", nameof(position));
+                   ?? throw new ArgumentException("The recruitment has no such slot.", nameof(position));
         if (slot.Label == label)
         {
             return [];

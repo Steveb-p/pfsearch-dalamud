@@ -14,7 +14,8 @@ namespace Tenebris.Core.Drafting;
 /// The listing only says which job sits in each filled seat, so filled seats are matched to party members by job:
 /// the party leader to seat 1 (the game always seats them there), everyone else in seat order, in party order among
 /// members on the same job. If the listing and the party don't line up (a different number of people, or a job
-/// nobody in the party is on), the listing is out of date and nothing is guessed.
+/// nobody in the party is on), the listing is out of date and nothing is guessed, except for whoever joined since when
+/// there's one seat they can have taken (<see cref="JoinedSince"/>).
 /// </remarks>
 public static class MemberSyncBuilder
 {
@@ -23,7 +24,7 @@ public static class MemberSyncBuilder
     /// <param name="reservedJobs">For each reserved slot, the jobs its member joins as: open seats left for them aren't sent (<see cref="ReservedSeats"/>).</param>
     public static SyncDraft Build(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now, IReadOnlyList<ulong>? reservedJobs = null)
     {
-        return BuildSeats(listing, party, reservedSlots, now, reservedJobs ?? []).WithGuessedLabels(listing.PartySize);
+        return BuildSeats(JoinedSince.Seat(listing, party), party, reservedSlots, now, reservedJobs ?? []).WithGuessedLabels(listing.PartySize);
     }
 
     private static SyncDraft BuildSeats(CapturedListing listing, IReadOnlyList<SeatedMember> party, int reservedSlots, DateTimeOffset now, IReadOnlyList<ulong> reservedJobs)
@@ -51,7 +52,7 @@ public static class MemberSyncBuilder
         if (filled.Count != party.Count)
         {
             blockers.Add($"The listing shows {filled.Count} people in the party, but your party has {party.Count}. "
-                         + "It's out of date: open the Party Finder and find your party's listing again.");
+                         + "It's out of date: open Recruitment Criteria for your party, or find its listing again in the Party Finder.");
             return new SyncDraft([], blockers, warnings);
         }
 
@@ -79,7 +80,7 @@ public static class MemberSyncBuilder
                 {
                     // Without content ids, members are matched by the job they're on now, and one who switched since
                     // joining matches nothing. Don't guess who it is.
-                    blockers.Add($"Seat {i + 1} is registered as {job ?? $"job {seat.JobPresentClassJobId}"}, but {(i == 0 ? "the party leader isn't" : "nobody else in your party is")} on that job now. "
+                    blockers.Add($"{(i == 0 ? "The party leader's seat" : "A seat")} is registered as {job ?? $"job {seat.JobPresentClassJobId}"}, but {(i == 0 ? "they aren't" : "nobody else in your party is")} on that job now. "
                                  + "Someone may have switched job since joining, or the listing is out of date. Open Recruitment Criteria, or your party's listing's details, which place members by who they are rather than by job.");
                     continue;
                 }
@@ -107,7 +108,7 @@ public static class MemberSyncBuilder
             var (jobs, dropped) = RecruitmentDraftBuilder.SplitJobs(seat.Mask);
             if (jobs.Count == 0)
             {
-                blockers.Add(RecruitmentDraftBuilder.NoJobMessage(i, dropped));
+                blockers.Add(RecruitmentDraftBuilder.NoJobMessage(dropped));
                 continue;
             }
 

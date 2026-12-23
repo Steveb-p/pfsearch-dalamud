@@ -107,6 +107,16 @@ internal sealed unsafe class ListingCapture : IDisposable
         return leader != null && leader.ContentId == agent->LastViewedListing.LeaderContentId;
     }
 
+    /// <summary>
+    /// Whether the open details still hold everyone in the party. For a member they stay as the game received them, so
+    /// someone who left, or joined into a seat that can't be told, makes them out of date. Framework thread.
+    /// </summary>
+    public bool DetailsMatchParty()
+    {
+        var party = this.partyProvider.Capture();
+        return party.IsLocalPlayerLeader || this.Latest is not { } listing || JoinedSince.LinesUp(listing, party.ToSeatedMembers());
+    }
+
     private void OnDetailEvent(AddonEvent type, AddonArgs args) => this.CaptureFromDetails(forceParty: true);
 
     /// <summary>Takes the listing the details window shows (or last showed), if it's the party leader's.</summary>

@@ -22,6 +22,7 @@ public sealed record MemberListingSource(IReadOnlyList<LiveSeat>? Seats, string?
         var why = new List<string>();
         if (criteria != null)
         {
+            criteria = JoinedSince.Seat(criteria, party);
             var check = CriteriaCheck.Evaluate(criteria, party, now);
             if (check.Usable)
             {
@@ -42,6 +43,7 @@ public sealed record MemberListingSource(IReadOnlyList<LiveSeat>? Seats, string?
             var age = MemberSyncBuilder.FormatAge(captured.Age(now));
             if (captured.IsFresh(now))
             {
+                captured = JoinedSince.Seat(captured, party);
                 return new MemberListingSource(
                     ListingDiff.SeatsOf(captured),
                     captured.FromDetails ? $"the party's listing details, seen {age} ago" : $"the party's listing as the Party Finder list showed it {age} ago",

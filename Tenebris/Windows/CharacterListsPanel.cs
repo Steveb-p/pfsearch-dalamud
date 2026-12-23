@@ -5,7 +5,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Interface.Windowing;
 using Tenebris.Core.Importing;
 using Tenebris.Core.Model;
 using Tenebris.Game;
@@ -14,15 +13,13 @@ using Tenebris.Services;
 namespace Tenebris.Windows;
 
 /// <summary>
-/// Picks characters on the logged-in character's friend list or blacklist to add to the same list on pfsear.ch, a tab
-/// for each, and takes those listed there off again. Nothing is sent before the player's click, and nothing changes in
-/// the game.
+/// Picks characters on the logged-in character's friend list or blacklist to add to the same list on pfsear.ch, and
+/// takes those listed there off again. Nothing is sent before the player's click, and nothing changes in the game.
 /// </summary>
-internal sealed class ImportWindow : Window
+internal sealed class CharacterListsPanel
 {
     private static readonly TimeSpan ReadEvery = TimeSpan.FromSeconds(1);
 
-    private readonly Configuration config;
     private readonly TenebrisSession session;
     private readonly ListImportSession import;
     private readonly FriendListReader friendList;
@@ -34,22 +31,12 @@ internal sealed class ImportWindow : Window
     private DateTimeOffset readAt;
     private (int Revision, Me? Me) shown = (-1, null);
 
-    // A tab to switch to on the next draw.
-    private CharacterList? select;
-
-    public ImportWindow(Configuration config, TenebrisSession session, ListImportSession import, FriendListReader friendList, BlacklistReader blacklist)
-        : base("Import from the game###TenebrisImport")
+    public CharacterListsPanel(TenebrisSession session, ListImportSession import, FriendListReader friendList, BlacklistReader blacklist)
     {
-        this.config = config;
         this.session = session;
         this.import = import;
         this.friendList = friendList;
         this.blacklist = blacklist;
-        this.SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = new Vector2(480, 420),
-            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
-        };
     }
 
     /// <summary>What the player picks for one of the lists.</summary>
@@ -80,39 +67,20 @@ internal sealed class ImportWindow : Window
         };
     }
 
-    public void Show(CharacterList? list = null)
-    {
-        this.select = list;
-        this.IsOpen = true;
-        this.BringToFront();
-    }
-
-    public override void OnOpen()
+    /// <summary>Loads the lists from tenebris, and reads the game's again.</summary>
+    public void Load()
     {
         this.session.EnsureMe();
         this.import.Load();
         this.readAt = default;
     }
 
-    public override void Draw()
+    public void Draw(CharacterList list)
     {
-        if (!this.config.GetConnection().IsComplete)
-        {
-            UiText.Wrapped(UiKit.Orange, "Paste your plugin token first (/pfsearch, Settings).");
-            return;
-        }
-
+        using var id = ImRaii.PushId(list.ToString());
         var status = this.import.Watch();
         this.Refresh(status);
-        using var tabs = ImRaii.TabBar("##lists");
-        if (!tabs.Success)
-        {
-            return;
-        }
-
-        this.DrawTab("Friend list", this.friends, status);
-        this.DrawTab("Blacklist", this.blacklisted, status);
-        this.select = null;
+        this.DrawList(list == CharacterList.Friends ? this.friends : this.blacklisted, status);
     }
 
     private void Refresh(ListImportStatus status)
@@ -147,14 +115,8 @@ internal sealed class ImportWindow : Window
         }
     }
 
-    private void DrawTab(string label, ListTab tab, ListImportStatus status)
+    private void DrawList(ListTab tab, ListImportStatus status)
     {
-        using var item = ImRaii.TabItem(label, this.select == tab.List ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None);
-        if (!item.Success)
-        {
-            return;
-        }
-
         UiText.Wrapped(UiKit.Grey, $"Tick who to add to your {tab.Name} on pfsear.ch. Only the names and home worlds of those you tick are sent, when you press Import. Nothing changes in the game.");
         if (status.Lists == null)
         {

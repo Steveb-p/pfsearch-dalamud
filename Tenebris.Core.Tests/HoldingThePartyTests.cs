@@ -171,7 +171,7 @@ public class PrivateListingSyncTests
         var stale = TenebrisFreshness.Compare(recruitment, result, heldListing: true).Changes;
 
         Assert.Equal(7, stale.Count(c => c.Kind == StaleKind.OpenInPrivateListing));
-        Assert.Equal("slot 3 (WHM/AST) is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password",
+        Assert.Equal("The WHM/AST slot is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password",
             stale.First(c => c.Position == 2).Description);
         Assert.DoesNotContain(TenebrisFreshness.Compare(recruitment, result).Changes, c => c.Kind == StaleKind.OpenInPrivateListing);
     }

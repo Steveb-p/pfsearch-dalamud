@@ -73,7 +73,7 @@ public class FlexJobTests
 
         var plan = SeatLayoutPlanner.Plan(slots, 8, [true, false, false, false, false, false, false, false], 1);
 
-        Assert.Contains(plan.Seats, s => s.Description == "omitted, held for someone on WAR or GNB (slot 5)");
+        Assert.Contains(plan.Seats, s => s.Description == "omitted, held for someone on WAR or GNB");
     }
 
     [Fact]

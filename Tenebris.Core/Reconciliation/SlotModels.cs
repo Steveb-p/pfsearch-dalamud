@@ -35,6 +35,9 @@ public sealed record DesiredSlot
 {
     public required int Position { get; init; }
 
+    /// <summary>The slot's party position (<c>H2</c>), or null.</summary>
+    public string? Label { get; init; }
+
     public required SlotKind Kind { get; init; }
 
     /// <summary>The recruitment slot's accepted job codes, for display.</summary>
@@ -96,6 +99,12 @@ public sealed record DesiredSlot
 
     /// <summary>"reserved for Solan Ambry@Shiva", or "held for someone on PLD" for an occupant held for by job alone.</summary>
     public string ReservedFor => this.MemberName == null ? $"held for {this.Member}" : $"reserved for {this.MemberNameWithWorld}";
+
+    /// <summary>A sentence about the slot, led by its position when it has one: "H2: open for SCH/SGE", "Open for SCH/SGE".</summary>
+    public string Lead(string sentence) => this.Label != null ? $"{this.Label}: {sentence}" : Sentence(sentence);
+
+    /// <summary>The text with its first letter in upper case.</summary>
+    public static string Sentence(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     public string Describe() => this.Kind switch
     {

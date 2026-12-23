@@ -82,7 +82,7 @@ public static class SyncDraftBuilder
                     var (jobs, dropped) = RecruitmentDraftBuilder.SplitJobs(seat.Mask);
                     if (jobs.Count == 0)
                     {
-                        blockers.Add(RecruitmentDraftBuilder.NoJobMessage(seat.Index, dropped));
+                        blockers.Add(RecruitmentDraftBuilder.NoJobMessage(dropped));
                     }
                     else
                     {

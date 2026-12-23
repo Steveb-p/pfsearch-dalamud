@@ -1,0 +1,44 @@
+#!/bin/bash
+# Renders every screenshot of the mockup into this folder, four at a time; or only those named, as in: shots.sh settings none
+cd "$(dirname "$0")" || exit 1
+
+shot() {
+  local profile
+  profile=$(mktemp -d)
+  google-chrome --headless=new --hide-scrollbars --virtual-time-budget=5000 --user-data-dir="$profile" --window-size="$2" \
+    --screenshot="$PWD/$1.png" "file://$PWD/mockup.html?shot=$1" 2>/dev/null
+  rm -rf "$profile"
+}
+export -f shot
+
+while read -r name size; do
+  if [ $# -eq 0 ] || [[ " $* " == *" $name "* ]]; then echo "$name $size"; fi
+done <<'SHOTS' | xargs -P 4 -L 1 bash -c 'shot "$0" "$1"'
+recruitment 760,720
+quick-hold 760,720
+hold 760,960
+hold-empty 760,840
+change-held 760,860
+attention 760,900
+private-sync 760,980
+none 760,460
+settings 540,1060
+debug 900,540
+compact 1340,640
+compact-hold 1340,760
+pf-list 720,520
+friend-list 520,440
+open-ask 760,800
+open-hold 1060,820
+open-party 1060,900
+open-found 1060,520
+criteria-party 1060,700
+parties-members 820,780
+parties-sharing 1000,800
+friends 900,630
+friends-importing 740,710
+friends-done 740,690
+friends-empty 740,460
+blacklist 740,460
+blacklist-empty 740,340
+SHOTS

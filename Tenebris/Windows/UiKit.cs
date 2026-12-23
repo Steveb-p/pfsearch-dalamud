@@ -155,12 +155,12 @@ internal static class UiKit
     }
 
     /// <summary>A button in its own colour (primary, accept, decline), lighter when hovered.</summary>
-    public static bool ColoredButton(string label, Vector4 color, bool small = false)
+    public static bool ColoredButton(string label, Vector4 color, bool small = false, float width = 0)
     {
         using var button = ImRaii.PushColor(ImGuiCol.Button, color)
             .Push(ImGuiCol.ButtonHovered, Lighter(color, 1.25f))
             .Push(ImGuiCol.ButtonActive, Lighter(color, 1.45f));
-        return small ? ImGui.SmallButton(label) : ImGui.Button(label);
+        return small ? ImGui.SmallButton(label) : ImGui.Button(label, new Vector2(width, 0));
     }
 
     /// <summary>A square icon button, with a tooltip.</summary>

@@ -70,16 +70,11 @@ public sealed class PartyMemberDraft
         }
     }
 
-    /// <summary>Moves the job at the index one up (-1) or down (+1) in the order they'd rather play them.</summary>
-    public void Move(int index, int by)
+    /// <summary>1 for the job they'd rather play, 2 for the next, and so on; null for one they don't play.</summary>
+    public int? OrderOf(string job)
     {
-        var to = index + by;
-        if (index < 0 || index >= this.jobs.Count || to < 0 || to >= this.jobs.Count)
-        {
-            return;
-        }
-
-        (this.jobs[index], this.jobs[to]) = (this.jobs[to], this.jobs[index]);
+        var index = this.jobs.FindIndex(j => string.Equals(j, job, StringComparison.OrdinalIgnoreCase));
+        return index < 0 ? null : index + 1;
     }
 
     /// <summary>The positions one of their jobs plays, as tenebris allows: by role.</summary>
@@ -92,7 +87,7 @@ public sealed class PartyMemberDraft
         {
             if (this.jobs.Count == 0)
             {
-                return "Tick the jobs they play.";
+                return "Pick the jobs they play.";
             }
 
             if (this.Character == null && this.Name.Trim().Length > NameLength)

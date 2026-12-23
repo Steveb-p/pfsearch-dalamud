@@ -70,7 +70,7 @@ public class LetInReservedTests
 
         var comparison = ListingDiff.Compare(desired, seats, 1);
 
-        Assert.Equal("Slot 2: open for DRK, for Off Tank@Omega to join, but the listing omits that seat", Assert.Single(comparison.ForOwner()).Description);
+        Assert.Equal("Open for DRK, for Off Tank@Omega to join, but the listing omits that seat", Assert.Single(comparison.ForOwner()).Description);
     }
 
     [Fact]

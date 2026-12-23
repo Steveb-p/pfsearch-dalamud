@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Tenebris.Core.Jobs;
 
@@ -74,13 +73,13 @@ public static class SeatLayoutPlanner
 
         if (!occupied[0])
         {
-            warnings.Add("Seat 1 isn't marked as the leader's; leaving the game's seating as it is.");
+            warnings.Add("The game doesn't show the party leader seated; leaving its seating as it is.");
         }
 
         var open = desired.Where(s => s.Kind == SlotKind.Open).OrderBy(s => s.Position).ToList();
         foreach (var slot in open.Where(s => s.Mask == PartyFinderSlotMask.Omitted))
         {
-            errors.Add($"Slot {Reconciler.Label(slot.Position)} should be open but accepts no known job.");
+            errors.Add(slot.Lead("open, but accepts no job the plugin knows."));
         }
 
         var freeSeats = Enumerable.Range(0, seatCount).Where(i => !occupied[i]).ToList();
@@ -126,7 +125,7 @@ public static class SeatLayoutPlanner
             {
                 var slot = open[openIndex++];
                 seats.Add(new SeatAssignment(seat, slot.Mask, slot.Position,
-                    $"open for {PartyFinderSlotMask.Describe(slot.Mask)} (slot {Reconciler.Label(slot.Position)})"));
+                    $"open for {PartyFinderSlotMask.Describe(slot.Mask)}{At(slot)}"));
                 continue;
             }
 
@@ -135,9 +134,9 @@ public static class SeatLayoutPlanner
                 var slot = reserved[reservedIndex++];
                 seats.Add(slot.IsLetIn
                     ? new SeatAssignment(seat, slot.Mask, slot.Position,
-                        $"open for {PartyFinderSlotMask.Describe(slot.Mask)}, {slot.ReservedFor} to join with the password (slot {Reconciler.Label(slot.Position)})")
+                        $"open for {PartyFinderSlotMask.Describe(slot.Mask)}, {slot.ReservedFor} to join with the password{At(slot)}")
                     : new SeatAssignment(seat, PartyFinderSlotMask.Omitted, slot.Position,
-                        $"omitted, {slot.ReservedFor} (slot {Reconciler.Label(slot.Position)})"));
+                        $"omitted, {slot.ReservedFor}{At(slot)}"));
                 continue;
             }
 
@@ -146,9 +145,11 @@ public static class SeatLayoutPlanner
 
         foreach (var seat in seats.Where(s => s.Mask is { } m && !PartyFinderSlotMask.IsUiProducible(m)))
         {
-            errors.Add($"Seat {(seat.SeatIndex + 1).ToString(CultureInfo.InvariantCulture)} would get mask {PartyFinderSlotMask.ToHex(seat.Mask!.Value)}, which the game's own window can't produce.");
+            errors.Add($"A seat ({seat.Description}) would get mask {PartyFinderSlotMask.ToHex(seat.Mask!.Value)}, which the game's own window can't produce.");
         }
 
         return new SeatLayoutPlan(errors.Count == 0 ? seats : [], errors, warnings);
     }
+
+    private static string At(DesiredSlot slot) => slot.Label != null ? $" ({slot.Label})" : "";
 }

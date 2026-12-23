@@ -84,7 +84,7 @@ public class SyncDraftBuilderTests
         var draft = SyncDraftBuilder.Build(listing, [Leader], 0);
 
         Assert.False(draft.CanSend);
-        Assert.Contains(draft.Blockers, b => b.Contains("Seat 2 only takes GLA/BLU"));
+        Assert.Contains(draft.Blockers, b => b.Contains("A seat only takes GLA/BLU"));
         Assert.Throws<InvalidOperationException>(() => draft.ToRequest());
     }
 
@@ -127,7 +127,7 @@ public class SyncDraftBuilderTests
         var solo = SyncDraftBuilder.Build(listing, [Leader], 0);
         Assert.True(solo.CanSend);
         Assert.Equal("Tessa Ulmo", solo.Seats[0].Occupant!.Name);
-        Assert.Contains(solo.Warnings, w => w.Contains("taking seat 1 as the party leader's"));
+        Assert.Contains(solo.Warnings, w => w.Contains("seating the party leader only"));
 
         var withRandom = SyncDraftBuilder.Build(listing, [Random, Leader], 0);
         Assert.False(withRandom.CanSend);

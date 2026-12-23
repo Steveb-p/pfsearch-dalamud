@@ -86,12 +86,12 @@ public sealed record ListingComparison(
 
     private static string ForOwner(SeatMismatch m)
     {
-        var slot = m.Slot is { } s ? $"Slot {Reconciler.Label(s.Position)}: " : "";
+        string Lead(string sentence) => m.Slot?.Lead(sentence) ?? DesiredSlot.Sentence(sentence);
         return m.Kind switch
         {
-            ChangeKind.JobsDiffer => $"{slot}open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{LetIn(m)}, but the listing's seat takes {PartyFinderSlotMask.Describe(m.Actual!.Value)}",
-            ChangeKind.SeatToOpen => $"{slot}open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{LetIn(m)}, but the listing omits that seat",
-            _ when m.Slot != null => $"{slot}omit it, {m.Slot.ReservedFor}{(m.Slot.MemberName != null ? $" ({m.Slot.MemberJob})" : "")}, who isn't in the party yet; the listing has {ListingDiff.SeatName(m.Actual!.Value)} instead",
+            ChangeKind.JobsDiffer => Lead($"open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{LetIn(m)}, but the listing's seat takes {PartyFinderSlotMask.Describe(m.Actual!.Value)}"),
+            ChangeKind.SeatToOpen => Lead($"open for {PartyFinderSlotMask.Describe(m.Expected!.Value)}{LetIn(m)}, but the listing omits that seat"),
+            _ when m.Slot != null => Lead($"omit the seat {m.Slot.ReservedFor}{(m.Slot.MemberName != null ? $" ({m.Slot.MemberJob})" : "")}, who isn't in the party yet; the listing has {ListingDiff.SeatName(m.Actual!.Value)} instead"),
             _ => $"The listing has {ListingDiff.SeatName(m.Actual!.Value)} that no open slot needs: omit it",
         };
     }
@@ -102,7 +102,7 @@ public sealed record ListingComparison(
 
     private static string AskLeader(SeatMismatch m)
     {
-        var slot = m.Slot is { } s ? $" (slot {Reconciler.Label(s.Position)})" : "";
+        var slot = m.Slot is { Label: { } label } ? $" ({label})" : "";
         return m.Kind switch
         {
             ChangeKind.JobsDiffer => $"Ask the party leader to change {ListingDiff.SeatName(m.Actual!.Value)} to take {PartyFinderSlotMask.Describe(m.Expected!.Value)}{slot}",
@@ -209,7 +209,7 @@ public static class ListingDiff
     /// <summary>With no listing up: posting one sets every slot as listed.</summary>
     public static IReadOnlyList<PendingChange> WithoutListing(IReadOnlyList<DesiredSlot> desired)
         => desired.OrderBy(s => s.Position)
-            .Select(slot => new PendingChange(slot.Position, ChangeKind.NotPosted, true, $"Slot {Reconciler.Label(slot.Position)}: {slot.Describe()}",
+            .Select(slot => new PendingChange(slot.Position, ChangeKind.NotPosted, true, slot.Lead(slot.Describe()),
                 string.Join("|", ChangeKind.NotPosted, slot.Position, slot.Kind, slot.Mask.ToString("X", CultureInfo.InvariantCulture))))
             .ToList();
 
@@ -240,8 +240,8 @@ public static class ListingDiff
     public static string SeatName(ulong mask)
     {
         var tokens = JobIconSet.For(PartyFinderSlotMask.Decode(mask));
-        return tokens is [{ Role: { } role }]
-            ? $"a {(role == PartyRole.Dps ? "DPS" : JobIconSet.RoleLabel(role).ToLowerInvariant())} seat"
+        return tokens is [{ Role: not null }]
+            ? $"a {SlotNames.Of(PartyFinderSlotMask.Decode(mask))} seat"
             : $"a seat open for {PartyFinderSlotMask.Describe(mask)}";
     }
 }

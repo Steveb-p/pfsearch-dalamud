@@ -125,7 +125,7 @@ internal sealed class QuickHolds(TenebrisSession session, JobIconRenderer icons)
     private void DrawButton(Slot slot, HoldFriend friend, IReadOnlyList<string> jobs)
     {
         using var id = ImRaii.PushId($"{friend.Name}@{friend.World}");
-        var name = RecruitmentPanels.SlotName(slot);
+        var name = slot.Name;
         var preferred = friend.Jobs.First(j => jobs.Contains(j, StringComparer.OrdinalIgnoreCase));
         if (icons.Button(preferred, friend.Name))
         {

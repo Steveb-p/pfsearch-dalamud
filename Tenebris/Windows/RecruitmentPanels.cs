@@ -53,7 +53,10 @@ internal sealed class RecruitmentPanels(
 {
     private readonly Dictionary<int, int> pickedSlots = [];
     private readonly Dictionary<int, HoldDraft> holdDrafts = [];
-    private string? syncError;
+    // Why the last press of Update sent nothing; let go after a while, as the party and the listing move on.
+    private static readonly TimeSpan SyncErrorShown = TimeSpan.FromSeconds(30);
+    private string? syncRefusal;
+    private DateTimeOffset syncRefusedAt;
     private string passwordInput = "";
     private int? banRequested;
     private Guid? closeRequestedFor;
@@ -273,10 +276,6 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>"slot 3 (MT)"</summary>
-    public static string SlotName(Slot slot)
-        => $"slot {Reconciler.Label(slot.Position)}" + (slot.Label is { } label ? $" ({label})" : "");
-
     /// <summary>
     /// For an open slot, holding it for someone who isn't on tenebris (as the website's "Hold it for someone" does); for
     /// a slot held for someone, changing who (their name, world and jobs) or opening it again. Each a tenebris call, on
@@ -284,7 +283,7 @@ internal sealed class RecruitmentPanels(
     /// </summary>
     private void DrawHoldButton(Recruitment recruitment, Slot slot, bool busy)
     {
-        var name = SlotName(slot);
+        var name = slot.Name;
         if (!slot.IsTaken)
         {
             using (ImRaii.Disabled(busy))
@@ -350,7 +349,7 @@ internal sealed class RecruitmentPanels(
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         try
         {
-            this.DrawTitle(draft.Held == null ? $"Hold {ShortSlotName(slot)}" : $"Change who has {ShortSlotName(slot)}");
+            this.DrawTitle(draft.Held == null ? $"Hold {slot.Name}" : $"Change who has {slot.Name}");
             friendPicker.Draw(draft, recruitment, slot.Position, width);
             ImGui.Spacing();
             DrawHeldFor(draft);
@@ -363,8 +362,6 @@ internal sealed class RecruitmentPanels(
             ImGui.PopTextWrapPos();
         }
     }
-
-    private static string ShortSlotName(Slot slot) => slot.Label ?? $"slot {Reconciler.Label(slot.Position)}";
 
     /// <summary>Who the slot would be held for: a friend, a name typed in (with their world to fill in), or whoever plays the jobs.</summary>
     private static void DrawHeldFor(HoldDraft draft)
@@ -1003,42 +1000,29 @@ internal sealed class RecruitmentPanels(
     {
         if (view?.Freshness is not { } freshness)
         {
-            ImGui.TextDisabled("Log in to a character to compare pfsear.ch with your party.");
             return;
         }
 
         if (freshness.UpToDate)
         {
-            UiKit.Dot(UiKit.Green);
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(UiKit.Green, "Up to date with the party.");
+            ImGui.TextUnformatted("pfsear.ch is up to date with the party");
             return;
         }
 
-        var count = freshness.Changes.Count;
-        UiKit.Dot(UiKit.Orange);
-        ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(UiKit.Orange, $"Out of date with the party: {count} change{(count == 1 ? "" : "s")}");
-        UiKit.Framed(() =>
+        ImGui.TextColored(UiKit.Orange, "pfsear.ch is behind the game");
+        foreach (var change in freshness.Changes)
         {
-            foreach (var change in freshness.Changes)
+            ImGui.TextWrapped("• " + change.Description);
+            if (change.Correction is { } correction)
             {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextUnformatted("• " + change.Description);
-                if (change.Correction is { } correction)
-                {
-                    ImGui.SameLine();
-                    this.DrawJobCorrection(correction, snapshot);
-                }
-
-                if (change.Identities.Count > 0)
-                {
-                    this.DrawIdentities(change, snapshot, compact: false);
-                }
+                this.DrawJobCorrection(correction, snapshot);
             }
-        });
+
+            if (change.Identities.Count > 0)
+            {
+                this.DrawIdentities(change, snapshot, compact: false);
+            }
+        }
 
         if (snapshot.Job is { Failed: true, Message: { } jobError })
         {
@@ -1051,7 +1035,7 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>For the compact panel: one line on tenebris (up to date, or how much a sync would change), and the first change.</summary>
+    /// <summary>For the compact panel: how much a sync would change on tenebris, and the first changes; nothing while it's up to date.</summary>
     public void DrawFreshnessCompact(ListingView? view, SessionSnapshot snapshot)
     {
         if (view?.Freshness is not { } freshness)
@@ -1061,10 +1045,6 @@ internal sealed class RecruitmentPanels(
 
         if (freshness.UpToDate)
         {
-            UiKit.Dot(UiKit.Green);
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("pfsear.ch: up to date");
             return;
         }
 
@@ -1109,17 +1089,16 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>For the compact panel: one line on the listing (matches, or how much differs), details on hover.</summary>
+    /// <summary>For the compact panel: one line on how much of the listing differs, details on hover; nothing while it matches.</summary>
     public void DrawListingStatusCompact(ListingView? view)
     {
-        if (view == null)
+        if (view is null or { ListingMatches: true })
         {
             return;
         }
 
         var (color, text, tooltip) = view.IsOwner && !view.ListingActive ? (UiKit.Muted, "Listing: none up", "Apply posts one with:\n" + string.Join("\n", view.Changes.Select(c => c.Description)))
             : view.Comparison is not { Compared: true } && view.PrivacyChange == null ? (UiKit.Muted, "Listing: not compared", view.Comparison?.Problem)
-            : view.ListingMatches ? (UiKit.Green, "Listing: matches", null)
             : (UiKit.Orange, view.IsOwner ? $"Listing: {view.Changes.Count} to change" : $"Listing: {view.Changes.Count} to ask the party leader",
                 string.Join("\n", view.Changes.Select(c => c.Description)));
         UiKit.Dot(color);
@@ -1285,7 +1264,7 @@ internal sealed class RecruitmentPanels(
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Opens Settings → Plugin tokens on pfsear.ch (sign in there first):\n" + url
-                             + "\nCreate a token and paste it into Plugin token under Settings here. It's shown only once.");
+                             + "\nCreate a token and paste it into Plugin token in Settings here. It's shown only once.");
         }
     }
 
@@ -1355,16 +1334,16 @@ internal sealed class RecruitmentPanels(
     // ---- Syncing ---------------------------------------------------------------------------------------------------
 
     /// <summary>"Update tenebris from the game". Manual only.</summary>
-    public void DrawSyncButton(SessionSnapshot snapshot, string label)
+    public void DrawSyncButton(SessionSnapshot snapshot, string label, bool primary = false)
     {
         var source = gameSync.Source();
         var unavailable = source.Kind == SyncSourceKind.None ? source.Reason : null;
         using (ImRaii.Disabled(unavailable != null || snapshot.Sync.Busy))
         {
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExchangeAlt, snapshot.Sync.Busy ? "Updating pfsear.ch…" : label))
+            var text = snapshot.Sync.Busy ? "Updating pfsear.ch…" : label;
+            if (primary ? UiKit.ColoredButton(text, UiKit.PrimaryButton, width: -1) : ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExchangeAlt, text))
             {
-                session.ResetSyncStatus();
-                this.syncError = gameSync.Start(fromCommand: false);
+                this.StartSync();
             }
         }
 
@@ -1376,20 +1355,39 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>The sync button, the source it'll use (or why it can't), and how the last one went.</summary>
-    public void DrawSync(SessionSnapshot snapshot, bool compact)
+    /// <summary>The same as a menu's item.</summary>
+    public void DrawSyncMenuItem(SessionSnapshot snapshot, string label)
     {
-        this.DrawSyncButton(snapshot, compact ? "Update pfsear.ch" : "Update pfsear.ch from the game");
+        var source = gameSync.Source();
+        using (ImRaii.Disabled(source.Kind == SyncSourceKind.None || snapshot.Sync.Busy))
+        {
+            if (ImGui.Selectable(label))
+            {
+                this.StartSync();
+            }
+        }
+
+        UiKit.Tooltip(source.Reason);
+    }
+
+    private string? SyncError => DateTimeOffset.UtcNow - this.syncRefusedAt < SyncErrorShown ? this.syncRefusal : null;
+
+    private void StartSync()
+    {
+        session.ResetSyncStatus();
+        this.syncRefusal = gameSync.Start(fromCommand: false);
+        this.syncRefusedAt = DateTimeOffset.UtcNow;
+    }
+
+    public bool SyncFailed(SessionSnapshot snapshot) => this.SyncError != null || snapshot.Sync.Error != null;
+
+    /// <summary>Why a sync can't run, and how the last one went.</summary>
+    public void DrawSyncOutcome(SessionSnapshot snapshot)
+    {
         var source = gameSync.Source();
         if (source.Kind == SyncSourceKind.None)
         {
             UiText.Wrapped(UiKit.Orange, source.Reason);
-        }
-        else if (!compact)
-        {
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled(source.Reason);
         }
 
         if (this.SyncStatus(snapshot) is { } status)
@@ -1397,7 +1395,7 @@ internal sealed class RecruitmentPanels(
             UiText.Wrapped(status.Color, status.Text);
         }
 
-        if (this.syncError == null && snapshot.Sync.Error != null)
+        if (this.SyncError == null && snapshot.Sync.Error != null)
         {
             foreach (var violation in snapshot.Sync.Violations)
             {
@@ -1408,13 +1406,13 @@ internal sealed class RecruitmentPanels(
 
     /// <summary>How the last sync went: refused here, refused by tenebris, or done.</summary>
     public (string Text, Vector4 Color)? SyncStatus(SessionSnapshot snapshot)
-        => this.syncError != null ? (this.syncError, UiKit.Red)
+        => this.SyncError != null ? (this.SyncError, UiKit.Red)
             : snapshot.Sync.Error != null ? (snapshot.Sync.Error, UiKit.Red)
             : snapshot.Sync.Succeeded ? ("pfsear.ch matches the game.", UiKit.Green)
             : null;
 
     /// <summary>
-    /// For someone tenebris has no slot for: "Is this Avis, held for slot 8 (VPR)?" with Yes (records them as who it's
+    /// For someone tenebris has no slot for: "Is this Avis, held for M2 (VPR)?" with Yes (records them as who it's
     /// held for) and No, for each held slot their name fits; the other held slots in a picker, which asks first.
     /// </summary>
     private void DrawIdentities(StaleChange change, SessionSnapshot snapshot, bool compact)
@@ -1424,7 +1422,7 @@ internal sealed class RecruitmentPanels(
         foreach (var identity in likely)
         {
             using var row = ImRaii.PushId(identity.Position);
-            UiText.Warning($"Is this {identity.HeldFor}, held for {identity.Slot} ({identity.Job})?");
+            UiText.Warning($"Is this {identity.HeldFor}, held for {identity.Slot}?");
             using (ImRaii.Disabled(snapshot.Held.Busy))
             {
                 if (UiKit.ColoredButton(snapshot.Held.Busy ? "Recording…" : "Yes, it's them", UiKit.AcceptButton, small: true))
@@ -1455,7 +1453,7 @@ internal sealed class RecruitmentPanels(
                 {
                     foreach (var identity in others)
                     {
-                        if (ImGui.Selectable($"{identity.Slot} ({identity.Job}): {identity.HeldFor}##{identity.Position}"))
+                        if (ImGui.Selectable($"{identity.Label ?? identity.Job}: {identity.HeldFor}##{identity.Position}"))
                         {
                             this.identityPicked = (identity, compact);
                         }
@@ -1481,7 +1479,7 @@ internal sealed class RecruitmentPanels(
 
         var asked = pending.Identity;
 
-        ImGui.TextUnformatted($"Is {asked.NameWithWorld} who you held {asked.Slot} ({asked.Job}) for, as {asked.HeldFor}?");
+        ImGui.TextUnformatted($"Is {asked.NameWithWorld} who you held {asked.Slot} for, as {asked.HeldFor}?");
         ImGui.TextDisabled($"pfsear.ch then holds it for {asked.NameWithWorld}, and a sync seats them there.");
         using (ImRaii.Disabled(snapshot.Held.Busy))
         {
@@ -1524,7 +1522,7 @@ internal sealed class RecruitmentPanels(
         }
 
         ImGui.TextUnformatted($"Record {correction.Name} as {correction.Job} on pfsear.ch?");
-        ImGui.TextDisabled($"{char.ToUpperInvariant(correction.Slot[0])}{correction.Slot[1..]} takes {correction.SlotJobs} now; it'll take {correction.Job} alone,");
+        ImGui.TextDisabled($"{DesiredSlot.Sentence(correction.Slot)} takes {correction.SlotJobs} now; it'll take {correction.Job} alone,");
         ImGui.TextDisabled($"and open for {correction.Job} if they leave.");
         if (UiKit.ColoredButton($"Record as {correction.Job}", UiKit.PrimaryButton))
         {

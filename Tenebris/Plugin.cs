@@ -40,9 +40,9 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PfCallbackLogger callbackLogger;
     private readonly MainWindow mainWindow;
     private readonly PartyFinderCompanionWindow companionWindow;
-    private readonly SavedPartiesWindow savedPartiesWindow;
+    private readonly PeopleWindow peopleWindow;
+    private readonly SettingsWindow settingsWindow;
     private readonly ListImportSession listImport;
-    private readonly ImportWindow importWindow;
     private readonly FriendListMarker friendListMarker;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
@@ -128,16 +128,8 @@ public sealed class Plugin : IDalamudPlugin
             this.session,
             this.tracker,
             this.applier,
-            this.callbackLogger,
-            gameGui,
-            condition,
             partyProvider,
-            listingReader,
-            this.gameSync,
-            this.listingCapture,
-            panels,
-            draftFactory,
-            this.listingBrowser);
+            panels);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
         this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, new SavedPartyListingWriter(gameGui, partyProvider, this.config), () =>
@@ -146,22 +138,40 @@ public sealed class Plugin : IDalamudPlugin
             this.mainWindow.BringToFront();
         });
         this.windowSystem.AddWindow(this.companionWindow);
-        this.savedPartiesWindow = new SavedPartiesWindow(this.config, this.session, icons, partyProvider);
-        this.windowSystem.AddWindow(this.savedPartiesWindow);
-        this.importWindow = new ImportWindow(this.config, this.session, this.listImport, friendListReader, new BlacklistReader(playerState));
-        this.windowSystem.AddWindow(this.importWindow);
-        this.mainWindow.OpenImport = () => this.importWindow.Show();
+        this.peopleWindow = new PeopleWindow(
+            this.config,
+            new SavedPartiesPanel(this.config, this.session, icons, partyProvider),
+            new CharacterListsPanel(this.session, this.listImport, friendListReader, new BlacklistReader(playerState)));
+        this.windowSystem.AddWindow(this.peopleWindow);
         var friendListRows = new FriendListRows(gameGui, gameData);
-        this.mainWindow.DumpFriendListRows = friendListRows.Dump;
         this.friendListMarker = new FriendListMarker(this.config, this.listImport, friendListRows, log);
-        this.mainWindow.OpenSavedParties = () => this.savedPartiesWindow.Show();
-        this.openRecruitmentWindow.OpenSavedParties = this.savedPartiesWindow.Show;
-        this.companionWindow.OpenSavedParties = this.savedPartiesWindow.Show;
+        var debugWindow = new DebugWindow(
+            this.config,
+            this.SaveConfig,
+            this.session,
+            this.tracker,
+            this.callbackLogger,
+            gameGui,
+            condition,
+            partyProvider,
+            this.gameSync,
+            this.listingCapture,
+            draftFactory,
+            this.listingBrowser,
+            friendListRows);
+        this.windowSystem.AddWindow(debugWindow);
+        this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, this.listingBrowser) { OpenDebug = debugWindow.Show };
+        this.windowSystem.AddWindow(this.settingsWindow);
+        this.mainWindow.OpenSettings = this.settingsWindow.Show;
+        this.mainWindow.OpenPeople = this.peopleWindow.Show;
+        this.openRecruitmentWindow.OpenSavedParties = this.peopleWindow.ShowParties;
+        this.companionWindow.OpenSavedParties = this.peopleWindow.ShowParties;
 
         commandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
             HelpMessage = "Open the pfsear.ch window (your open recruitment and Party Finder reservations). "
                           + "\"/pfsearch sync\" updates pfsear.ch from your listing and party as they are in game. "
+                          + "\"/pfsearch settings\" opens the settings. "
                           + "\"/pfsearch parties\" opens your saved parties. "
                           + "\"/pfsearch friends\" and \"/pfsearch blacklist\" add characters from that list in the game to yours on pfsear.ch. "
                           + "\"/pfsearch panel\" detaches the compact panel from the Party Finder windows, or puts it back. "
@@ -172,7 +182,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += this.friendListMarker.Draw;
         pluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
         pluginInterface.UiBuilder.OpenMainUi += this.mainWindow.Toggle;
-        pluginInterface.UiBuilder.OpenConfigUi += this.mainWindow.Toggle;
+        pluginInterface.UiBuilder.OpenConfigUi += this.settingsWindow.Toggle;
         framework.Update += this.OnFrameworkUpdate;
     }
 
@@ -183,11 +193,10 @@ public sealed class Plugin : IDalamudPlugin
         this.pluginInterface.UiBuilder.Draw -= this.friendListMarker.Draw;
         this.pluginInterface.UiBuilder.Draw -= this.windowSystem.Draw;
         this.pluginInterface.UiBuilder.OpenMainUi -= this.mainWindow.Toggle;
-        this.pluginInterface.UiBuilder.OpenConfigUi -= this.mainWindow.Toggle;
+        this.pluginInterface.UiBuilder.OpenConfigUi -= this.settingsWindow.Toggle;
         this.commandManager.RemoveHandler(CommandName);
 
         this.windowSystem.RemoveAllWindows();
-        this.mainWindow.Dispose();
         this.callbackLogger.Dispose();
         this.companionWindow.Dispose();
         this.partyFinderOpener.Dispose();
@@ -244,27 +253,27 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (string.Equals(args.Trim(), "settings", StringComparison.OrdinalIgnoreCase))
+        {
+            this.settingsWindow.Show();
+            return;
+        }
+
         if (string.Equals(args.Trim(), "parties", StringComparison.OrdinalIgnoreCase))
         {
-            if (!this.config.GetConnection().IsComplete)
-            {
-                this.chatGui.PrintError("Paste your plugin token first (/pfsearch, Settings).", "pfsear.ch");
-                return;
-            }
-
-            this.savedPartiesWindow.Show();
+            this.peopleWindow.ShowParties();
             return;
         }
 
         if (string.Equals(args.Trim(), "friends", StringComparison.OrdinalIgnoreCase))
         {
-            this.importWindow.Show(CharacterList.Friends);
+            this.peopleWindow.ShowList(CharacterList.Friends);
             return;
         }
 
         if (string.Equals(args.Trim(), "blacklist", StringComparison.OrdinalIgnoreCase))
         {
-            this.importWindow.Show(CharacterList.Blacklist);
+            this.peopleWindow.ShowList(CharacterList.Blacklist);
             return;
         }
 
@@ -272,7 +281,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!this.config.GetConnection().IsComplete)
             {
-                this.chatGui.PrintError("Paste your plugin token first (/pfsearch, Settings).", "pfsear.ch");
+                this.chatGui.PrintError("Paste your plugin token first (/pfsearch settings).", "pfsear.ch");
                 return;
             }
 

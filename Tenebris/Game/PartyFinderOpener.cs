@@ -82,7 +82,7 @@ internal sealed class PartyFinderOpener : IDisposable
             ? PartyFinderShortcutKind.None
             : PartyFinderShortcut.Choose(
                 GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.ConditionAddon),
-                GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.DetailAddon) && this.listingCapture.DetailsShowPartyLeadersListing(),
+                GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.DetailAddon) && this.listingCapture.DetailsShowPartyLeadersListing() && this.listingCapture.DetailsMatchParty(),
                 party.IsLocalPlayerLeader,
                 GameUi.IsRecruiting());
         return this.shortcut;
@@ -230,5 +230,5 @@ internal sealed class PartyFinderOpener : IDisposable
 
     private bool PartysWindowOpen()
         => GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.ConditionAddon)
-           || (GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.DetailAddon) && this.listingCapture.DetailsShowPartyLeadersListing());
+           || (GameUi.IsAddonOpen(this.gameGui, PartyFinderUi.DetailAddon) && this.listingCapture.DetailsShowPartyLeadersListing() && this.listingCapture.DetailsMatchParty());
 }

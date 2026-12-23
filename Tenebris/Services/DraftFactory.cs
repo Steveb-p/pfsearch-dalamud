@@ -40,7 +40,7 @@ internal sealed class DraftFactory(
 
             case SyncSourceKind.Criteria when criteriaWatcher.Current() is { } criteria:
                 return RecruitmentDraftBuilder.FromSeats(
-                    CriteriaSyncBuilder.Build(criteria, members, 0, now),
+                    CriteriaSyncBuilder.Build(JoinedSince.Seat(criteria, members), members, 0, now),
                     members,
                     criteria.Duty ?? ResolvedDuty.None("The criteria have no duty."),
                     criteria.Comment,

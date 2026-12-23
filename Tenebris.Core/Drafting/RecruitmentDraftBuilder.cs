@@ -72,7 +72,7 @@ public static class RecruitmentDraftBuilder
                     var (jobs, dropped) = SplitJobs(seat.Mask);
                     if (jobs.Count == 0)
                     {
-                        blockers.Add(NoJobMessage(seat.Index, dropped));
+                        blockers.Add(NoJobMessage(dropped));
                     }
 
                     slots.Add(new DraftSlot(seat.Index, jobs, dropped, false));
@@ -202,8 +202,8 @@ public static class RecruitmentDraftBuilder
         return (jobs, dropped);
     }
 
-    public static string NoJobMessage(int seatIndex, IReadOnlyList<string> dropped)
-        => $"Seat {seatIndex + 1} only takes {string.Join("/", dropped)}, and pfsear.ch slots take level-capped combat jobs only. Change that seat in the game, then try again.";
+    public static string NoJobMessage(IReadOnlyList<string> dropped)
+        => $"A seat only takes {string.Join("/", dropped)}, and pfsear.ch slots take level-capped combat jobs only. Change that seat in the game, then try again.";
 
     /// <summary>The duty's name, or else the comment's first non-blank line, cut to the title limit.</summary>
     public static string PrefillTitle(ResolvedDuty duty, string comment)

@@ -105,15 +105,15 @@ public class HeldIdentityTests
 
         Assert.Equal(
             [
-                "Avis Nim@Shiva (MCH) joined into slot 3; pfsear.ch still shows it open",
-                "Solan Ambry@Shiva (slot 4) is in the party; pfsear.ch says not joined yet",
+                "Avis Nim@Shiva (MCH) joined into the DPS slot; pfsear.ch still shows it open",
+                "Solan Ambry@Shiva is in the party; pfsear.ch says not joined yet",
                 "Corinna Wexley@Louisoix (SAM) is in the party, but pfsear.ch has no slot for them",
             ],
             changes.Select(c => c.Description));
         Assert.Empty(changes[1].Identities);
 
         var avis = Assert.Single(changes[0].LikelyIdentities);
-        Assert.Equal((6, "slot 7", "Avis", "VPR", "Avis Nim@Shiva", true), (avis.Position, avis.Slot, avis.HeldFor, avis.Job, avis.NameWithWorld, avis.Likely));
+        Assert.Equal((6, "a VPR slot", "Avis", "VPR", "Avis Nim@Shiva", true), (avis.Position, avis.Slot, avis.HeldFor, avis.Job, avis.NameWithWorld, avis.Likely));
         Assert.Equal([4, 5], changes[0].Identities.Where(i => !i.Likely).Select(i => i.Position)); // Myrtle and Corinna, to pick from
 
         var corinna = Assert.Single(changes[2].LikelyIdentities);

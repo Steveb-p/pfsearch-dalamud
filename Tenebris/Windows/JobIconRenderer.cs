@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
@@ -71,9 +72,9 @@ internal sealed class JobIconRenderer(ITextureProvider textures, IDataManager da
         }
     }
 
-    /// <summary>A job's icon to click on and off: bright on a green tile while on, dim while off.</summary>
+    /// <summary>A job's icon to click on and off: bright on a green tile while on, dim while off, with its place in an order when there is one.</summary>
     /// <returns>Whether it was clicked.</returns>
-    public bool Toggle(string code, bool on, float size = 24)
+    public bool Toggle(string code, bool on, float size = 24, int? order = null)
     {
         var padding = new Vector2(3, 3) * ImGuiHelpers.GlobalScale;
         var iconSize = new Vector2(size, size) * ImGuiHelpers.GlobalScale;
@@ -84,6 +85,17 @@ internal sealed class JobIconRenderer(ITextureProvider textures, IDataManager da
         var drawList = ImGui.GetWindowDrawList();
         drawList.AddRectFilled(min, max, on ? ImGui.GetColorU32(UiKit.AcceptButton) : ImGui.GetColorU32(hovered ? ImGuiCol.FrameBgHovered : ImGuiCol.FrameBg), ImGui.GetStyle().FrameRounding);
         this.DrawOver(drawList, code, min + padding, iconSize, on || hovered ? 1 : 0.4f);
+        if (order is { } place)
+        {
+            var text = place.ToString(CultureInfo.InvariantCulture);
+            var textSize = ImGui.CalcTextSize(text) * 0.8f;
+            var radius = 7 * ImGuiHelpers.GlobalScale;
+            var center = max - new Vector2(radius, radius) * 0.7f;
+            drawList.AddCircleFilled(center, radius, 0xFF101010);
+            drawList.AddCircle(center, radius, 0xFFB0B0B0);
+            drawList.AddText(ImGui.GetFont(), ImGui.GetFontSize() * 0.8f, center - (textSize / 2), 0xFFFFFFFF, text);
+        }
+
         if (hovered)
         {
             ImGui.SetTooltip($"{(JobCatalog.TryGetByCode(code, out var job) ? this.JobName(job) : code)}\n{(on ? "Click to leave it out." : "Click to add it.")}");

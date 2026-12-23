@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
+using Tenebris.Core.Jobs;
 
 namespace Tenebris.Core.Model;
 
@@ -99,6 +100,9 @@ public sealed record Slot
 
     /// <summary>The slot as the plugin shows it, without a number: its position and jobs (<c>H2: SCH/SGE</c>), or the jobs alone.</summary>
     public string Describe() => this.Label is { } label ? $"{label}: {this.Jobs()}" : this.Jobs();
+
+    /// <summary>The slot in a sentence, never by number (players don't know the slots by one): <c>H2</c>, <c>the melee slot</c>, or <c>the SCH/SGE slot</c>.</summary>
+    public string Name => this.Label ?? $"the {SlotNames.Of(this.AcceptedJobs)} slot";
 
     public bool Takes(string job) => this.AcceptedJobs.Any(j => string.Equals(j, job, StringComparison.OrdinalIgnoreCase));
 }

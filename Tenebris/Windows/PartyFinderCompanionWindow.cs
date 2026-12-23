@@ -261,12 +261,17 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         this.panels.DrawSlotsCompact(recruitment, snapshot);
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);
-        ImGui.Separator();
         var view = this.panels.CurrentView(recruitment);
-        this.panels.DrawListingStatusCompact(view);
-        this.panels.DrawFreshnessCompact(view, snapshot);
+        if (view is { ListingMatches: false } or { TenebrisUpToDate: false } || snapshot.Sync.Busy || this.panels.SyncFailed(snapshot))
+        {
+            ImGui.Separator();
+            this.panels.DrawListingStatusCompact(view);
+            this.panels.DrawFreshnessCompact(view, snapshot);
+            this.panels.DrawSyncButton(snapshot, "Update pfsear.ch");
+            this.panels.DrawSyncOutcome(snapshot);
+        }
+
         this.panels.DrawOpenPartyFinder();
-        this.panels.DrawSync(snapshot, compact: true);
         ImGui.Separator();
         if (this.panels.CloseRequested(recruitment))
         {
@@ -487,7 +492,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false).Replace("checked ", ""));
         UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true)
-                      + (this.config.BackgroundChecks ? "" : "\nAuto-refresh is off (in the pfsear.ch window)."));
+                      + (this.config.BackgroundChecks ? "" : "\nAuto-refresh is off (in Settings)."));
         if (recruitment == null)
         {
             return;

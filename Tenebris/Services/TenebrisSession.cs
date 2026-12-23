@@ -1225,7 +1225,7 @@ internal sealed class TenebrisSession : IDisposable
     /// <c>POST /api/plugin/recruitment/slots/{position}/occupy</c>: holds an open slot for someone who isn't on tenebris,
     /// as the website does. Only on the leader's press.
     /// </summary>
-    /// <param name="slot">"slot 3 (MT)", for the messages.</param>
+    /// <param name="slot">"MT", or "the SCH/SGE slot", for the messages.</param>
     public void OccupySlot(int position, string slot, IReadOnlyList<string> jobs, string? name, string? world)
         => this.CallForRecruitment(
             () => this.slots, status => this.slots = status, "Holding a slot",
@@ -1239,7 +1239,7 @@ internal sealed class TenebrisSession : IDisposable
     /// <c>POST /api/plugin/recruitment/slots/{position}/held</c>: changes who a held slot is held for (their jobs, name
     /// and world), as the website's Edit does. Only on the leader's press.
     /// </summary>
-    /// <param name="slot">"slot 3 (MT)", for the messages.</param>
+    /// <param name="slot">"MT", or "the SCH/SGE slot", for the messages.</param>
     public void ChangeHeld(int position, string slot, IReadOnlyList<string> jobs, string? name, string? world)
         => this.CallForRecruitment(
             () => this.slots, status => this.slots = status, "Changing a held slot",

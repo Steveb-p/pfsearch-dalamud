@@ -99,8 +99,8 @@ public class ListingDiffTests
         var mismatch = Assert.Single(comparison.Mismatches);
         Assert.Equal(ChangeKind.JobsDiffer, mismatch.Kind);
         Assert.Equal(3, mismatch.Slot!.Position);
-        Assert.Equal("Slot 4: open for WHM/AST, but the listing's seat takes WHM/SCH/AST/SGE", Assert.Single(comparison.ForOwner()).Description);
-        Assert.Equal("Ask the party leader to change a healer seat to take WHM/AST (slot 4)", Assert.Single(comparison.ForMember()).Description);
+        Assert.Equal("Open for WHM/AST, but the listing's seat takes WHM/SCH/AST/SGE", Assert.Single(comparison.ForOwner()).Description);
+        Assert.Equal("Ask the party leader to change a healer seat to take WHM/AST", Assert.Single(comparison.ForMember()).Description);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class ListingDiffTests
         Assert.Equal("Late Tank@Omega", mismatch.Slot!.MemberNameWithWorld);
         Assert.Equal("Ask the party leader to omit a tank seat (reserved for Late Tank@Omega, who isn't in the party yet)",
             Assert.Single(comparison.ForMember()).Description);
-        Assert.StartsWith("Slot 3: omit it, reserved for Late Tank@Omega (DRK)", Assert.Single(comparison.ForOwner()).Description);
+        Assert.StartsWith("Omit the seat reserved for Late Tank@Omega (DRK)", Assert.Single(comparison.ForOwner()).Description);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class ListingDiffTests
         Assert.Equal(0, comparison.ExpectedOmitted);
         Assert.Equal(1, comparison.ActualOmitted);
         Assert.Equal(ChangeKind.SeatToOpen, Assert.Single(comparison.Mismatches).Kind);
-        Assert.Equal("Ask the party leader to open a seat for BLM/SMN/RDM/PCT (slot 7)", Assert.Single(comparison.ForMember()).Description);
+        Assert.Equal("Ask the party leader to open a seat for BLM/SMN/RDM/PCT", Assert.Single(comparison.ForMember()).Description);
     }
 
     [Fact]
@@ -198,6 +198,15 @@ public class MemberListingSourceTests
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-11T21:40:00+00:00");
 
     [Fact]
+    public void ASlotWithAPositionIsNamedByIt()
+    {
+        var slot = new DesiredSlot { Position = 6, Label = "R1", Kind = SlotKind.Open, AcceptedJobs = ["BRD"], Mask = PartyFinderSlotMask.ForJob("BRD") };
+
+        Assert.Equal("R1: open for BRD", Assert.Single(ListingDiff.WithoutListing([slot])).Description);
+        Assert.Equal("Open for BRD", Assert.Single(ListingDiff.WithoutListing([slot with { Label = null }])).Description);
+    }
+
+    [Fact]
     public void AListPageShowsOnlyTheSeatsNotOmittedSoTheRestArePaddedAsOmitted()
     {
         // Two people in, one WHM/AST seat open; the other five omitted, beyond the three shown.
@@ -244,6 +253,15 @@ public class MemberListingSourceTests
     }
 
     [Fact]
+    public void WhoeverJoinedSinceIsSeatedInEitherSource()
+    {
+        SeatedMember[] party = [.. Party, new("New Healer", "Odin", "WHM", 0x30)];
+
+        Assert.All(MemberListingSource.Choose(Criteria(), null, party, Now).Seats!, s => Assert.True(s.Occupied));
+        Assert.Equal(3, MemberListingSource.Choose(null, Received(details: true, minutesAgo: 1), party, Now).Seats!.Count(s => s.Occupied));
+    }
+
+    [Fact]
     public void StaleCriteriaFallBackToTheListingsDetailsWithTheirAge()
     {
         var source = MemberListingSource.Choose(Criteria(windowOpen: false, minutesAgo: 10), Received(details: true, minutesAgo: 2), Party, Now);
@@ -280,7 +298,7 @@ public class MemberListingSourceTests
 
         var change = Assert.Single(ListingDiff.Compare(desired, source.Seats!, 2).ForMember());
 
-        Assert.Equal("Ask the party leader to change a seat open for WHM/AST to take WHM (slot 3)", change.Description);
+        Assert.Equal("Ask the party leader to change a seat open for WHM/AST to take WHM", change.Description);
     }
 
     [Fact]

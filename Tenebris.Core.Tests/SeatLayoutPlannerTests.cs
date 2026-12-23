@@ -163,7 +163,7 @@ public class SeatLayoutPlannerTests
         Assert.True(plan.IsValid);
         Assert.DoesNotContain(plan.Warnings, w => w.Contains("recruit nobody"));
         Assert.Equal(PartyFinderSlotMask.ForJob("DRK"), plan.Seats[1].Mask);
-        Assert.Equal("open for DRK, reserved for Off Tank@Omega to join with the password (slot 2)", plan.Seats[1].Description);
+        Assert.Equal("open for DRK, reserved for Off Tank@Omega to join with the password", plan.Seats[1].Description);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class SeatLayoutPlannerTests
     {
         var desired = Reconciler.Compute(OpenRecruitment(OpenSlot(7, "XYZ")), [LeaderInParty()]).Slots;
         var plan = SeatLayoutPlanner.Plan(desired, 8, FirstSeats(1), 1);
-        Assert.Contains(plan.Errors, e => e.Contains("Slot 8"));
+        Assert.Contains(plan.Errors, e => e.Contains("Open, but accepts no job"));
     }
 
     [Theory]

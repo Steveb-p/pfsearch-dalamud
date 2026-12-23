@@ -112,7 +112,7 @@ public class CriteriaSyncTests
 
         Assert.False(check.Usable);
         Assert.False(check.BelongsToParty);
-        Assert.Contains("seat 1 isn't the party leader", check.Reason);
+        Assert.Contains("'s party's. Open Recruitment Criteria", check.Reason);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class CriteriaSyncTests
 
         Assert.False(check.Usable);
         Assert.Equal([7], check.StrangerSeats);
-        Assert.Contains("seat(s) 8 hold someone who isn't in the party", check.Reason);
+        Assert.Contains("one seat holds someone who isn't in the party", check.Reason);
     }
 
     [Fact]

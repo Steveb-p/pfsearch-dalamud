@@ -126,8 +126,8 @@ public class SavedPartyTests
             plan.Standards.Zip(plan.Slots, (standard, slot) => (standard, slot.Kind)));
         var seats = SeatLayoutPlanner.Plan(plan.Slots, 8, [true, true, false, false, false, false, false, false], 2);
         Assert.Equal(
-            ["party member (left as the game has it)", "party member (left as the game has it)", "open for PLD/WAR/DRK/GNB (slot 3)", "open for MNK/DRG/NIN/SAM/RPR/VPR (slot 6)", "open for BRD/MCH/DNC (slot 7)",
-             "omitted, reserved for Avis Nim@Shiva (slot 4)", "omitted, held for someone on WHM (slot 5)", "omitted, reserved for Bob (slot 8)"],
+            ["party member (left as the game has it)", "party member (left as the game has it)", "open for PLD/WAR/DRK/GNB", "open for MNK/DRG/NIN/SAM/RPR/VPR", "open for BRD/MCH/DNC",
+             "omitted, reserved for Avis Nim@Shiva", "omitted, held for someone on WHM", "omitted, reserved for Bob"],
             seats.Seats.Select(s => s.Description));
     }
 
