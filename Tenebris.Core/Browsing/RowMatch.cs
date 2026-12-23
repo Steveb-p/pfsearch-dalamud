@@ -13,14 +13,27 @@ public static class RowMatch
     public static ulong? ListingAt(int index, ReadOnlySpan<ulong> listingIds, int displayed)
         => index >= 0 && index < displayed && index < listingIds.Length && listingIds[index] != 0 ? listingIds[index] : null;
 
-    /// <summary>Whether one of the row's texts is the recruiter's name, on its own or with their world or an icon after it.</summary>
+    /// <summary>
+    /// Whether one of the row's texts is the recruiter's name, in full or with either part as an initial, on its own or
+    /// with their world or an icon after it.
+    /// </summary>
     public static bool Names(IEnumerable<string> rowTexts, string recruiter)
-        => recruiter.Length > 0 && rowTexts.Any(text =>
+    {
+        var forms = Forms(recruiter);
+        return rowTexts.Any(text => forms.Any(form => IsNamed(text.Trim(), form)));
+    }
+
+    private static bool IsNamed(string shown, string name)
+        => shown.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+            && (shown.Length == name.Length || !IsPartOfAName(shown[name.Length]));
+
+    private static IReadOnlyList<string> Forms(string recruiter)
+        => recruiter.Split(' ', StringSplitOptions.RemoveEmptyEntries) switch
         {
-            var shown = text.Trim();
-            return shown.StartsWith(recruiter, StringComparison.OrdinalIgnoreCase)
-                && (shown.Length == recruiter.Length || !IsPartOfAName(shown[recruiter.Length]));
-        });
+            [] => [],
+            [var first, var last] => [recruiter, $"{first} {last[0]}.", $"{first[0]}. {last}", $"{first[0]}. {last[0]}."],
+            _ => [recruiter],
+        };
 
     private static bool IsPartOfAName(char c) => char.IsLetter(c) || c is '\'' or '-';
 }

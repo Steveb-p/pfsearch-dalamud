@@ -478,9 +478,9 @@ spots. It takes no clicks. Turn it off under **Settings**, **Mark listings recru
   on: once no more came in for half a second, up to 50 per request, one request at a time. An answer is used for 2
   minutes, and after that the listing is only asked about again when the game receives it again. After an error it
   waits a minute (10 when pfsear.ch refused it), and Settings says why.
-- A row is marked only when its place in the game's list and the recruiter's name on it agree, so another plugin
-  changing the list leaves rows unmarked rather than marked wrongly. The game keeps the ids of the first 50 rows
-  where the plugin can read them: rows past that aren't marked.
+- A row is marked only when its place in the game's list and the recruiter's name on it (in full or as initials)
+  agree, so another plugin changing the list leaves rows unmarked rather than marked wrongly. The game keeps the ids
+  of the first 50 rows where the plugin can read them: rows past that aren't marked.
 
 ### How pfsear.ch slots map to in-game seats
 
