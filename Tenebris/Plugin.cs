@@ -122,6 +122,8 @@ public sealed class Plugin : IDalamudPlugin
         var friendPicker = new FriendPicker(this.config, this.SaveConfig, this.session, this.listImport, friendListReader, icons);
         var quickHolds = new QuickHolds(this.session, icons);
         var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, friendPicker, quickHolds, this.titleFont);
+        var picked = this.session.Picked!;
+        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, friendPicker, new QuickHolds(picked, icons), this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -129,7 +131,8 @@ public sealed class Plugin : IDalamudPlugin
             this.tracker,
             this.applier,
             partyProvider,
-            panels);
+            panels,
+            pickedPanels);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
         this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, new SavedPartyListingWriter(gameGui, partyProvider, this.config), () =>
@@ -163,6 +166,13 @@ public sealed class Plugin : IDalamudPlugin
         this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, this.listingBrowser) { OpenDebug = debugWindow.Show };
         this.windowSystem.AddWindow(this.settingsWindow);
         this.mainWindow.OpenSettings = this.settingsWindow.Show;
+        var recruitmentsWindow = new RecruitmentsWindow(this.config, this.session, () =>
+        {
+            this.mainWindow.IsOpen = true;
+            this.mainWindow.BringToFront();
+        });
+        this.windowSystem.AddWindow(recruitmentsWindow);
+        this.mainWindow.OpenRecruitments = recruitmentsWindow.Show;
         this.mainWindow.OpenPeople = this.peopleWindow.Show;
         this.openRecruitmentWindow.OpenSavedParties = this.peopleWindow.ShowParties;
         this.companionWindow.OpenSavedParties = this.peopleWindow.ShowParties;
@@ -292,9 +302,9 @@ public sealed class Plugin : IDalamudPlugin
         if (string.Equals(args.Trim(), "callin", StringComparison.OrdinalIgnoreCase))
         {
             // Nothing is sent from here: the window lists who'd be called and waits for the leader's confirmation.
-            if (this.session.GetRecruitment().State != RecruitmentState.Open)
+            if (this.session.GetPartyRecruitment().State != RecruitmentState.Open)
             {
-                this.chatGui.PrintError("You have no open recruitment on pfsear.ch to call anyone in for.", "pfsear.ch");
+                this.chatGui.PrintError("None of your open recruitments on pfsear.ch is for this party.", "pfsear.ch");
                 return;
             }
 

@@ -73,13 +73,13 @@ public class SetLabelsApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(20));
 
-        var result = await Client(handler).SetLabelsAsync(Connection, Example, CancellationToken.None);
+        var result = await Client(handler).SetLabelsAsync(Connection, TestData.RecruitmentId, Example, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
         Assert.Equal(TestData.ETag(20), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/labels", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/labels?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         var (body, contentType) = handler.Bodies[0];
         Assert.StartsWith("application/json", contentType);
         Assert.Equal("""{"labels":[{"position":0,"label":"OT"},{"position":5,"label":null}]}""", body);
@@ -90,7 +90,7 @@ public class SetLabelsApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Client(handler).SetLabelsAsync(Connection, Example, CancellationToken.None)).Kind);
+        Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Client(handler).SetLabelsAsync(Connection, TestData.RecruitmentId, Example, CancellationToken.None)).Kind);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class SetLabelsApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "The recruitment changed at the same moment." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetLabelsAsync(Connection, Example, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetLabelsAsync(Connection, TestData.RecruitmentId, Example, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
     }
@@ -109,7 +109,7 @@ public class SetLabelsApiTests
         var handler = new StubHandler().Respond(HttpStatusCode.UnprocessableEntity,
             """{ "error": "Invalid request.", "violations": [ { "path": "labels[1][label]", "message": "The label OT is given twice." } ] }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetLabelsAsync(Connection, Example, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetLabelsAsync(Connection, TestData.RecruitmentId, Example, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Invalid, e.Kind);
         Assert.Equal("labels[1][label]", Assert.Single(e.Violations).Path);
@@ -120,7 +120,7 @@ public class SetLabelsApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NotFound);
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetLabelsAsync(Connection, Example, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetLabelsAsync(Connection, TestData.RecruitmentId, Example, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Unsupported, e.Kind);
         Assert.Contains("doesn't support changing positions", e.Message);

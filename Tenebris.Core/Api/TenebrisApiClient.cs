@@ -142,11 +142,16 @@ public sealed partial class TenebrisApiClient : IDisposable
     public Task LeavePartyAsync(TenebrisConnection connection, int partyId, CancellationToken cancellationToken)
         => this.PartyCallAsync(connection, $"/api/plugin/parties/{partyId}/leave", cancellationToken);
 
-    /// <summary>The token owner's open recruitment, or <see cref="RecruitmentFetchKind.NoneOpen"/> when there's none.</summary>
+    /// <summary>
+    /// The token owner's open recruitment, or <see cref="RecruitmentFetchKind.NoneOpen"/> when there's none (or the one
+    /// asked for isn't open, or theirs, any more).
+    /// </summary>
+    /// <param name="recruitmentId">Which one, or null for the one that starts first.</param>
     /// <param name="etag">The ETag of the copy the caller already has (sent as <c>If-None-Match</c>), or null.</param>
-    public async Task<RecruitmentFetchResult> GetRecruitmentAsync(TenebrisConnection connection, string? etag, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> GetRecruitmentAsync(TenebrisConnection connection, Guid? recruitmentId, string? etag, CancellationToken cancellationToken)
     {
-        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/recruitment", etag, null, cancellationToken).ConfigureAwait(false);
+        var path = recruitmentId is { } id ? RecruitmentPath("", id) : "/api/plugin/recruitment";
+        using var response = await this.SendAsync(connection, HttpMethod.Get, path, etag, null, cancellationToken).ConfigureAwait(false);
         return response.StatusCode switch
         {
             HttpStatusCode.NotModified => RecruitmentFetchResult.Unchanged,
@@ -154,6 +159,15 @@ public sealed partial class TenebrisApiClient : IDisposable
             _ => new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false)),
         };
     }
+
+    /// <summary><c>GET /api/plugin/recruitments</c>: the open recruitments the token owner leads or co-leads, the one that starts first first.</summary>
+    public async Task<LedRecruitments> GetLedRecruitmentsAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/recruitments", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<LedRecruitments>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string RecruitmentPath(string action, Guid recruitmentId) => $"/api/plugin/recruitment{action}?recruitment={recruitmentId:D}";
 
     /// <param name="position">
     /// The open slot to accept it into: required for a registration waiting without a slot (sent as
@@ -199,7 +213,7 @@ public sealed partial class TenebrisApiClient : IDisposable
 
     /// <summary>
     /// Opens a recruitment for the token's owner (<c>POST /api/plugin/recruitments</c>). 201 returns it with its ETag;
-    /// 409 (one is already open) and 422 (the body doesn't hold up, see <see cref="TenebrisApiException.Violations"/>)
+    /// 409 (they already lead one that is on now) and 422 (the body doesn't hold up, see <see cref="TenebrisApiException.Violations"/>)
     /// throw.
     /// </summary>
     public async Task<RecruitmentWithETag> CreateRecruitmentAsync(TenebrisConnection connection, CreateRecruitmentRequest body, CancellationToken cancellationToken)
@@ -249,10 +263,10 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// posted it again. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on
     /// 204; 409 and 422 throw.
     /// </summary>
-    public async Task<RecruitmentFetchResult> RecordListingAsync(TenebrisConnection connection, ListingRequest body, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> RecordListingAsync(TenebrisConnection connection, Guid recruitmentId, ListingRequest body, CancellationToken cancellationToken)
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
-        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/listing", null, json, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/listing", recruitmentId), null, json, cancellationToken).ConfigureAwait(false);
         return response.StatusCode == HttpStatusCode.NoContent
             ? RecruitmentFetchResult.None
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
@@ -263,10 +277,10 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// game. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204;
     /// 409 (a concurrent change) and 422 (the body doesn't hold up) throw.
     /// </summary>
-    public async Task<RecruitmentFetchResult> SyncRecruitmentAsync(TenebrisConnection connection, SyncRequest body, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> SyncRecruitmentAsync(TenebrisConnection connection, Guid recruitmentId, SyncRequest body, CancellationToken cancellationToken)
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
-        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/sync", null, json, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/sync", recruitmentId), null, json, cancellationToken).ConfigureAwait(false);
         return response.StatusCode == HttpStatusCode.NoContent
             ? RecruitmentFetchResult.None
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
@@ -277,16 +291,16 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// null. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 422
     /// (not 1000-9999) and 409 (a concurrent change; fetch it again) throw.
     /// </summary>
-    public Task<RecruitmentFetchResult> SetPasswordAsync(TenebrisConnection connection, string? password, CancellationToken cancellationToken)
-        => this.PostPasswordAsync(connection, JsonSerializer.SerializeToUtf8Bytes(new SetPasswordRequest(password), TenebrisJson.Options), cancellationToken);
+    public Task<RecruitmentFetchResult> SetPasswordAsync(TenebrisConnection connection, Guid recruitmentId, string? password, CancellationToken cancellationToken)
+        => this.PostPasswordAsync(connection, recruitmentId, JsonSerializer.SerializeToUtf8Bytes(new SetPasswordRequest(password), TenebrisJson.Options), cancellationToken);
 
     /// <summary><c>POST /api/plugin/recruitment/password</c> with <c>{ "random": true }</c>: tenebris generates one (1000-9999).</summary>
-    public Task<RecruitmentFetchResult> GeneratePasswordAsync(TenebrisConnection connection, CancellationToken cancellationToken)
-        => this.PostPasswordAsync(connection, JsonSerializer.SerializeToUtf8Bytes(new RandomPasswordRequest(), TenebrisJson.Options), cancellationToken);
+    public Task<RecruitmentFetchResult> GeneratePasswordAsync(TenebrisConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
+        => this.PostPasswordAsync(connection, recruitmentId, JsonSerializer.SerializeToUtf8Bytes(new RandomPasswordRequest(), TenebrisJson.Options), cancellationToken);
 
-    private async Task<RecruitmentFetchResult> PostPasswordAsync(TenebrisConnection connection, byte[] json, CancellationToken cancellationToken)
+    private async Task<RecruitmentFetchResult> PostPasswordAsync(TenebrisConnection connection, Guid recruitmentId, byte[] json, CancellationToken cancellationToken)
     {
-        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/password", null, json, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/password", recruitmentId), null, json, cancellationToken).ConfigureAwait(false);
         return response.StatusCode == HttpStatusCode.NoContent
             ? RecruitmentFetchResult.None
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
@@ -299,13 +313,13 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// that doesn't exist, a label twice) throw, and so does a 404, as <see cref="TenebrisErrorKind.Unsupported"/>: a
     /// tenebris that doesn't have the endpoint yet.
     /// </summary>
-    public async Task<RecruitmentFetchResult> SetLabelsAsync(TenebrisConnection connection, IReadOnlyList<SlotLabelChange> labels, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> SetLabelsAsync(TenebrisConnection connection, Guid recruitmentId, IReadOnlyList<SlotLabelChange> labels, CancellationToken cancellationToken)
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(new SetLabelsRequest(labels), TenebrisJson.Options);
         HttpResponseMessage response;
         try
         {
-            response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/labels", null, json, cancellationToken).ConfigureAwait(false);
+            response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/labels", recruitmentId), null, json, cancellationToken).ConfigureAwait(false);
         }
         catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
         {
@@ -328,11 +342,11 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// slot isn't held for <paramref name="heldFor"/> any more, a concurrent change) and 422 throw.
     /// </summary>
     /// <param name="heldFor">Who the slot is held for, as the leader saw it.</param>
-    public async Task<RecruitmentFetchResult> NameHeldAsync(TenebrisConnection connection, int position, Occupant heldFor, string name, string world, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> NameHeldAsync(TenebrisConnection connection, Guid recruitmentId, int position, Occupant heldFor, string name, string world, CancellationToken cancellationToken)
     {
         var request = new HeldNameRequest(position, name, world, new HeldForRequest(heldFor.Name, heldFor.World, heldFor.Job));
         var json = JsonSerializer.SerializeToUtf8Bytes(request, TenebrisJson.Options);
-        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/held", null, json, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/held", recruitmentId), null, json, cancellationToken).ConfigureAwait(false);
         return response.StatusCode == HttpStatusCode.NoContent
             ? RecruitmentFetchResult.None
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
@@ -345,8 +359,8 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// slot doesn't take, no job) throw, and so does a 404, as <see cref="TenebrisErrorKind.Unsupported"/>: a tenebris
     /// that doesn't have the endpoint yet.
     /// </summary>
-    public Task<RecruitmentFetchResult> OccupySlotAsync(TenebrisConnection connection, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
-        => this.PostSlotAsync(connection, position, "occupy",
+    public Task<RecruitmentFetchResult> OccupySlotAsync(TenebrisConnection connection, Guid recruitmentId, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, recruitmentId, position, "occupy",
             JsonSerializer.SerializeToUtf8Bytes(new OccupyRequest(jobs, Blank(name), Blank(world)), TenebrisJson.Options), cancellationToken);
 
     /// <summary>
@@ -354,20 +368,20 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// jobs they'd play, and their name and home world, or none. As <see cref="OccupySlotAsync"/>; 409 when the slot
     /// isn't held (any more).
     /// </summary>
-    public Task<RecruitmentFetchResult> ChangeHeldAsync(TenebrisConnection connection, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
-        => this.PostSlotAsync(connection, position, "held",
+    public Task<RecruitmentFetchResult> ChangeHeldAsync(TenebrisConnection connection, Guid recruitmentId, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, recruitmentId, position, "held",
             JsonSerializer.SerializeToUtf8Bytes(new OccupyRequest(jobs, Blank(name), Blank(world)), TenebrisJson.Options), cancellationToken);
 
     /// <summary>
     /// <c>POST /api/plugin/recruitment/slots/{position}/vacate</c> (no body): stops holding the slot at a position for
     /// someone, opening it again. As <see cref="OccupySlotAsync"/>; 409 also when nobody holds it.
     /// </summary>
-    public Task<RecruitmentFetchResult> VacateSlotAsync(TenebrisConnection connection, int position, CancellationToken cancellationToken)
-        => this.PostSlotAsync(connection, position, "vacate", null, cancellationToken);
+    public Task<RecruitmentFetchResult> VacateSlotAsync(TenebrisConnection connection, Guid recruitmentId, int position, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, recruitmentId, position, "vacate", null, cancellationToken);
 
-    private async Task<RecruitmentFetchResult> PostSlotAsync(TenebrisConnection connection, int position, string action, byte[]? json, CancellationToken cancellationToken)
+    private async Task<RecruitmentFetchResult> PostSlotAsync(TenebrisConnection connection, Guid recruitmentId, int position, string action, byte[]? json, CancellationToken cancellationToken)
     {
-        var path = $"/api/plugin/recruitment/slots/{position.ToString(CultureInfo.InvariantCulture)}/{action}";
+        var path = RecruitmentPath($"/slots/{position.ToString(CultureInfo.InvariantCulture)}/{action}", recruitmentId);
         HttpResponseMessage response;
         try
         {
@@ -394,9 +408,9 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// party. 200 gives how many and the recruitment; 204 means none is open; 409 (within 2 minutes of the last call-in)
     /// throws with the server's message saying how long to wait.
     /// </summary>
-    public async Task<CallInResult> CallInAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    public async Task<CallInResult> CallInAsync(TenebrisConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
     {
-        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/call-in", null, null, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/call-in", recruitmentId), null, null, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NoContent)
         {
             return new CallInResult(0, null);
@@ -413,12 +427,12 @@ public sealed partial class TenebrisApiClient : IDisposable
     /// on 204 (none was open); 409 (a concurrent change) throws, and so does a 404, as
     /// <see cref="TenebrisErrorKind.Unsupported"/>: a tenebris that doesn't have the endpoint yet.
     /// </summary>
-    public async Task<RecruitmentFetchResult> CloseRecruitmentAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> CloseRecruitmentAsync(TenebrisConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
         {
-            response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitment/close", null, null, cancellationToken).ConfigureAwait(false);
+            response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/close", recruitmentId), null, null, cancellationToken).ConfigureAwait(false);
         }
         catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
         {

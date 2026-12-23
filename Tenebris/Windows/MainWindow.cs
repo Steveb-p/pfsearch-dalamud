@@ -34,6 +34,10 @@ internal sealed class MainWindow : Window
     // "/tenebris callin": open the call-in confirmation on the next draw.
     private bool callInRequested;
     private readonly RecruitmentPanels panels;
+    private readonly RecruitmentPanels pickedPanels;
+
+    // What this draw shows: the party's recruitment, or the one picked in Your recruitments.
+    private TenebrisSession shown;
 
     public MainWindow(
         Configuration config,
@@ -42,20 +46,23 @@ internal sealed class MainWindow : Window
         ListingTracker tracker,
         PartyFinderApplier applier,
         PartySnapshotProvider partyProvider,
-        RecruitmentPanels panels)
+        RecruitmentPanels panels,
+        RecruitmentPanels pickedPanels)
         : base("pfsear.ch###TenebrisMain")
     {
         this.config = config;
         this.saveConfig = saveConfig;
         this.session = session;
+        this.shown = session;
         this.tracker = tracker;
         this.applier = applier;
         this.partyProvider = partyProvider;
         this.panels = panels;
+        this.pickedPanels = pickedPanels;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(520, 420),
+            MinimumSize = new Vector2(700, 420),
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
         this.TitleBarButtons.Add(new TitleBarButton
@@ -72,6 +79,11 @@ internal sealed class MainWindow : Window
     /// <summary>Opens the window with the saved parties, friend list and blacklist.</summary>
     public Action? OpenPeople { get; set; }
 
+    /// <summary>Opens the list of the recruitments to pick from.</summary>
+    public Action? OpenRecruitments { get; set; }
+
+    private RecruitmentPanels Panels => this.shown == this.session ? this.panels : this.pickedPanels;
+
     // Room for the widest of its buttons, "Open Recruitment Criteria" with its icon.
     private static float ActionsWidth => ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Users, PartyFinderShortcut.Label(PartyFinderShortcutKind.RecruitmentCriteria));
 
@@ -86,7 +98,8 @@ internal sealed class MainWindow : Window
 
     public override void Draw()
     {
-        var snapshot = this.session.GetSnapshot();
+        this.shown = this.session.Shown;
+        var snapshot = this.shown.GetSnapshot();
         var configured = this.config.GetConnection().IsComplete;
         var recruitment = configured && snapshot.State == RecruitmentState.Open ? snapshot.Recruitment : null;
         this.DrawStatusStrip(snapshot, configured);
@@ -98,7 +111,7 @@ internal sealed class MainWindow : Window
             return;
         }
 
-        var view = this.panels.CurrentView(recruitment);
+        var view = this.Panels.CurrentView(recruitment);
         var plan = this.CallInPlanFor(recruitment);
         using (var body = ImRaii.Child("##body", new Vector2(0, -this.FooterHeight(recruitment, view, snapshot)), false))
         {
@@ -153,8 +166,19 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false));
             UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true));
             ImGui.SameLine();
-            this.panels.DrawRefreshButton();
+            this.Panels.DrawRefreshButton();
             ImGui.SameLine();
+            if (snapshot.Recruitments.Count > 0)
+            {
+                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.List, $"Recruitments ({snapshot.Recruitments.Count})"))
+                {
+                    this.OpenRecruitments?.Invoke();
+                }
+
+                UiKit.Tooltip("Your open recruitments, planned ones too, to pick the one shown here.");
+                ImGui.SameLine();
+            }
+
             if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Users, "Friends and parties"))
             {
                 this.OpenPeople?.Invoke();
@@ -180,7 +204,7 @@ internal sealed class MainWindow : Window
     {
         var style = ImGui.GetStyle();
         var rows = ImGui.GetFrameHeightWithSpacing();
-        if (this.panels.CloseRequested(recruitment))
+        if (this.Panels.CloseRequested(recruitment))
         {
             var question = ImGui.CalcTextSize(RecruitmentPanels.CloseQuestion(recruitment), false, ImGui.GetContentRegionAvail().X).Y + style.ItemSpacing.Y;
             rows += question;
@@ -197,15 +221,28 @@ internal sealed class MainWindow : Window
     private void DrawFooter(Recruitment recruitment, ListingView? view, CallInPlan plan, SessionSnapshot snapshot)
     {
         ImGui.Separator();
-        if (this.panels.CloseRequested(recruitment))
+        if (this.Panels.CloseRequested(recruitment))
         {
-            this.panels.DrawCloseConfirmation(recruitment);
+            this.Panels.DrawCloseConfirmation(recruitment);
             return;
         }
 
         var (listing, tenebris) = this.Attention(view, snapshot);
         this.DrawCallInButton(recruitment, plan, snapshot);
-        if (view == null)
+        if (!this.session.IsForParty(recruitment))
+        {
+            ImGui.SameLine();
+            using (ImRaii.Disabled(snapshot.Acting || this.session.GetSnapshot().Acting))
+            {
+                if (ImGui.Button("Use for my party"))
+                {
+                    this.session.UseForParty(recruitment.Id);
+                }
+            }
+
+            UiKit.Tooltip("Your party now is for this recruitment: compare the two, and show it beside the Party Finder.");
+        }
+        else if (view == null)
         {
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
@@ -224,7 +261,7 @@ internal sealed class MainWindow : Window
         UiKit.RightAligned("##close", () =>
         {
             this.DrawMore(view, listing, tenebris, snapshot);
-            this.panels.DrawCloseButton(recruitment, snapshot, close);
+            this.Panels.DrawCloseButton(recruitment, snapshot, close);
         });
 
         if (this.FooterMessage(view, snapshot) is { } message)
@@ -249,7 +286,7 @@ internal sealed class MainWindow : Window
             return (this.applier.Status, this.applier.State == ApplyState.Failed ? UiKit.Red : UiKit.Orange);
         }
 
-        if (!tenebris && this.panels.SyncFailed(snapshot) && this.panels.SyncStatus(snapshot) is { } sync)
+        if (!tenebris && this.Panels.SyncFailed(snapshot) && this.Panels.SyncStatus(snapshot) is { } sync)
         {
             return sync;
         }
@@ -290,7 +327,7 @@ internal sealed class MainWindow : Window
 
         if (!tenebris)
         {
-            this.panels.DrawSyncMenuItem(snapshot, "Update pfsear.ch from the game");
+            this.Panels.DrawSyncMenuItem(snapshot, "Update pfsear.ch from the game");
         }
     }
 
@@ -334,21 +371,21 @@ internal sealed class MainWindow : Window
                 this.DrawApplyButton(recruitment, view);
             }
 
-            this.panels.DrawOpenPartyFinder();
+            this.Panels.DrawOpenPartyFinder();
         }
 
         if (tenebris)
         {
             AttentionRow();
-            this.panels.DrawFreshness(view, snapshot);
+            this.Panels.DrawFreshness(view, snapshot);
             foreach (var warning in PartyWarnings(view))
             {
                 UiText.Warning(warning);
             }
 
-            this.panels.DrawSyncOutcome(snapshot);
+            this.Panels.DrawSyncOutcome(snapshot);
             ImGui.TableNextColumn();
-            this.panels.DrawSyncButton(snapshot, "Update pfsear.ch", primary: true);
+            this.Panels.DrawSyncButton(snapshot, "Update pfsear.ch", primary: true);
         }
     }
 
@@ -482,6 +519,7 @@ internal sealed class MainWindow : Window
     /// <summary>Opens the window's call-in confirmation (for <c>/tenebris callin</c>). Nothing is sent until it's confirmed.</summary>
     public void RequestCallIn()
     {
+        this.session.ShowPartys();
         this.callInRequested = true;
         this.session.ResetCallInStatus();
     }
@@ -502,7 +540,7 @@ internal sealed class MainWindow : Window
             if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Bullhorn, busy ? "Calling in…" : $"Call in ({plan.ToCall.Count})"))
             {
                 this.callInRequested = true;
-                this.session.ResetCallInStatus();
+                this.shown.ResetCallInStatus();
             }
         }
 
@@ -577,7 +615,7 @@ internal sealed class MainWindow : Window
         {
             if (UiKit.ColoredButton("Call them in", UiKit.PrimaryButton))
             {
-                this.session.CallIn();
+                this.shown.CallIn();
                 ImGui.CloseCurrentPopup();
             }
         }
@@ -603,7 +641,7 @@ internal sealed class MainWindow : Window
                 this.OpenSettings?.Invoke();
             }
 
-            this.panels.DrawTokenLink(snapshot);
+            this.Panels.DrawTokenLink(snapshot);
             return;
         }
 
@@ -639,20 +677,20 @@ internal sealed class MainWindow : Window
         ImGui.SameLine();
         UiKit.Chip(pending.ToString(), pending > 0 ? UiKit.Violet : UiKit.Grey);
         UiKit.SectionEnd();
-        this.panels.DrawRegistrations(recruitment, snapshot);
+        this.Panels.DrawRegistrations(recruitment, snapshot);
 
         UiKit.SectionStart("Party");
         ImGui.SameLine();
-        this.panels.DrawSlotCounts(recruitment);
+        this.Panels.DrawSlotCounts(recruitment);
         UiKit.SectionEnd();
-        this.panels.DrawSlotsTable(recruitment, snapshot);
+        this.Panels.DrawSlotsTable(recruitment, snapshot);
     }
 
     /// <summary>The title and its status, when and where, who leads (when it isn't only you), and the password. The notes are on hover.</summary>
     private void DrawRecruitmentHeader(Recruitment recruitment, ListingView? view, SessionSnapshot snapshot)
     {
         var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
-        this.panels.DrawTitle(recruitment.Title);
+        this.Panels.DrawTitle(recruitment.Title);
         ImGui.SameLine();
         var (status, color) = closed ? ("Closed", UiKit.Red) : recruitment.Full ? ("Full", UiKit.Green) : ("Open", UiKit.Green);
         UiKit.Chip(status, color);
@@ -685,7 +723,12 @@ internal sealed class MainWindow : Window
             DrawLeaders(recruitment);
         }
 
-        this.panels.DrawPassword(recruitment, snapshot, compact: false);
+        if (this.Panels.OpenFromListingError is { } error)
+        {
+            UiText.Error(error);
+        }
+
+        this.Panels.DrawPassword(recruitment, snapshot, compact: false);
         if (view is not { IsOwner: false })
         {
             ImGui.SameLine(0, 16 * UiKit.Scale);
@@ -734,14 +777,14 @@ internal sealed class MainWindow : Window
     private void DrawNoRecruitment(SessionSnapshot snapshot)
     {
         RecruitmentPanels.DrawClosed(snapshot);
-        var source = this.panels.DraftSource();
+        var source = this.Panels.DraftSource();
         var line = ImGui.GetTextLineHeightWithSpacing();
         var block = (line * 1.4f) + (line * 2) + ImGui.GetFrameHeightWithSpacing() + line + (ImGui.GetStyle().ItemSpacing.Y * 4);
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() + MathF.Max(0, (ImGui.GetContentRegionAvail().Y - block) / 2));
 
         const string title = "No open recruitment";
-        UiKit.Center(this.panels.TitleWidth(title));
-        this.panels.DrawTitle(title);
+        UiKit.Center(this.Panels.TitleWidth(title));
+        this.Panels.DrawTitle(title);
 
         ImGui.Spacing();
         var width = MathF.Min(440 * UiKit.Scale, ImGui.GetContentRegionAvail().X);
@@ -756,13 +799,13 @@ internal sealed class MainWindow : Window
         const string onWebsite = "Open on pfsear.ch";
         UiKit.Center(UiKit.ButtonWidth(fromListing) + ImGui.GetStyle().ItemSpacing.X + UiKit.IconButtonWidth(FontAwesomeIcon.ExternalLinkAlt)
                      + ImGui.CalcTextSize(onWebsite).X + ImGui.GetStyle().ItemInnerSpacing.X);
-        this.panels.DrawOpenFromListing(source, primary: true);
+        this.Panels.DrawOpenFromListing(source, primary: true);
         ImGui.SameLine();
-        this.panels.DrawOpenOnWebsite(source, onWebsite);
+        this.Panels.DrawOpenOnWebsite(source, onWebsite);
 
         UiKit.Center(MathF.Min(ImGui.CalcTextSize(source.Reason).X, ImGui.GetContentRegionAvail().X));
         UiText.Wrapped(source.Kind == SyncSourceKind.None ? UiKit.Orange : UiKit.Grey, source.Reason);
-        if (this.panels.OpenFromListingError is { } error)
+        if (this.Panels.OpenFromListingError is { } error)
         {
             UiText.Error(error);
         }

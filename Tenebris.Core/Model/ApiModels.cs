@@ -227,12 +227,55 @@ public sealed record Recruitment
     /// <summary>The token owner co-leads it (someone else organised it on tenebris).</summary>
     public bool IsCoLeader => string.Equals(this.YourRole, RecruitmentRole.CoLeader, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>It's for a party forming now: its earliest start has passed, it has none, or it fills a listing already.</summary>
+    public bool IsOn(DateTimeOffset now) => this.EarliestStart is not { } start || start <= now || this.ListingId != null;
+
     /// <summary>Closed as of the response: by the leader, or by itself.</summary>
     public bool IsClosed
         => string.Equals(this.Status, RecruitmentStatus.Closed, StringComparison.OrdinalIgnoreCase) || this.ClosedAt != null;
 
     /// <summary>Also true once <see cref="ClosesAt"/> has passed since the response (tenebris counts it as closed from then on).</summary>
     public bool IsClosedAt(DateTimeOffset now) => this.IsClosed || (this.ClosesAt != default && now >= this.ClosesAt);
+}
+
+/// <summary><c>GET /api/plugin/recruitments</c>.</summary>
+public sealed record LedRecruitments
+{
+    /// <summary>The one that starts first first.</summary>
+    public IReadOnlyList<LedRecruitment> Recruitments { get; init; } = [];
+}
+
+/// <summary>An open recruitment the token owner leads or co-leads, to pick the one to show.</summary>
+public sealed record LedRecruitment
+{
+    public Guid Id { get; init; }
+    public string Title { get; init; } = "";
+    public Duty? Duty { get; init; }
+    public DateTimeOffset? EarliestStart { get; init; }
+    public string YourRole { get; init; } = RecruitmentRole.Leader;
+    public int Slots { get; init; }
+    public int Taken { get; init; }
+
+    /// <summary>Registrations waiting for an answer.</summary>
+    public int Pending { get; init; }
+
+    /// <summary>The game's id of the listing it fills, when known.</summary>
+    public string? ListingId { get; init; }
+
+    /// <summary>As <see cref="Recruitment.IsOn"/>.</summary>
+    public bool IsOn(DateTimeOffset now) => this.HasStarted(now) || this.ListingId != null;
+
+    public bool HasStarted(DateTimeOffset now) => this.EarliestStart is not { } start || start <= now;
+
+    /// <summary>"On now", or when it starts, in local time.</summary>
+    public string Starts(DateTimeOffset now) => this.IsOn(now) ? "On now" : $"{this.EarliestStart!.Value.ToLocalTime():ddd d MMM HH:mm}";
+
+    /// <summary>"FRU prog\nFutures Rewritten (Ultimate)\nYou co-lead it · 5 of 8 slots taken".</summary>
+    public string Describe()
+    {
+        var coLed = string.Equals(this.YourRole, RecruitmentRole.CoLeader, StringComparison.OrdinalIgnoreCase);
+        return this.Title + "\n" + (this.Duty == null ? "" : this.Duty.Name + "\n") + (coLed ? "You co-lead it · " : "") + $"{this.Taken} of {this.Slots} slots taken";
+    }
 }
 
 /// <summary><c>GET /api/plugin/me</c>.</summary>

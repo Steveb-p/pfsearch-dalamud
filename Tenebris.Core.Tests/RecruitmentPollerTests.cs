@@ -270,4 +270,99 @@ public class RecruitmentPollerTests
         Assert.Null(poller.RecruitmentId);
         Assert.False(after!.RecruitmentChanged); // already known to be gone
     }
+
+    [Fact]
+    public async Task ThePickedRecruitmentIsAskedForWithoutTheOtherOnesETag()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17))
+            .Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(2));
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = Poller(client);
+
+        await poller.PollOnceAsync(CancellationToken.None);
+        poller.Select(TestData.OtherRecruitmentId);
+        await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal("", handler.Requests[0].RequestUri!.Query);
+        Assert.Equal($"?recruitment={TestData.OtherRecruitmentId}", handler.Requests[1].RequestUri!.Query);
+        Assert.Null(IfNoneMatch(handler.Requests[1]));
+        Assert.Equal(TestData.OtherRecruitmentId, poller.RecruitmentId);
+    }
+
+    [Fact]
+    public async Task OnceThePickedRecruitmentIsGoneItsBackToTheOneThatStartsFirst()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.NoContent)
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17));
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = Poller(client);
+
+        poller.Select(TestData.OtherRecruitmentId);
+        var update = await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal("", handler.Requests[1].RequestUri!.Query);
+        Assert.Equal(TestData.RecruitmentId, update!.Fresh!.Recruitment.Id);
+        Assert.Null(poller.Selected);
+    }
+
+    [Fact]
+    public async Task WithoutFallingBackThereIsNoneOnceThePickedRecruitmentIsGone()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(new TenebrisConnection("https://tenebris.example.com", "secret-token"), TimeSpan.FromSeconds(30)), fallsBack: false);
+
+        poller.Select(TestData.OtherRecruitmentId);
+        var update = await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Single(handler.Requests);
+        Assert.True(update!.NoneOpen);
+        Assert.Null(poller.Selected);
+    }
+
+    [Fact]
+    public async Task APollUnderWayWhenAnotherRecruitmentIsPickedIsDropped()
+    {
+        RecruitmentPoller? poller = null;
+        var handler = new PickingHandler(() => poller!.Select(TestData.OtherRecruitmentId));
+        using var client = new TenebrisApiClient(handler, "test");
+        var updates = new List<PollUpdate>();
+        using (poller = Poller(client))
+        {
+            poller.OnUpdated += updates.Add;
+
+            Assert.Null(await poller.PollOnceAsync(CancellationToken.None));
+            Assert.Empty(updates);
+            Assert.Null(poller.RecruitmentId);
+            Assert.Equal(TestData.OtherRecruitmentId, poller.Selected);
+        }
+    }
+
+    [Fact]
+    public async Task AFollowedRecruitmentIsPickedAndItsETagSent()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18))
+            .Respond(HttpStatusCode.NotModified);
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = Poller(client);
+
+        poller.Follow(await client.JoinAsCoLeaderAsync(Connection, TestData.RecruitmentId, CancellationToken.None));
+        await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal($"?recruitment={TestData.RecruitmentId}", handler.Requests[1].RequestUri!.Query);
+        Assert.Equal(TestData.ETag(18), IfNoneMatch(handler.Requests[1]));
+    }
+
+    /// <summary>Answers with a recruitment, once another one was picked.</summary>
+    private sealed class PickingHandler(Action pick) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            pick();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ApiClientTests.RecruitmentJson) });
+        }
+    }
 }

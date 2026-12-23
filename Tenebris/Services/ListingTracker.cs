@@ -76,7 +76,8 @@ internal sealed class ListingTracker(
 
         this.nextUpdate = utcNow + UpdateInterval;
 
-        var (state, recruitment) = session.GetRecruitment();
+        session.FollowParty(ListingIds.Format(this.PartyListingId()));
+        var (state, recruitment) = session.GetPartyRecruitment();
         var party = partyProvider.Capture();
         if (state != RecruitmentState.Open || recruitment == null || !party.IsLoggedIn)
         {
@@ -98,19 +99,38 @@ internal sealed class ListingTracker(
 
         var result = Reconciler.Compute(recruitment, party.Members);
         var criteriaOpen = GameUi.IsAddonOpen(gameGui, PartyFinderUi.ConditionAddon);
+        this.Current = party.IsLocalPlayerLeader
+            ? this.OwnerView(recruitment, party, result, criteriaOpen)
+            : this.MemberView(recruitment, party, result, criteriaOpen, DateTimeOffset.UtcNow);
+
         if (party.IsLocalPlayerLeader)
         {
             this.RecordPostedListing(recruitment, party);
-            this.Current = this.OwnerView(recruitment, party, result, criteriaOpen);
             this.NotifyOwner(this.Current);
         }
         else
         {
-            this.Current = this.MemberView(recruitment, party, result, criteriaOpen, DateTimeOffset.UtcNow);
             this.NotifyMember(this.Current);
         }
 
         this.NotifyStale(this.Current);
+    }
+
+    /// <summary>The game's id of the party's listing: the player's own, or the party leader's as last received.</summary>
+    private ulong? PartyListingId()
+    {
+        var party = partyProvider.Capture();
+        if (!party.IsLoggedIn)
+        {
+            return null;
+        }
+
+        if (!party.IsInParty || party.IsLocalPlayerLeader)
+        {
+            return GameUi.IsRecruiting() ? listingReader.ReadListingId() : null;
+        }
+
+        return party.PartyLeader() is { } leader && listingCapture.Latest is { } latest && latest.IsListingOf(leader) ? latest.ListingId : null;
     }
 
     /// <summary>Tells tenebris about the owner's listing once its id isn't the one the recruitment has: posted again, or never recorded.</summary>
@@ -126,7 +146,7 @@ internal sealed class ListingTracker(
         }
 
         this.recordedListing = (recruitment.Id, listingId);
-        session.RecordListing(new CharacterName(self.Name, self.World), listingId);
+        session.RecordListing(recruitment.Id, new CharacterName(self.Name, self.World), listingId);
     }
 
     private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)

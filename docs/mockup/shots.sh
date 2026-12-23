@@ -15,6 +15,10 @@ while read -r name size; do
   if [ $# -eq 0 ] || [[ " $* " == *" $name "* ]]; then echo "$name $size"; fi
 done <<'SHOTS' | xargs -P 4 -L 1 bash -c 'shot "$0" "$1"'
 recruitment 760,720
+recruitments 1340,720
+compact-planned 1340,640
+recruitments-search 600,340
+recruitments-none-found 600,220
 quick-hold 760,720
 hold 760,960
 hold-empty 760,840

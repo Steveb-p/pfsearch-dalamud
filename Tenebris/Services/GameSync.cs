@@ -33,11 +33,11 @@ internal sealed class GameSync(
     /// <summary>Which source a sync would use right now, or why there's none.</summary>
     public SyncSource Source()
     {
-        var (state, recruitment) = session.GetRecruitment();
+        var (state, recruitment) = session.GetPartyRecruitment();
         if (state != RecruitmentState.Open || recruitment == null)
         {
             return new SyncSource(SyncSourceKind.None,
-                state == RecruitmentState.NoneOpen ? "You have no open recruitment on pfsear.ch." : "pfsear.ch hasn't answered yet.");
+                state == RecruitmentState.NoneOpen ? "None of your open recruitments on pfsear.ch is for this party." : "pfsear.ch hasn't answered yet.");
         }
 
         if (recruitment.IsClosedAt(DateTimeOffset.UtcNow))

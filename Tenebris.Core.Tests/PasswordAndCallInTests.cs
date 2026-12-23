@@ -26,7 +26,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(17));
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Equal("4271", recruitment.Password);
         Assert.Null(recruitment.CalledInAt);
@@ -40,7 +40,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(2));
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Null(recruitment.Password);
         Assert.Null(recruitment.CalledInAt);
@@ -51,13 +51,13 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
-        var result = await Client(handler).SetPasswordAsync(Connection, "4271", CancellationToken.None);
+        var result = await Client(handler).SetPasswordAsync(Connection, TestData.RecruitmentId, "4271", CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
         Assert.Equal(TestData.ETag(18), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/password", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/password?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         var body = Body(handler);
         Assert.Equal("4271", body.GetProperty("password").GetString());
         Assert.Single(body.EnumerateObject());
@@ -68,7 +68,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(3));
 
-        await Client(handler).SetPasswordAsync(Connection, null, CancellationToken.None);
+        await Client(handler).SetPasswordAsync(Connection, TestData.RecruitmentId, null, CancellationToken.None);
 
         var body = Body(handler);
         Assert.Equal(JsonValueKind.Null, body.GetProperty("password").ValueKind);
@@ -80,7 +80,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
-        var result = await Client(handler).GeneratePasswordAsync(Connection, CancellationToken.None);
+        var result = await Client(handler).GeneratePasswordAsync(Connection, TestData.RecruitmentId, CancellationToken.None);
 
         Assert.Equal("4271", result.Fresh!.Recruitment.Password);
         var body = Body(handler);
@@ -93,7 +93,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        var result = await Client(handler).SetPasswordAsync(Connection, "4271", CancellationToken.None);
+        var result = await Client(handler).SetPasswordAsync(Connection, TestData.RecruitmentId, "4271", CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
     }
@@ -104,7 +104,7 @@ public class PasswordAndCallInApiTests
         var handler = new StubHandler().Respond(HttpStatusCode.UnprocessableEntity,
             """{ "error": "Invalid request.", "violations": [ { "path": "password", "message": "This should be a number from 1000 to 9999." } ] }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetPasswordAsync(Connection, "0042", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SetPasswordAsync(Connection, TestData.RecruitmentId, "0042", CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Invalid, e.Kind);
         Assert.Equal("password", Assert.Single(e.Violations).Path);
@@ -115,7 +115,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "The recruitment changed at the same moment. Fetch it again and retry." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GeneratePasswordAsync(Connection, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GeneratePasswordAsync(Connection, TestData.RecruitmentId, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
     }
@@ -125,7 +125,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, $$"""{ "calledIn": 2, "recruitment": {{ApiClientTests.RecruitmentJson}} }""", TestData.ETag(19));
 
-        var result = await Client(handler).CallInAsync(Connection, CancellationToken.None);
+        var result = await Client(handler).CallInAsync(Connection, TestData.RecruitmentId, CancellationToken.None);
 
         Assert.Equal(2, result.CalledIn);
         Assert.False(result.NoneOpen);
@@ -133,7 +133,7 @@ public class PasswordAndCallInApiTests
         Assert.Equal(TestData.ETag(19), result.Recruitment.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/call-in", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/call-in?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         var (body, contentType) = handler.Bodies[0];
         Assert.Equal("", body); // no body ...
         Assert.Null(contentType); // ... and no Content-Type
@@ -144,7 +144,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, $$"""{ "calledIn": 0, "recruitment": {{ApiClientTests.RecruitmentJson}} }""");
 
-        var result = await Client(handler).CallInAsync(Connection, CancellationToken.None);
+        var result = await Client(handler).CallInAsync(Connection, TestData.RecruitmentId, CancellationToken.None);
 
         Assert.Equal(0, result.CalledIn);
         Assert.Equal(TestData.ETag(17), result.Recruitment!.ETag); // rebuilt from id and revision without the header
@@ -155,7 +155,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        var result = await Client(handler).CallInAsync(Connection, CancellationToken.None);
+        var result = await Client(handler).CallInAsync(Connection, TestData.RecruitmentId, CancellationToken.None);
 
         Assert.True(result.NoneOpen);
         Assert.Equal(0, result.CalledIn);
@@ -166,7 +166,7 @@ public class PasswordAndCallInApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "Members were called in a moment ago. Try again in 1 min 40 s." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).CallInAsync(Connection, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).CallInAsync(Connection, TestData.RecruitmentId, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
         Assert.Equal("Members were called in a moment ago. Try again in 1 min 40 s.", e.Message);

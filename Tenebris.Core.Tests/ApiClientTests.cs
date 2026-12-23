@@ -130,7 +130,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson, TestData.ETag(17));
 
-        var result = await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
         Assert.Equal(TestData.ETag(17), result.Fresh!.ETag);
@@ -165,8 +165,8 @@ public class ApiClientTests
             .Respond(HttpStatusCode.OK, OtherRecruitmentJson, TestData.OtherETag(2));
         var client = Client(handler);
 
-        var led = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
-        var coLed = (await client.GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var led = (await client.GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
+        var coLed = (await client.GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Equal("Some One@Omega", Assert.Single(led.CoLeaders).Describe());
         Assert.Equal(RecruitmentRole.Leader, led.YourRole);
@@ -190,7 +190,7 @@ public class ApiClientTests
         Assert.NotEqual(OtherRecruitmentJson, json);
         var handler = new StubHandler().Respond(HttpStatusCode.OK, json, TestData.OtherETag(2));
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.False(recruitment.Leader.IsOnTenebris);
         Assert.Equal("Random Player@Cerberus", recruitment.Leader.Character.NameWithWorld);
@@ -207,7 +207,7 @@ public class ApiClientTests
               "slots": [], "registrations": [] }
             """);
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Empty(recruitment.CoLeaders);
         Assert.False(recruitment.IsCoLeader);
@@ -236,7 +236,7 @@ public class ApiClientTests
             """, StringComparison.Ordinal);
         var handler = new StubHandler().Respond(HttpStatusCode.OK, json, TestData.OtherETag(2));
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Equal(new Occupant(null, null, "PCT", Held: true, InParty: false), recruitment.Slots[0].Occupant);
         Assert.Equal(new Occupant("Random Player", "Cerberus", "SAM"), recruitment.Slots[1].Occupant); // without them, as before
@@ -247,7 +247,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, OtherRecruitmentJson, TestData.OtherETag(2));
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Null(recruitment.Duty);
         Assert.Null(recruitment.Notes);
@@ -260,7 +260,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NotModified);
 
-        var result = await Client(handler).GetRecruitmentAsync(Connection, TestData.ETag(17), CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, null, TestData.ETag(17), CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.NotModified, result.Kind);
         Assert.Null(result.Fresh);
@@ -277,7 +277,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        var result = await Client(handler).GetRecruitmentAsync(Connection, TestData.ETag(17), CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, null, TestData.ETag(17), CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
         Assert.Null(result.Fresh);
@@ -287,7 +287,7 @@ public class ApiClientTests
     public async Task MissingETagIsRebuiltFromIdAndRevision()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, RecruitmentJson);
-        var result = await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None);
+        var result = await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None);
         Assert.Equal(TestData.ETag(17), result.Fresh!.ETag);
     }
 
@@ -344,7 +344,7 @@ public class ApiClientTests
     {
         var handler = new StubHandler().Respond(status, """{ "error": "Nope." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None));
 
         Assert.Equal(kind, e.Kind);
         Assert.Equal(status, e.StatusCode);
@@ -356,7 +356,7 @@ public class ApiClientTests
     public async Task AForbiddenWithoutABodyExplainsBothCauses()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Forbidden);
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None));
         Assert.Contains("isn't led by", e.Message);
         Assert.Contains("member", e.Message);
         Assert.True(e.IsPermanent);
@@ -396,7 +396,7 @@ public class ApiClientTests
     public async Task GarbageSuccessBodiesAreReported()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, "<html>a login page</html>");
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None));
         Assert.Equal(TenebrisErrorKind.InvalidResponse, e.Kind);
     }
 

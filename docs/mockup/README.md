@@ -3,7 +3,10 @@
 Screenshots of the plugin's windows drawn outside the game:
 
 - `recruitment.png`: the main window with nothing to bring in line: the recruitment, who's asking to join, and the slots.
-- `attention.png`: the same while the listing differs from the recruitment and pfsear.ch is behind the game, each with
+- `recruitments.png`: the main window, and Your recruitments beside it to pick the one it shows.
+- `recruitments-search.png`, `recruitments-none-found.png`: that window searched, with and without a match.
+- `compact-planned.png`: the compact panel while your recruitments are all planned for later.
+- `attention.png`: the main window while the listing differs from the recruitment and pfsear.ch is behind the game, each with
   the buttons that fix it.
 - `private-sync.png`: the same while the listing is private and pfsear.ch still has its seats open.
 - `quick-hold.png`: the main window with a slot held by job alone, and the saved parties' members to hold it and the open

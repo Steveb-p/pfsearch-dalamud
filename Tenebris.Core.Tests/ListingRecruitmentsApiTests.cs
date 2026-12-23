@@ -121,10 +121,10 @@ public class ListingRecruitmentsApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(3));
 
-        var result = await Client(handler).RecordListingAsync(Connection, new ListingRequest("9000000000000000001", new CharacterName("Tessa Ulmo", "Twintania")), CancellationToken.None);
+        var result = await Client(handler).RecordListingAsync(Connection, TestData.RecruitmentId, new ListingRequest("9000000000000000001", new CharacterName("Tessa Ulmo", "Twintania")), CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/listing", Assert.Single(handler.Requests).RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/listing?recruitment=" + TestData.RecruitmentId, Assert.Single(handler.Requests).RequestUri!.ToString());
         using var json = JsonDocument.Parse(Assert.Single(handler.Bodies).Body!);
         Assert.Equal("9000000000000000001", json.RootElement.GetProperty("listingId").GetString());
         Assert.Equal("Tessa Ulmo", json.RootElement.GetProperty("listingOwner").GetProperty("name").GetString());
@@ -136,7 +136,7 @@ public class ListingRecruitmentsApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        var result = await Client(handler).RecordListingAsync(Connection, new ListingRequest("12", new CharacterName("Tessa Ulmo", "Twintania")), CancellationToken.None);
+        var result = await Client(handler).RecordListingAsync(Connection, TestData.RecruitmentId, new ListingRequest("12", new CharacterName("Tessa Ulmo", "Twintania")), CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
     }
@@ -168,8 +168,8 @@ public class ListingRecruitmentsApiTests
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson).Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson);
         var seats = new SyncRequest { Seats = [SyncSeat.OpenFor(["PLD"])] };
 
-        await Client(handler).SyncRecruitmentAsync(Connection, seats with { ListingId = "42" }, CancellationToken.None);
-        await Client(handler).SyncRecruitmentAsync(Connection, seats, CancellationToken.None);
+        await Client(handler).SyncRecruitmentAsync(Connection, TestData.RecruitmentId, seats with { ListingId = "42" }, CancellationToken.None);
+        await Client(handler).SyncRecruitmentAsync(Connection, TestData.RecruitmentId, seats, CancellationToken.None);
 
         using var withId = JsonDocument.Parse(handler.Bodies[0].Body!);
         using var withoutId = JsonDocument.Parse(handler.Bodies[1].Body!);

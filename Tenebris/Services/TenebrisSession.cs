@@ -86,6 +86,7 @@ internal sealed record SessionSnapshot(
     bool MeBusy,
     RecruitmentState State,
     Recruitment? Recruitment,
+    IReadOnlyList<LedRecruitment> Recruitments,
     string? Error,
     DateTimeOffset? LastPollAt,
     DateTimeOffset? NextPollAt,
@@ -104,7 +105,12 @@ internal sealed record SessionSnapshot(
     ListingLookup Lookup,
     JoinStatus Join,
     PartiesStatus Parties,
-    PartyManagementStatus PartyManagement);
+    PartyManagementStatus PartyManagement)
+{
+    /// <summary>Something is being sent about the recruitment shown.</summary>
+    public bool Acting => this.BusyRegistrations.Count > 0 || this.Sync.Busy || this.Password.Busy || this.CallIn.Busy || this.Labels.Busy
+                          || this.Job.Busy || this.Held.Busy || this.Slots.Busy || this.Close.Busy;
+}
 
 /// <summary>
 /// The plugin's connection to tenebris: the API client, the poll of the leader's open recruitment (in the background
@@ -113,11 +119,15 @@ internal sealed record SessionSnapshot(
 /// </summary>
 internal sealed class TenebrisSession : IDisposable
 {
+    private const string NotOpen = "That recruitment isn't open on pfsear.ch any more.";
+
     private readonly Configuration config;
     private readonly IPluginLog log;
     private readonly NotificationService notifications;
     private readonly HappyEyeballsCallback happyEyeballs = new(null, 75);
     private readonly TenebrisApiClient api;
+    // For a recruitment picked in the window: the session of the party's own, which has everything not about one recruitment.
+    private readonly TenebrisSession? party;
     private readonly RecruitmentPoller poller;
     private readonly CancellationTokenSource cts = new();
     private readonly object gate = new();
@@ -128,6 +138,9 @@ internal sealed class TenebrisSession : IDisposable
     private bool meBusy;
     private RecruitmentState state = RecruitmentState.Unknown;
     private Recruitment? recruitment;
+    private IReadOnlyList<LedRecruitment> recruitments = [];
+    // The recruitment the leader said their party is for, before its start or listing says so.
+    private Guid? chosenForParty;
     private string? error;
     private string? actionError;
     private CreateStatus create = CreateStatus.Idle;
@@ -168,40 +181,94 @@ internal sealed class TenebrisSession : IDisposable
         this.api = new TenebrisApiClient(handler, $"PfSearchCompanion-Dalamud/{version}");
         this.poller = new RecruitmentPoller(this.api, this.GetPollTarget);
         this.poller.OnUpdated += this.OnPollUpdated;
+        this.Picked = new TenebrisSession(this);
         this.poller.Start();
     }
+
+    private TenebrisSession(TenebrisSession party)
+    {
+        this.party = party;
+        this.config = party.config;
+        this.log = party.log;
+        this.notifications = party.notifications;
+        this.api = party.api;
+        this.poller = new RecruitmentPoller(this.api, this.GetPollTarget, fallsBack: false);
+        this.poller.OnUpdated += this.OnPollUpdated;
+        this.poller.Start();
+    }
+
+    /// <summary>
+    /// Another of the token owner's recruitments than the party's, picked to be shown in the main window. Null on itself.
+    /// </summary>
+    public TenebrisSession? Picked { get; }
+
+    /// <summary>What the main window shows: the recruitment picked, else the party's.</summary>
+    public TenebrisSession Shown => this.Picked is { poller.Selected: not null } picked ? picked : this;
 
     /// <summary>The client, for the services that keep their own state (<see cref="ListImportSession"/>).</summary>
     public TenebrisApiClient Api => this.api;
 
     public SessionSnapshot GetSnapshot()
     {
+        var own = this.GetOwnSnapshot();
+        return this.party?.GetOwnSnapshot() is not { } shared
+            ? own
+            : own with
+            {
+                Me = shared.Me,
+                MeError = shared.MeError,
+                MeBusy = shared.MeBusy,
+                Recruitments = shared.Recruitments,
+                Create = shared.Create,
+                Lookup = shared.Lookup,
+                Join = shared.Join,
+                Parties = shared.Parties,
+                PartyManagement = shared.PartyManagement,
+            };
+    }
+
+    private SessionSnapshot GetOwnSnapshot()
+    {
         lock (this.gate)
         {
             return new SessionSnapshot(
                 this.me, this.meError, this.meBusy,
-                this.state, this.recruitment, this.error,
+                this.state, this.recruitment, this.recruitments, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
                 this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job,
                 this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
 
-    /// <summary>What tenebris last said about the leader's open recruitment.</summary>
-    public (RecruitmentState State, Recruitment? Recruitment) GetRecruitment()
+    /// <summary>What tenebris last said about the recruitment the party is for; none open when the leader only has others planned.</summary>
+    public (RecruitmentState State, Recruitment? Recruitment) GetPartyRecruitment()
     {
         lock (this.gate)
         {
-            return (this.state, this.recruitment);
+            return this.recruitment != null && !this.IsForParty(this.recruitment) ? (RecruitmentState.NoneOpen, null) : (this.state, this.recruitment);
+        }
+    }
+
+    /// <summary>The recruitment is the party's: it's the one followed, and on now or the one the leader said the party is for.</summary>
+    public bool IsForParty(Recruitment candidate)
+    {
+        lock (this.gate)
+        {
+            return this.recruitment?.Id == candidate.Id && (this.chosenForParty == candidate.Id || candidate.IsOn(DateTimeOffset.UtcNow));
         }
     }
 
     public void Dispose()
     {
+        this.Picked?.Dispose();
         this.cts.Cancel();
         this.poller.OnUpdated -= this.OnPollUpdated;
         this.poller.Dispose();
-        this.api.Dispose();
+        if (this.party == null)
+        {
+            this.api.Dispose();
+        }
+
         this.happyEyeballs.Dispose();
         this.cts.Dispose();
     }
@@ -220,14 +287,229 @@ internal sealed class TenebrisSession : IDisposable
             this.slots = ActionStatus.Idle;
             this.state = RecruitmentState.Unknown;
             this.recruitment = null;
+            this.recruitments = [];
+            this.chosenForParty = null;
             this.knownPending = null;
         }
 
         this.poller.Reset();
         this.poller.Poke();
+        this.Picked?.Unpick();
     }
 
-    public void RefreshNow() => this.poller.Poke();
+    public void RefreshNow()
+    {
+        this.poller.Poke();
+        this.party?.LoadRecruitments();
+    }
+
+    /// <summary>Shows one of the token owner's recruitments in the main window. The party's own stays the party's.</summary>
+    public void PickRecruitment(Guid id)
+    {
+        bool isPartys;
+        lock (this.gate)
+        {
+            isPartys = this.recruitment?.Id == id;
+        }
+
+        if (isPartys)
+        {
+            this.Picked?.Unpick();
+        }
+        else if (this.Picked?.poller.Selected != id)
+        {
+            this.Picked?.Switch(id);
+        }
+    }
+
+    /// <summary>The main window is back to the party's recruitment.</summary>
+    public void ShowPartys() => this.Picked?.Unpick();
+
+    /// <summary>The leader says their party is for this recruitment, one planned for later say.</summary>
+    public void UseForParty(Guid id)
+    {
+        bool switches;
+        lock (this.gate)
+        {
+            this.chosenForParty = id;
+            switches = this.recruitment?.Id != id;
+        }
+
+        if (switches)
+        {
+            this.Switch(id);
+        }
+
+        this.Picked?.Unpick();
+    }
+
+    /// <summary>Follows the recruitment the party's listing is for, when that's another than the one followed.</summary>
+    /// <param name="listingId">The game's id of the party's listing, when known.</param>
+    public void FollowParty(string? listingId)
+    {
+        Guid? wanted;
+        lock (this.gate)
+        {
+            wanted = this.state == RecruitmentState.Open
+                ? PartyRecruitment.Choose(this.recruitments, this.recruitment?.Id, this.chosenForParty, listingId, DateTimeOffset.UtcNow)
+                : null;
+        }
+
+        if (wanted is { } id && !this.GetOwnSnapshot().Acting)
+        {
+            this.Switch(id);
+        }
+
+        Guid? partys;
+        lock (this.gate)
+        {
+            partys = this.recruitment?.Id;
+        }
+
+        if (partys != null && this.Picked?.poller.Selected == partys)
+        {
+            this.Picked.Unpick();
+        }
+    }
+
+    private void Switch(Guid id)
+    {
+        lock (this.gate)
+        {
+            this.ForgetShown();
+        }
+
+        this.poller.Select(id);
+    }
+
+    private void Unpick()
+    {
+        lock (this.gate)
+        {
+            this.ForgetShown();
+        }
+
+        this.poller.Reset();
+    }
+
+    /// <summary>Shows no recruitment until the next check. Caller holds the lock.</summary>
+    private void ForgetShown()
+    {
+        this.state = RecruitmentState.Unknown;
+        this.recruitment = null;
+        this.knownPending = null;
+        this.error = null;
+        this.actionError = null;
+        this.sync = this.sync.Busy ? this.sync : CreateStatus.Idle;
+        this.password = Settled(this.password);
+        this.callIn = Settled(this.callIn);
+        this.labels = Settled(this.labels);
+        this.job = Settled(this.job);
+        this.held = Settled(this.held);
+        this.slots = Settled(this.slots);
+        this.close = Settled(this.close);
+    }
+
+    private static ActionStatus Settled(ActionStatus status) => status.Busy ? status : ActionStatus.Idle;
+
+    /// <summary>The recruitment isn't open any more: on to the next one the token owner has, or none.</summary>
+    /// <returns>Whether there's a next one.</returns>
+    private bool MoveOn(Guid gone)
+    {
+        bool others;
+        lock (this.gate)
+        {
+            this.recruitments = this.recruitments.Where(r => r.Id != gone).ToList();
+            others = this.recruitments.Count > 0;
+            if (this.recruitment == null || this.recruitment.Id == gone)
+            {
+                this.state = others ? RecruitmentState.Unknown : RecruitmentState.NoneOpen;
+                this.recruitment = null;
+                this.knownPending = null;
+                this.knownPendingRecruitmentId = Guid.Empty;
+                this.error = null;
+            }
+        }
+
+        this.poller.SeedNoneOpen();
+        this.party?.LoadRecruitments();
+        if (others)
+        {
+            this.poller.Poke();
+        }
+
+        return others;
+    }
+
+    /// <summary>Takes what pfsear.ch answered about the recruitment shown; not once another one is.</summary>
+    private void TakeAnswer(RecruitmentWithETag fresh)
+    {
+        lock (this.gate)
+        {
+            if (this.recruitment?.Id != fresh.Recruitment.Id)
+            {
+                return;
+            }
+
+            this.SetRecruitment(fresh.Recruitment, notify: false);
+            this.error = null;
+            this.poller.Seed(fresh);
+        }
+    }
+
+    /// <summary>Shows a recruitment the token owner just opened or joined.</summary>
+    private void Follow(RecruitmentWithETag fresh)
+    {
+        // One for later leaves the party's own alone.
+        if (this.Picked != null && !fresh.Recruitment.IsOn(DateTimeOffset.UtcNow) && this.GetPartyRecruitment().State == RecruitmentState.Open)
+        {
+            this.Picked.Take(fresh);
+        }
+        else
+        {
+            this.Take(fresh);
+            this.Picked?.Unpick();
+        }
+
+        this.LoadRecruitments();
+    }
+
+    private void Take(RecruitmentWithETag fresh)
+    {
+        lock (this.gate)
+        {
+            this.ForgetShown();
+            this.SetRecruitment(fresh.Recruitment, notify: false);
+            this.poller.Follow(fresh);
+        }
+    }
+
+    /// <summary><c>GET /api/plugin/recruitments</c>, after each check, for the ones there are to pick from.</summary>
+    private void LoadRecruitments()
+    {
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var led = await this.api.GetLedRecruitmentsAsync(connection, this.cts.Token).ConfigureAwait(false);
+                lock (this.gate)
+                {
+                    if (connection == this.config.GetConnection())
+                    {
+                        this.recruitments = led.Recruitments;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                this.log.Warning(e, "Listing the open recruitments failed");
+            }
+        });
+    }
 
     /// <summary>Call after <see cref="Configuration.BackgroundChecks"/> changed: on, check now and keep checking; off, drop the next check.</summary>
     public void OnBackgroundChecksChanged()
@@ -240,11 +522,14 @@ internal sealed class TenebrisSession : IDisposable
         {
             this.poller.Reschedule();
         }
+
+        this.Picked?.OnBackgroundChecksChanged();
     }
 
     /// <summary>A Tenebris window came into view: without background checks, check once unless that was just done.</summary>
     public void CheckIfStale()
     {
+        this.Picked?.CheckIfStale();
         if (this.config.BackgroundChecks
             || (this.poller.LastSuccessAt is { } at && DateTimeOffset.UtcNow - at < RecruitmentPoller.MinimumInterval))
         {
@@ -261,6 +546,7 @@ internal sealed class TenebrisSession : IDisposable
     public void CloseRecruitment(bool automatic)
     {
         string title;
+        Guid id;
         lock (this.gate)
         {
             if (this.close.Busy || this.state != RecruitmentState.Open || this.recruitment == null)
@@ -269,6 +555,7 @@ internal sealed class TenebrisSession : IDisposable
             }
 
             title = this.recruitment.Title;
+            id = this.recruitment.Id;
             this.close = new ActionStatus(true, null, false);
         }
 
@@ -277,21 +564,18 @@ internal sealed class TenebrisSession : IDisposable
         {
             try
             {
-                await this.api.CloseRecruitmentAsync(connection, this.cts.Token).ConfigureAwait(false);
-                this.poller.SeedNoneOpen();
+                await this.api.CloseRecruitmentAsync(connection, id, this.cts.Token).ConfigureAwait(false);
+                var others = this.MoveOn(id);
                 var message = automatic
                     ? $"Your party is full, so \"{title}\" is closed on pfsear.ch. Open a new one any time."
                     : $"\"{title}\" is closed on pfsear.ch.";
                 lock (this.gate)
                 {
-                    this.SetNoneOpen();
-                    this.knownPendingRecruitmentId = Guid.Empty;
-                    this.error = null;
                     this.close = new ActionStatus(false, message, false);
                 }
 
                 this.log.Information($"Closed recruitment \"{title}\"{(automatic ? " (the party filled up)" : "")}.");
-                if (automatic)
+                if (automatic || others || this.party != null)
                 {
                     this.notifications.Enqueue("Recruitment closed", message, NotificationType.Success);
                 }
@@ -370,24 +654,26 @@ internal sealed class TenebrisSession : IDisposable
     /// <summary><c>POST /api/plugin/recruitment/password</c> setting it (1000-9999) or clearing it (null), on the leader's click only.</summary>
     public void SetPassword(string? newPassword)
         => this.ChangePassword(
-            (connection, ct) => this.api.SetPasswordAsync(connection, newPassword, ct),
+            (connection, id, ct) => this.api.SetPasswordAsync(connection, id, newPassword, ct),
             r => r.Password == null ? "Password cleared." : $"Password set to {r.Password}.");
 
     /// <summary><c>POST /api/plugin/recruitment/password</c> with <c>random</c>: tenebris picks one.</summary>
     public void GeneratePassword()
         => this.ChangePassword(
-            (connection, ct) => this.api.GeneratePasswordAsync(connection, ct),
+            (connection, id, ct) => this.api.GeneratePasswordAsync(connection, id, ct),
             r => $"New password: {r.Password}.");
 
-    private void ChangePassword(Func<TenebrisConnection, CancellationToken, Task<RecruitmentFetchResult>> call, Func<Recruitment, string> done)
+    private void ChangePassword(Func<TenebrisConnection, Guid, CancellationToken, Task<RecruitmentFetchResult>> call, Func<Recruitment, string> done)
     {
+        Guid id;
         lock (this.gate)
         {
-            if (this.password.Busy)
+            if (this.password.Busy || this.recruitment == null)
             {
                 return;
             }
 
+            id = this.recruitment.Id;
             this.password = new ActionStatus(true, null, false);
         }
 
@@ -396,24 +682,25 @@ internal sealed class TenebrisSession : IDisposable
         {
             try
             {
-                var result = await call(connection, this.cts.Token).ConfigureAwait(false);
-                if (result.Fresh is { } seed)
+                var result = await call(connection, id, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } answer)
                 {
-                    this.poller.Seed(seed);
+                    this.TakeAnswer(answer);
+                }
+                else
+                {
+                    this.MoveOn(id);
                 }
 
                 lock (this.gate)
                 {
                     if (result.Fresh is { } fresh)
                     {
-                        this.SetRecruitment(fresh.Recruitment, notify: false);
-                        this.error = null;
                         this.password = new ActionStatus(false, done(fresh.Recruitment), false);
                     }
                     else
                     {
-                        this.SetNoneOpen();
-                        this.password = new ActionStatus(false, "You have no open recruitment on pfsear.ch.", true);
+                        this.password = new ActionStatus(false, NotOpen, true);
                     }
                 }
             }
@@ -454,13 +741,15 @@ internal sealed class TenebrisSession : IDisposable
     /// </summary>
     public void CallIn()
     {
+        Guid id;
         lock (this.gate)
         {
-            if (this.callIn.Busy)
+            if (this.callIn.Busy || this.recruitment == null)
             {
                 return;
             }
 
+            id = this.recruitment.Id;
             this.callIn = new ActionStatus(true, null, false);
         }
 
@@ -469,26 +758,27 @@ internal sealed class TenebrisSession : IDisposable
         {
             try
             {
-                var result = await this.api.CallInAsync(connection, this.cts.Token).ConfigureAwait(false);
-                if (result.Recruitment is { } seed)
+                var result = await this.api.CallInAsync(connection, id, this.cts.Token).ConfigureAwait(false);
+                if (result.Recruitment is { } answer)
                 {
-                    this.poller.Seed(seed);
+                    this.TakeAnswer(answer);
+                }
+                else
+                {
+                    this.MoveOn(id);
                 }
 
                 lock (this.gate)
                 {
-                    if (result.Recruitment is { } fresh)
+                    if (result.Recruitment != null)
                     {
-                        this.SetRecruitment(fresh.Recruitment, notify: false);
-                        this.error = null;
                         this.callIn = new ActionStatus(false, result.CalledIn == 0
                             ? "Nobody was called in: every accepted member is in the party, as far as pfsear.ch knows."
                             : $"Called in {result.CalledIn}.", false);
                     }
                     else
                     {
-                        this.SetNoneOpen();
-                        this.callIn = new ActionStatus(false, "You have no open recruitment on pfsear.ch.", true);
+                        this.callIn = new ActionStatus(false, NotOpen, true);
                     }
                 }
 
@@ -532,7 +822,7 @@ internal sealed class TenebrisSession : IDisposable
 
         this.CallForRecruitment(
             () => this.labels, status => this.labels = status, "Changing positions",
-            (connection, token) => this.api.SetLabelsAsync(connection, changes, token),
+            (connection, id, token) => this.api.SetLabelsAsync(connection, id, changes, token),
             e => e.Kind == TenebrisErrorKind.Conflict
                 ? "The recruitment changed on pfsear.ch at the same moment. Fetched it again; check, then try again."
                 : e.Message);
@@ -547,14 +837,6 @@ internal sealed class TenebrisSession : IDisposable
                 this.callIn = ActionStatus.Idle;
             }
         }
-    }
-
-    /// <summary>Caller holds the lock.</summary>
-    private void SetNoneOpen()
-    {
-        this.state = RecruitmentState.NoneOpen;
-        this.recruitment = null;
-        this.knownPending = null;
     }
 
     public void ResetCreateStatus()
@@ -590,11 +872,9 @@ internal sealed class TenebrisSession : IDisposable
             try
             {
                 var result = await this.api.CreateRecruitmentAsync(connection, request, this.cts.Token).ConfigureAwait(false);
-                this.poller.Seed(result);
+                this.Follow(result);
                 lock (this.gate)
                 {
-                    this.SetRecruitment(result.Recruitment, notify: false);
-                    this.error = null;
                     this.create = new CreateStatus(false, true, null, []);
                 }
 
@@ -604,7 +884,6 @@ internal sealed class TenebrisSession : IDisposable
             {
                 var message = e.Kind switch
                 {
-                    TenebrisErrorKind.Conflict => "You already lead or co-lead an open recruitment on pfsear.ch. Showing it now.",
                     TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "pfsear.ch didn't take it:",
                     _ => e.Message,
                 };
@@ -615,8 +894,7 @@ internal sealed class TenebrisSession : IDisposable
 
                 if (e.Kind == TenebrisErrorKind.Conflict)
                 {
-                    this.poller.ForgetETag();
-                    this.poller.Poke();
+                    this.poller.Select(null);
                 }
             }
             catch (OperationCanceledException)
@@ -713,6 +991,12 @@ internal sealed class TenebrisSession : IDisposable
     /// <summary><c>GET /api/plugin/parties</c>, when a window offers the saved parties: again on each call, keeping the last list meanwhile.</summary>
     public void LoadParties()
     {
+        if (this.party != null)
+        {
+            this.party.LoadParties();
+            return;
+        }
+
         lock (this.gate)
         {
             if (this.parties.Busy)
@@ -965,12 +1249,7 @@ internal sealed class TenebrisSession : IDisposable
             try
             {
                 var result = await this.api.JoinAsCoLeaderAsync(connection, recruitmentId, this.cts.Token).ConfigureAwait(false);
-                this.poller.Seed(result);
-                lock (this.gate)
-                {
-                    this.SetRecruitment(result.Recruitment, notify: false);
-                    this.error = null;
-                }
+                this.Follow(result);
 
                 this.log.Information($"Joined recruitment {recruitmentId} \"{result.Recruitment.Title}\" as a co-leader.");
                 outcome = new JoinStatus(recruitmentId, false, true, null);
@@ -980,8 +1259,7 @@ internal sealed class TenebrisSession : IDisposable
                 outcome = new JoinStatus(recruitmentId, false, false, e.Message);
                 if (e.Kind == TenebrisErrorKind.Conflict)
                 {
-                    this.poller.ForgetETag();
-                    this.poller.Poke();
+                    this.poller.Select(null);
                 }
             }
             catch (OperationCanceledException)
@@ -1005,21 +1283,17 @@ internal sealed class TenebrisSession : IDisposable
     /// <c>POST /api/plugin/recruitment/listing</c>: the open recruitment fills the listing its owner posted again. Sent by
     /// the listing's owner's plugin once it sees the game's id for it change; failures are only logged.
     /// </summary>
-    public void RecordListing(CharacterName owner, ulong listingId)
+    public void RecordListing(Guid recruitmentId, CharacterName owner, ulong listingId)
     {
         var connection = this.config.GetConnection();
         _ = Task.Run(async () =>
         {
             try
             {
-                var result = await this.api.RecordListingAsync(connection, new ListingRequest(ListingIds.Format(listingId), owner), this.cts.Token).ConfigureAwait(false);
+                var result = await this.api.RecordListingAsync(connection, recruitmentId, new ListingRequest(ListingIds.Format(listingId), owner), this.cts.Token).ConfigureAwait(false);
                 if (result.Fresh is { } fresh)
                 {
-                    this.poller.Seed(fresh);
-                    lock (this.gate)
-                    {
-                        this.SetRecruitment(fresh.Recruitment, notify: false);
-                    }
+                    this.TakeAnswer(fresh);
                 }
 
                 this.log.Information($"Recorded listing {listingId} by {owner.Name}@{owner.World} on pfsear.ch.");
@@ -1096,13 +1370,15 @@ internal sealed class TenebrisSession : IDisposable
     /// <param name="onDone">Called (on a thread-pool thread) with a one-line outcome, for the chat command.</param>
     public void Sync(SyncRequest request, Action<string, bool>? onDone = null)
     {
+        Guid id;
         lock (this.gate)
         {
-            if (this.sync.Busy)
+            if (this.sync.Busy || this.recruitment == null)
             {
                 return;
             }
 
+            id = this.recruitment.Id;
             this.sync = new CreateStatus(true, false, null, []);
         }
 
@@ -1113,14 +1389,12 @@ internal sealed class TenebrisSession : IDisposable
             var ok = false;
             try
             {
-                var result = await this.api.SyncRecruitmentAsync(connection, request, this.cts.Token).ConfigureAwait(false);
+                var result = await this.api.SyncRecruitmentAsync(connection, id, request, this.cts.Token).ConfigureAwait(false);
                 if (result.Fresh is { } fresh)
                 {
-                    this.poller.Seed(fresh);
+                    this.TakeAnswer(fresh);
                     lock (this.gate)
                     {
-                        this.SetRecruitment(fresh.Recruitment, notify: false);
-                        this.error = null;
                         this.sync = new CreateStatus(false, true, null, []);
                     }
 
@@ -1130,15 +1404,13 @@ internal sealed class TenebrisSession : IDisposable
                 }
                 else
                 {
+                    this.MoveOn(id);
                     lock (this.gate)
                     {
-                        this.state = RecruitmentState.NoneOpen;
-                        this.recruitment = null;
-                        this.knownPending = null;
-                        this.sync = new CreateStatus(false, false, "You have no open recruitment on pfsear.ch to update.", []);
+                        this.sync = new CreateStatus(false, false, NotOpen, []);
                     }
 
-                    outcome = "You have no open recruitment on pfsear.ch to update.";
+                    outcome = NotOpen;
                 }
             }
             catch (TenebrisApiException e)
@@ -1196,7 +1468,7 @@ internal sealed class TenebrisSession : IDisposable
     public void RecordJob(JobCorrection correction)
         => this.CallForRecruitment(
             () => this.job, status => this.job = status, "Recording a job",
-            async (connection, token) => new RecruitmentFetchResult(RecruitmentFetchKind.Fresh,
+            async (connection, _, token) => new RecruitmentFetchResult(RecruitmentFetchKind.Fresh,
                 await this.api.RecordJobAsync(connection, correction.RegistrationId, correction.Job, token).ConfigureAwait(false)),
             e => $"Recording {correction.Name} as {correction.Job} failed: " + e.Kind switch
             {
@@ -1214,7 +1486,7 @@ internal sealed class TenebrisSession : IDisposable
     public void NameHeld(HeldIdentity identity)
         => this.CallForRecruitment(
             () => this.held, status => this.held = status, "Naming who a slot is held for",
-            (connection, token) => this.api.NameHeldAsync(connection, identity.Position, identity.Hold, identity.Name, identity.World, token),
+            (connection, id, token) => this.api.NameHeldAsync(connection, id, identity.Position, identity.Hold, identity.Name, identity.World, token),
             e => $"Recording {identity.NameWithWorld} for {identity.Slot} failed: " + (e.Kind == TenebrisErrorKind.Conflict
                 // 409: the slot isn't held for who it was any more, or changed at the same moment.
                 ? $"{e.Message} Fetched the recruitment again; check, then try again."
@@ -1229,7 +1501,7 @@ internal sealed class TenebrisSession : IDisposable
     public void OccupySlot(int position, string slot, IReadOnlyList<string> jobs, string? name, string? world)
         => this.CallForRecruitment(
             () => this.slots, status => this.slots = status, "Holding a slot",
-            (connection, token) => this.api.OccupySlotAsync(connection, position, jobs, name, world, token),
+            (connection, id, token) => this.api.OccupySlotAsync(connection, id, position, jobs, name, world, token),
             e => $"Holding {slot} failed: " + (e.Kind == TenebrisErrorKind.Conflict
                 ? $"{e.Message} Fetched the recruitment again; check, then try again."
                 : e.Message),
@@ -1243,7 +1515,7 @@ internal sealed class TenebrisSession : IDisposable
     public void ChangeHeld(int position, string slot, IReadOnlyList<string> jobs, string? name, string? world)
         => this.CallForRecruitment(
             () => this.slots, status => this.slots = status, "Changing a held slot",
-            (connection, token) => this.api.ChangeHeldAsync(connection, position, jobs, name, world, token),
+            (connection, id, token) => this.api.ChangeHeldAsync(connection, id, position, jobs, name, world, token),
             e => $"Changing who {slot} is held for failed: " + (e.Kind == TenebrisErrorKind.Conflict
                 ? $"{e.Message} Fetched the recruitment again; check, then try again."
                 : e.Message),
@@ -1253,7 +1525,7 @@ internal sealed class TenebrisSession : IDisposable
     public void VacateSlot(int position, string slot)
         => this.CallForRecruitment(
             () => this.slots, status => this.slots = status, "Freeing a slot",
-            (connection, token) => this.api.VacateSlotAsync(connection, position, token),
+            (connection, id, token) => this.api.VacateSlotAsync(connection, id, position, token),
             e => $"Opening {slot} again failed: " + (e.Kind == TenebrisErrorKind.Conflict
                 ? $"{e.Message} Fetched the recruitment again; check, then try again."
                 : e.Message),
@@ -1290,17 +1562,19 @@ internal sealed class TenebrisSession : IDisposable
         Func<ActionStatus> status,
         Action<ActionStatus> setStatus,
         string what,
-        Func<TenebrisConnection, CancellationToken, Task<RecruitmentFetchResult>> call,
+        Func<TenebrisConnection, Guid, CancellationToken, Task<RecruitmentFetchResult>> call,
         Func<TenebrisApiException, string> failed,
         Action? succeeded = null)
     {
+        Guid id;
         lock (this.gate)
         {
-            if (status().Busy)
+            if (status().Busy || this.recruitment == null)
             {
                 return;
             }
 
+            id = this.recruitment.Id;
             setStatus(new ActionStatus(true, null, false));
         }
 
@@ -1309,25 +1583,20 @@ internal sealed class TenebrisSession : IDisposable
         {
             try
             {
-                var result = await call(connection, this.cts.Token).ConfigureAwait(false);
-                if (result.Fresh is { } seed)
+                var result = await call(connection, id, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } answer)
                 {
-                    this.poller.Seed(seed);
+                    this.TakeAnswer(answer);
+                }
+                else
+                {
+                    this.NotifyPickedGone();
+                    this.MoveOn(id);
                 }
 
                 lock (this.gate)
                 {
-                    if (result.Fresh is { } fresh)
-                    {
-                        this.SetRecruitment(fresh.Recruitment, notify: false);
-                        this.error = null;
-                        setStatus(ActionStatus.Idle);
-                    }
-                    else
-                    {
-                        this.SetNoneOpen();
-                        setStatus(new ActionStatus(false, "You have no open recruitment on pfsear.ch.", true));
-                    }
+                    setStatus(result.Fresh != null ? ActionStatus.Idle : new ActionStatus(false, NotOpen, true));
                 }
 
                 if (result.Fresh != null)
@@ -1388,11 +1657,7 @@ internal sealed class TenebrisSession : IDisposable
                 var result = accept
                     ? await this.api.AcceptRegistrationAsync(connection, registration.Id, position, this.cts.Token).ConfigureAwait(false)
                     : await this.api.DeclineRegistrationAsync(connection, registration.Id, block, this.cts.Token).ConfigureAwait(false);
-                this.poller.Seed(result);
-                lock (this.gate)
-                {
-                    this.SetRecruitment(result.Recruitment, notify: false);
-                }
+                this.TakeAnswer(result);
 
                 this.log.Information($"{(accept ? "Accepted" : "Declined")} registration {registration.Id} ({registration.Character.NameWithWorld})"
                                      + (block != null ? $", {block.Describe()}." : "."));
@@ -1440,14 +1705,19 @@ internal sealed class TenebrisSession : IDisposable
     private PollTarget? GetPollTarget()
     {
         var connection = this.config.GetConnection();
-        return connection.IsComplete
+        return connection.IsComplete && (this.party == null || this.poller.Selected != null)
             ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.config.BackgroundChecks)
             : null;
     }
 
     private void OnPollUpdated(PollUpdate update)
     {
-        if (update.RecruitmentChanged)
+        if (update.NoneOpen)
+        {
+            this.NotifyPickedGone();
+        }
+
+        if (update.RecruitmentChanged && this.party == null)
         {
             this.log.Information(update.NoneOpen
                 ? "The open recruitment went away (closed, or expired)."
@@ -1469,13 +1739,37 @@ internal sealed class TenebrisSession : IDisposable
             {
                 this.state = RecruitmentState.NoneOpen;
                 this.recruitment = null;
+                this.recruitments = [];
                 this.knownPending = null;
                 this.knownPendingRecruitmentId = Guid.Empty;
+                this.party?.LoadRecruitments();
+                return;
             }
-            else if (update.Fresh != null)
+
+            if (update.Fresh != null)
             {
                 this.SetRecruitment(update.Fresh.Recruitment, notify: true);
             }
+        }
+
+        if (this.party == null)
+        {
+            this.LoadRecruitments();
+        }
+    }
+
+    /// <summary>Says why the main window went back to the party's recruitment.</summary>
+    private void NotifyPickedGone()
+    {
+        string? title;
+        lock (this.gate)
+        {
+            title = this.party == null ? null : this.recruitment?.Title;
+        }
+
+        if (title != null)
+        {
+            this.notifications.Enqueue("Recruitment closed", $"\"{title}\" isn't open on pfsear.ch any more.", NotificationType.Info);
         }
     }
 

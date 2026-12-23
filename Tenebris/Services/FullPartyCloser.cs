@@ -13,7 +13,8 @@ namespace Tenebris.Services;
 /// </summary>
 /// <remarks>
 /// Only a party with someone the recruitment counts in it (an accepted member, the leader included, or an occupant) is
-/// the one it recruits for: a co-leader's own unrelated party filling up doesn't close it.
+/// the one it recruits for: a co-leader's own unrelated party filling up doesn't close it. Nor does today's party close
+/// a recruitment planned for later.
 /// </remarks>
 internal sealed class FullPartyCloser(Configuration config, TenebrisSession session, ListingTracker tracker, PartySnapshotProvider partyProvider, ICondition condition)
 {
@@ -32,8 +33,9 @@ internal sealed class FullPartyCloser(Configuration config, TenebrisSession sess
 
         this.nextUpdate = utcNow + UpdateInterval;
 
-        var (state, recruitment) = session.GetRecruitment();
-        var open = state == RecruitmentState.Open && recruitment != null && !recruitment.IsClosedAt(DateTimeOffset.UtcNow) ? recruitment.Id : (Guid?)null;
+        var (state, recruitment) = session.GetPartyRecruitment();
+        var now = DateTimeOffset.UtcNow;
+        var open = state == RecruitmentState.Open && recruitment != null && !recruitment.IsClosedAt(now) ? recruitment.Id : (Guid?)null;
         var party = partyProvider.Capture();
         var zoning = condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51];
         int? size = party.IsLoggedIn && !zoning ? party.Members.Count : null;
@@ -42,7 +44,7 @@ internal sealed class FullPartyCloser(Configuration config, TenebrisSession sess
             size = null;
         }
 
-        if (this.rule.Observe(open, size, DateTimeOffset.UtcNow))
+        if (this.rule.Observe(open, size, now))
         {
             session.CloseRecruitment(automatic: true);
         }

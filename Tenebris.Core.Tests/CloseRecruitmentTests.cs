@@ -16,13 +16,13 @@ public class CloseRecruitmentApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
 
-        var result = await Client(handler).CloseRecruitmentAsync(Connection, CancellationToken.None);
+        var result = await Client(handler).CloseRecruitmentAsync(Connection, TestData.RecruitmentId, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
         Assert.Equal(TestData.RecruitmentId, result.Fresh!.Recruitment.Id);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/close", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/close?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         Assert.Equal("", handler.Bodies[0].Body);
     }
 
@@ -31,7 +31,7 @@ public class CloseRecruitmentApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Client(handler).CloseRecruitmentAsync(Connection, CancellationToken.None)).Kind);
+        Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Client(handler).CloseRecruitmentAsync(Connection, TestData.RecruitmentId, CancellationToken.None)).Kind);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public class CloseRecruitmentApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "The recruitment changed at the same moment." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).CloseRecruitmentAsync(Connection, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).CloseRecruitmentAsync(Connection, TestData.RecruitmentId, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
     }
@@ -49,7 +49,7 @@ public class CloseRecruitmentApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NotFound);
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).CloseRecruitmentAsync(Connection, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).CloseRecruitmentAsync(Connection, TestData.RecruitmentId, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Unsupported, e.Kind);
         Assert.Contains("Close it on the website", e.Message);

@@ -28,7 +28,7 @@ public class FlexJobTests
         var handler = new StubHandler().Respond(HttpStatusCode.OK, json, OtherETag(2));
 
         var recruitment = (await new TenebrisApiClient(handler, "Tenebris-Tests/1.0")
-            .GetRecruitmentAsync(new TenebrisConnection("https://tenebris.example.com", "secret-token"), null, CancellationToken.None)).Fresh!.Recruitment;
+            .GetRecruitmentAsync(new TenebrisConnection("https://tenebris.example.com", "secret-token"), null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Equal(["WAR", "GNB"], recruitment.Slots[0].Occupant!.Jobs);
         Assert.Equal(["SAM"], recruitment.Slots[1].Occupant!.Jobs);

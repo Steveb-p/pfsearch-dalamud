@@ -41,6 +41,7 @@ public sealed class RecruitmentPoller : IDisposable
 
     private readonly TenebrisApiClient client;
     private readonly Func<PollTarget?> targetProvider;
+    private readonly bool fallsBack;
     private readonly CancellationTokenSource cts = new();
     private readonly SemaphoreSlim wake = new(0, 1);
     private readonly object gate = new();
@@ -50,13 +51,17 @@ public sealed class RecruitmentPoller : IDisposable
     private string? etag;
     private bool hasResult;
     private Guid? recruitmentId;
+    private Guid? selected;
+    private int selection;
     private int consecutiveFailures;
     private DateTimeOffset? lastSuccessAt;
     private DateTimeOffset? nextPollAt;
     private TenebrisApiException? lastError;
 
-    public RecruitmentPoller(TenebrisApiClient client, Func<PollTarget?> targetProvider)
+    /// <param name="fallsBack">Once the picked recruitment isn't open any more, go on with the one that starts first; else there's none.</param>
+    public RecruitmentPoller(TenebrisApiClient client, Func<PollTarget?> targetProvider, bool fallsBack = true)
     {
+        this.fallsBack = fallsBack;
         this.client = client;
         this.targetProvider = targetProvider;
     }
@@ -156,6 +161,40 @@ public sealed class RecruitmentPoller : IDisposable
         }
     }
 
+    /// <summary>The recruitment picked to be polled, or null for the one that starts first.</summary>
+    public Guid? Selected
+    {
+        get { lock (this.gate) { return this.selected; } }
+    }
+
+    /// <summary>
+    /// Polls that recruitment from now on, or the one that starts first (null), starting now. The outcome of a poll
+    /// already under way is dropped. Once the picked one isn't open any more, it's back to the one that starts first.
+    /// </summary>
+    public void Select(Guid? id)
+    {
+        lock (this.gate)
+        {
+            this.selected = id;
+            this.selection++;
+            this.etag = null;
+        }
+
+        this.Poke();
+    }
+
+    /// <summary>Picks a recruitment the caller just got (it opened or joined it), without asking for it again.</summary>
+    public void Follow(RecruitmentWithETag fresh)
+    {
+        lock (this.gate)
+        {
+            this.selected = fresh.Recruitment.Id;
+            this.selection++;
+        }
+
+        this.Seed(fresh);
+    }
+
     /// <summary>
     /// Records a recruitment the caller got some other way (an accept/decline response) so the next poll sends its
     /// ETag instead of downloading the same revision again.
@@ -177,6 +216,8 @@ public sealed class RecruitmentPoller : IDisposable
         {
             this.etag = null;
             this.recruitmentId = null;
+            this.selected = null;
+            this.selection++;
             this.hasResult = true;
         }
     }
@@ -198,6 +239,8 @@ public sealed class RecruitmentPoller : IDisposable
             this.etag = null;
             this.hasResult = false;
             this.recruitmentId = null;
+            this.selected = null;
+            this.selection++;
         }
     }
 
@@ -217,7 +260,7 @@ public sealed class RecruitmentPoller : IDisposable
         this.wake.Dispose();
     }
 
-    /// <summary>One poll. Public so tests can drive it without the loop.</summary>
+    /// <summary>One poll, or null when there's nothing to poll or another recruitment was picked meanwhile. Public so tests can drive it without the loop.</summary>
     public async Task<PollUpdate?> PollOnceAsync(CancellationToken cancellationToken)
     {
         var target = this.targetProvider();
@@ -227,17 +270,37 @@ public sealed class RecruitmentPoller : IDisposable
         }
 
         string? sentETag;
+        Guid? asked;
+        int askedSelection;
         lock (this.gate)
         {
             sentETag = this.etag;
+            asked = this.selected;
+            askedSelection = this.selection;
         }
 
         PollUpdate update;
         try
         {
-            var result = await this.client.GetRecruitmentAsync(target.Connection, sentETag, cancellationToken).ConfigureAwait(false);
+            var result = await this.client.GetRecruitmentAsync(target.Connection, asked, sentETag, cancellationToken).ConfigureAwait(false);
+            var pickedIsGone = asked != null && result.Kind == RecruitmentFetchKind.NoneOpen;
+            if (pickedIsGone && this.fallsBack)
+            {
+                result = await this.client.GetRecruitmentAsync(target.Connection, null, null, cancellationToken).ConfigureAwait(false);
+            }
+
             lock (this.gate)
             {
+                if (this.selection != askedSelection)
+                {
+                    return null;
+                }
+
+                if (pickedIsGone)
+                {
+                    this.selected = null;
+                }
+
                 var previousId = this.recruitmentId;
                 var hadResult = this.hasResult;
                 switch (result.Kind)
@@ -272,6 +335,11 @@ public sealed class RecruitmentPoller : IDisposable
         {
             lock (this.gate)
             {
+                if (this.selection != askedSelection)
+                {
+                    return null;
+                }
+
                 this.consecutiveFailures++;
                 this.lastError = e;
             }

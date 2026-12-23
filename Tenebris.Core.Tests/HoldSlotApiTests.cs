@@ -16,12 +16,12 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
 
-        var result = await Client(handler).OccupySlotAsync(Connection, 3, ["WAR", "GNB"], " Avis Nim ", "Shiva", CancellationToken.None);
+        var result = await Client(handler).OccupySlotAsync(Connection, TestData.RecruitmentId, 3, ["WAR", "GNB"], " Avis Nim ", "Shiva", CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/3/occupy", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/3/occupy?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         Assert.Equal("""{"jobs":["WAR","GNB"],"name":"Avis Nim","world":"Shiva"}""", handler.Bodies[0].Body);
     }
 
@@ -30,7 +30,7 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
 
-        await Client(handler).OccupySlotAsync(Connection, 0, ["SGE"], "", "  ", CancellationToken.None);
+        await Client(handler).OccupySlotAsync(Connection, TestData.RecruitmentId, 0, ["SGE"], "", "  ", CancellationToken.None);
 
         Assert.Equal("""{"jobs":["SGE"],"name":null,"world":null}""", handler.Bodies[0].Body);
     }
@@ -40,10 +40,10 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
 
-        var result = await Client(handler).ChangeHeldAsync(Connection, 4, ["DRK"], "Solan Ambry", " ", CancellationToken.None);
+        var result = await Client(handler).ChangeHeldAsync(Connection, TestData.RecruitmentId, 4, ["DRK"], "Solan Ambry", " ", CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/4/held", Assert.Single(handler.Requests).RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/4/held?recruitment=" + TestData.RecruitmentId, Assert.Single(handler.Requests).RequestUri!.ToString());
         Assert.Equal("""{"jobs":["DRK"],"name":"Solan Ambry","world":null}""", handler.Bodies[0].Body);
     }
 
@@ -52,10 +52,10 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
 
-        var result = await Client(handler).VacateSlotAsync(Connection, 5, CancellationToken.None);
+        var result = await Client(handler).VacateSlotAsync(Connection, TestData.RecruitmentId, 5, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/5/vacate", Assert.Single(handler.Requests).RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/5/vacate?recruitment=" + TestData.RecruitmentId, Assert.Single(handler.Requests).RequestUri!.ToString());
         Assert.Equal("", handler.Bodies[0].Body);
     }
 
@@ -64,7 +64,7 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
 
-        Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Client(handler).OccupySlotAsync(Connection, 3, ["WAR"], null, null, CancellationToken.None)).Kind);
+        Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Client(handler).OccupySlotAsync(Connection, TestData.RecruitmentId, 3, ["WAR"], null, null, CancellationToken.None)).Kind);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "That slot is taken." }""");
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).OccupySlotAsync(Connection, 3, ["WAR"], null, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).OccupySlotAsync(Connection, TestData.RecruitmentId, 3, ["WAR"], null, null, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
     }
@@ -82,7 +82,7 @@ public class HoldSlotApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NotFound);
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).VacateSlotAsync(Connection, 3, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).VacateSlotAsync(Connection, TestData.RecruitmentId, 3, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Unsupported, e.Kind);
         Assert.Contains("on the website", e.Message);

@@ -40,6 +40,8 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
 
     private const float Gap = 4;
 
+    private const int PlannedShown = 3;
+
     private const ImGuiWindowFlags DockedFlags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
         | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoMove;
 
@@ -142,7 +144,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         // Docked it's never collapsed, even if it was when detached.
         this.Collapsed = detached ? null : false;
         this.CollapsedCondition = ImGuiCond.Always;
-        this.WindowName = Title(this.session.GetSnapshot()) + WindowId;
+        this.WindowName = Title(this.session.GetPartyRecruitment().Recruitment) + WindowId;
         this.pinButton.Icon = detached ? FontAwesomeIcon.Anchor : FontAwesomeIcon.ExternalLinkAlt;
         this.anchor = null;
         if (detached)
@@ -174,8 +176,8 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         return shows;
     }
 
-    private static string Title(SessionSnapshot snapshot)
-        => CompanionAnchor.Title(snapshot.State == RecruitmentState.Open ? snapshot.Recruitment!.Registrations.Count(r => r.IsPending) : 0);
+    private static string Title(Recruitment? partys)
+        => CompanionAnchor.Title(partys?.Registrations.Count(r => r.IsPending) ?? 0);
 
     private CompanionAnchorKind ChooseAnchor()
     {
@@ -238,6 +240,12 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         }
 
         var recruitment = snapshot.Recruitment!;
+        if (!this.session.IsForParty(recruitment))
+        {
+            this.DrawNoRecruitment(snapshot);
+            return;
+        }
+
         this.panels.DrawTitle(recruitment.Title);
         if (recruitment.Full || recruitment.IsClosedAt(DateTimeOffset.UtcNow))
         {
@@ -248,6 +256,11 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         if (recruitment.Duty != null)
         {
             ImGui.TextDisabled(recruitment.Duty.Name);
+        }
+
+        if (this.panels.OpenFromListingError is { } error)
+        {
+            UiText.Error(error);
         }
 
         this.panels.DrawPassword(recruitment, snapshot, compact: true);
@@ -282,10 +295,67 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         this.DrawFooter(recruitment, snapshot);
     }
 
+    /// <summary>With only recruitments for later: the next ones, for the leader to say this party is for one of them.</summary>
+    private void DrawPlanned(SessionSnapshot snapshot)
+    {
+        ImGui.TextUnformatted("None of your recruitments is on now.");
+        if (snapshot.Recruitments.Count == 0)
+        {
+            ImGui.TextDisabled("Loading the planned ones…");
+            ImGui.Separator();
+            return;
+        }
+
+        ImGui.TextDisabled("Is this party for one of them?");
+        using (var table = ImRaii.Table("##planned", 2, ImGuiTableFlags.RowBg))
+        {
+            if (table.Success)
+            {
+                const string use = "Use for this party";
+                ImGui.TableSetupColumn("recruitment", ImGuiTableColumnFlags.WidthFixed, 210 * UiKit.Scale);
+                ImGui.TableSetupColumn("use", ImGuiTableColumnFlags.WidthFixed, UiKit.ButtonWidth(use));
+                foreach (var recruitment in snapshot.Recruitments.Take(PlannedShown))
+                {
+                    using var id = ImRaii.PushId(recruitment.Id.ToString());
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(recruitment.Title);
+                    UiKit.Tooltip(recruitment.Describe());
+                    ImGui.TextDisabled(recruitment.Starts(DateTimeOffset.UtcNow));
+                    ImGui.TableNextColumn();
+                    using (ImRaii.Disabled(snapshot.Acting))
+                    {
+                        if (ImGui.Button(use))
+                        {
+                            this.session.UseForParty(recruitment.Id);
+                        }
+                    }
+
+                    UiKit.Tooltip("Compares your party and its listing with this recruitment, before its start too.");
+                }
+            }
+        }
+
+        if (snapshot.Recruitments.Count > PlannedShown)
+        {
+            ImGui.TextDisabled($"{snapshot.Recruitments.Count - PlannedShown} more in the pfsear.ch window.");
+        }
+
+        ImGui.Separator();
+    }
+
     private void DrawNoRecruitment(SessionSnapshot snapshot)
     {
         RecruitmentPanels.DrawClosed(snapshot);
-        ImGui.TextUnformatted("No open recruitment.");
+        if (snapshot.Recruitment == null)
+        {
+            ImGui.TextUnformatted("No open recruitment.");
+        }
+        else
+        {
+            this.DrawPlanned(snapshot);
+        }
+
         var source = this.panels.DraftSource();
         this.panels.DrawOpenFromListing(source, primary: true);
         ImGui.SameLine();

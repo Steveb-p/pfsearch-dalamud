@@ -179,13 +179,13 @@ public class SyncAndAcceptApiTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(18));
 
-        var result = await Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
+        var result = await Client(handler).SyncRecruitmentAsync(Connection, TestData.RecruitmentId, ContractExample, CancellationToken.None);
 
         Assert.Equal(RecruitmentFetchKind.Fresh, result.Kind);
         Assert.Equal(TestData.ETag(18), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/sync", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/sync?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         var (body, contentType) = handler.Bodies[0];
         Assert.StartsWith("application/json", contentType);
         using var json = JsonDocument.Parse(body!);
@@ -201,7 +201,7 @@ public class SyncAndAcceptApiTests
     public async Task A204MeansNoOpenRecruitment()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.NoContent);
-        var result = await Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None);
+        var result = await Client(handler).SyncRecruitmentAsync(Connection, TestData.RecruitmentId, ContractExample, CancellationToken.None);
         Assert.Equal(RecruitmentFetchKind.NoneOpen, result.Kind);
     }
 
@@ -209,7 +209,7 @@ public class SyncAndAcceptApiTests
     public async Task A409IsAConcurrentChange()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "The recruitment changed at the same moment." }""");
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SyncRecruitmentAsync(Connection, TestData.RecruitmentId, ContractExample, CancellationToken.None));
         Assert.Equal(TenebrisErrorKind.Conflict, e.Kind);
     }
 
@@ -221,7 +221,7 @@ public class SyncAndAcceptApiTests
               "violations": [ { "path": "seats", "message": "A recruitment holds 8 slots at most." } ] }
             """);
 
-        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SyncRecruitmentAsync(Connection, ContractExample, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<TenebrisApiException>(() => Client(handler).SyncRecruitmentAsync(Connection, TestData.RecruitmentId, ContractExample, CancellationToken.None));
 
         Assert.Equal(TenebrisErrorKind.Invalid, e.Kind);
         Assert.Equal([new Violation("seats", "A recruitment holds 8 slots at most.")], e.Violations);
@@ -284,7 +284,7 @@ public class SyncAndAcceptApiTests
               ] }
             """, TestData.ETag(20));
 
-        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, CancellationToken.None)).Fresh!.Recruitment;
+        var recruitment = (await Client(handler).GetRecruitmentAsync(Connection, null, null, CancellationToken.None)).Fresh!.Recruitment;
 
         Assert.Equal(new Occupant("Random Player", "Cerberus", "SAM"), recruitment.Slots[1].Occupant);
         Assert.True(recruitment.Slots[1].IsTaken);

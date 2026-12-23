@@ -164,7 +164,7 @@ public class NameHeldApiTests
     private static TenebrisApiClient Client(StubHandler handler) => new(handler, "Tenebris-Tests/1.0");
 
     private static Task<RecruitmentFetchResult> NameAvis(StubHandler handler)
-        => Client(handler).NameHeldAsync(Connection, 6, new Occupant("Avis", null, "VPR", Held: true), "Avis Nim", "Shiva", CancellationToken.None);
+        => Client(handler).NameHeldAsync(Connection, TestData.RecruitmentId, 6, new Occupant("Avis", null, "VPR", Held: true), "Avis Nim", "Shiva", CancellationToken.None);
 
     [Fact]
     public async Task ItPostsWhoTheSlotIsHeldForAndReturnsTheRecruitment()
@@ -177,7 +177,7 @@ public class NameHeldApiTests
         Assert.Equal(TestData.ETag(21), result.Fresh!.ETag);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/held", request.RequestUri!.ToString());
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/held?recruitment=" + TestData.RecruitmentId, request.RequestUri!.ToString());
         var (body, contentType) = handler.Bodies[0];
         Assert.StartsWith("application/json", contentType);
         Assert.Equal("""{"position":6,"name":"Avis Nim","world":"Shiva","heldFor":{"name":"Avis","world":null,"job":"VPR"}}""", body);
