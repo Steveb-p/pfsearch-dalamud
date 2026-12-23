@@ -1466,18 +1466,32 @@ internal sealed class TenebrisSession : IDisposable
     /// slot then takes alone. Only once the leader has confirmed it.
     /// </summary>
     public void RecordJob(JobCorrection correction)
+        => this.RecordJob(correction.Name, correction.Job, (connection, _, token) => this.RecordRegistrationJob(connection, correction.RegistrationId, correction.Job, [], token));
+
+    /// <summary>
+    /// Records a slot's member on the job the leader says, and the others they'd swap to: on their registration, or
+    /// through <c>POST /api/plugin/recruitment/slots/{position}/job</c> for an occupant.
+    /// </summary>
+    public void RecordJob(JobSwap swap, int? registrationId)
+        => this.RecordJob(swap.Name, Occupant.DescribeJobs([swap.NewJob, .. swap.FlexJobs]), (connection, recruitmentId, token) => registrationId is { } id
+            ? this.RecordRegistrationJob(connection, id, swap.NewJob, swap.FlexJobs, token)
+            : this.api.RecordOccupantJobAsync(connection, recruitmentId, swap.Position, swap.NewJob, swap.FlexJobs, token));
+
+    private async Task<RecruitmentFetchResult> RecordRegistrationJob(TenebrisConnection connection, int id, string job, IReadOnlyList<string> flexJobs, CancellationToken token)
+        => new(RecruitmentFetchKind.Fresh, await this.api.RecordJobAsync(connection, id, job, flexJobs, token).ConfigureAwait(false));
+
+    private void RecordJob(string name, string jobs, Func<TenebrisConnection, Guid, CancellationToken, Task<RecruitmentFetchResult>> send)
         => this.CallForRecruitment(
             () => this.job, status => this.job = status, "Recording a job",
-            async (connection, _, token) => new RecruitmentFetchResult(RecruitmentFetchKind.Fresh,
-                await this.api.RecordJobAsync(connection, correction.RegistrationId, correction.Job, token).ConfigureAwait(false)),
-            e => $"Recording {correction.Name} as {correction.Job} failed: " + e.Kind switch
+            send,
+            e => $"Recording {name} as {jobs} failed: " + e.Kind switch
             {
                 TenebrisErrorKind.Conflict => $"{e.Message} Fetched the recruitment again; check, then try again.",
                 // The registration is gone, or this tenebris doesn't have the endpoint yet.
                 TenebrisErrorKind.NotFound => "pfsear.ch didn't find it: the registration is gone, or this pfsear.ch server doesn't record jobs yet.",
                 _ => e.Message,
             },
-            () => this.log.Information($"Recorded {correction.Name} as {correction.Job} (registration {correction.RegistrationId})."));
+            () => this.log.Information($"Recorded {name} as {jobs}."));
 
     /// <summary>
     /// <c>POST /api/plugin/recruitment/held</c>: records the party member as who the slot is held for, by their name and

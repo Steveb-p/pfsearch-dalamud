@@ -7,6 +7,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Newtonsoft.Json;
+using Tenebris.Core.Drafting;
 using Tenebris.Core.Model;
 using Tenebris.Game;
 using Tenebris.Services;
@@ -92,7 +93,8 @@ public sealed class Plugin : IDalamudPlugin
         var listingReader = new ListingReader(gameData);
         this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
         this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
-        this.tracker = new ListingTracker(this.config, this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, this.notifications);
+        var jobPicks = new JobPicks();
+        this.tracker = new ListingTracker(this.config, this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, jobPicks, this.notifications);
         this.fullPartyCloser = new FullPartyCloser(this.config, this.session, this.tracker, partyProvider, condition);
         this.applier = new PartyFinderApplier(
             framework,
@@ -110,7 +112,7 @@ public sealed class Plugin : IDalamudPlugin
         this.partyFinderOpener = new PartyFinderOpener(framework, gameGui, condition, log, partyProvider, this.listingCapture, () => this.applier.IsBusy);
 
         this.chatGui = chatGui;
-        this.gameSync = new GameSync(this.config, this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, this.notifications);
+        this.gameSync = new GameSync(this.config, this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         this.listingBrowser = new ListingBrowser(partyFinderGui, this.config, this.session, log);
         this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);

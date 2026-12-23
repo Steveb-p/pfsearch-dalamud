@@ -14,7 +14,7 @@ namespace Tenebris.Core.Reconciliation;
 /// <item>accepted member not in the party yet: <b>reserved</b>, i.e. omitted from the listing.</item>
 /// </list>
 /// Party members who aren't on the roster (randoms who joined through the listing) take the first open slot that
-/// accepts their current job; if none does they're reported as unplaced.
+/// accepts the job they joined as; if none does they're reported as unplaced.
 /// <para>
 /// A slot's occupant (someone a sync, or opening from the listing, recorded as sitting there without a registration)
 /// is seated while they're in the party. One the leader held the slot for on tenebris by name alone (no world) is
@@ -40,8 +40,17 @@ namespace Tenebris.Core.Reconciliation;
 /// </summary>
 public static class Reconciler
 {
-    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party)
+    /// <param name="seatJobs">
+    /// The job each party member's seat records in the listing ("Name@World" → job, see
+    /// <see cref="TenebrisFreshness.SeatJobsOf(IEnumerable{Drafting.ListingSeat}, IReadOnlyList{Drafting.SeatedMember})"/>), where known.
+    /// </param>
+    public static ReconcileResult Compute(Recruitment recruitment, IReadOnlyList<PartyMember> party, IReadOnlyDictionary<string, string>? seatJobs = null)
     {
+        if (seatJobs != null)
+        {
+            party = party.Select(m => seatJobs.TryGetValue(m.NameWithWorld.ToLowerInvariant(), out var seatJob) ? m with { SeatJob = seatJob } : m).ToList();
+        }
+
         var warnings = new List<string>();
         var syncHints = new List<string>();
         var matched = new HashSet<PartyMember>(ReferenceEqualityComparer.Instance);
@@ -62,16 +71,19 @@ public static class Reconciler
             {
                 if (holders.GetValueOrDefault(slot.Position) is { } seated)
                 {
+                    var job = OccupantJob(occupant, seated);
                     slots.Add(new DesiredSlot
                     {
                         Position = slot.Position,
                         Label = slot.Label,
                         Kind = SlotKind.Seated,
                         AcceptedJobs = slot.AcceptedJobs,
-                        Mask = MaskForJob(seated.JobCode ?? occupant.Job),
+                        Mask = MaskForJob(job),
                         MemberName = occupant.Name ?? seated.Name,
                         MemberWorld = occupant.World ?? seated.World,
-                        MemberJob = seated.JobCode ?? occupant.Job,
+                        MemberJob = job,
+                        CurrentJob = seated.JobCode,
+                        MemberFlexJobs = occupant.Jobs.Where(j => !string.Equals(j, job, StringComparison.OrdinalIgnoreCase)).ToList(),
                         IsOccupant = true,
                     });
                     continue;
@@ -126,11 +138,6 @@ public static class Reconciler
 
             var character = accepted.Character;
             var member = holders.GetValueOrDefault(slot.Position);
-            if (member?.JobCode != null && !string.Equals(member.JobCode, accepted.Job, StringComparison.OrdinalIgnoreCase))
-            {
-                warnings.Add($"{character.NameWithWorld} is on {member.JobCode} in game but registered for {slot.Name} as {accepted.Job}.");
-            }
-
             slots.Add(new DesiredSlot
             {
                 Position = slot.Position,
@@ -141,6 +148,8 @@ public static class Reconciler
                 MemberName = character.Name,
                 MemberWorld = character.World,
                 MemberJob = accepted.Job,
+                CurrentJob = member?.JobCode,
+                MemberFlexJobs = accepted.FlexJobs,
                 RegistrationId = accepted.Id,
                 IsRosterMember = true,
             });
@@ -160,23 +169,24 @@ public static class Reconciler
 
         foreach (var member in party.Where(m => !matched.Contains(m)))
         {
-            var index = member.JobCode == null
+            var index = member.HoldsSeatAs == null
                 ? -1
-                : slots.FindIndex(s => s.Kind == SlotKind.Open && PartyFinderSlotMask.Accepts(s.Mask, member.JobCode));
+                : slots.FindIndex(s => s.Kind == SlotKind.Open && PartyFinderSlotMask.Accepts(s.Mask, member.HoldsSeatAs));
             if (index < 0)
             {
                 unplaced.Add(member);
-                warnings.Add($"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party but not on the roster, and no open slot accepts that job.");
+                warnings.Add($"{member.NameWithWorld} ({member.HoldsSeatAs ?? "non-combat job"}) is in the party but not on the roster, and no open slot accepts that job.");
                 continue;
             }
 
             slots[index] = slots[index] with
             {
                 Kind = SlotKind.Seated,
-                Mask = MaskForJob(member.JobCode!),
+                Mask = MaskForJob(member.HoldsSeatAs!),
                 MemberName = member.Name,
                 MemberWorld = member.World,
-                MemberJob = member.JobCode,
+                MemberJob = member.HoldsSeatAs,
+                CurrentJob = member.JobCode,
                 IsRosterMember = false,
             };
         }
@@ -223,7 +233,7 @@ public static class Reconciler
         Seat(accepted, (s, m) => m.IsCharacter(s.Accepted!.Character.Name, s.Accepted.Character.World));
         Seat(occupied.Where(s => s.Occupant!.IsNamed), (s, m) => m.IsCharacter(s.Occupant!.Name!, s.Occupant.World!));
         Seat(occupied.Where(s => s.Occupant is { IsNamed: false, Name: not null }), (s, m) => m.HasName(s.Occupant!.Name!));
-        Seat(occupied.Where(s => s.Occupant!.Name == null), (s, m) => !m.IsLocalPlayer && s.Occupant!.Plays(m.JobCode));
+        Seat(occupied.Where(s => s.Occupant!.Name == null), (s, m) => !m.IsLocalPlayer && s.Occupant!.Plays(m.HoldsSeatAs));
         return holders;
 
         void Seat(IEnumerable<Slot> candidates, Func<Slot, PartyMember, bool> fits)
@@ -238,6 +248,13 @@ public static class Reconciler
             }
         }
     }
+
+    /// <summary>
+    /// The job a sync or a leader recorded them on, until a leader says they swapped (<see cref="JobSwap"/>). Before a
+    /// sync has seen them, it's only what the slot was held for: the job they joined as goes first, then their current one.
+    /// </summary>
+    private static string OccupantJob(Occupant occupant, PartyMember seated)
+        => JobSwap.IsRecorded(occupant) ? occupant.Job : seated.HoldsSeatAs ?? occupant.Job;
 
     private static ulong MaskForJob(string code)
         => JobCatalog.TryGetByCode(code, out var job) ? 1UL << job.SlotBit : PartyFinderSlotMask.Omitted;

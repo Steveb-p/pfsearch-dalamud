@@ -18,6 +18,11 @@ Screenshots of the plugin's windows drawn outside the game:
   searched.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
 - `compact-hold.png`: holding an open slot for a friend from there.
+- `swap.png`, `compact-swap.png`: someone on another job than their slot has, asked whether they swapped, in the main
+  window and in the compact panel.
+- `job.png`: the main window with someone in the party on a crafter, picking the job a sync sends them on.
+- `compact-job.png`: changing the job of someone in a slot, who flexes to another, from the compact panel.
+- `open-job.png`: the same as the first before opening a recruitment, in its preview.
 - `pf-list.png`: the game's Party Finder list with the listings recruiting on pfsear.ch marked, one with spots open
   (hovered, its tooltip listing them) and one full.
 - `settings.png`: the Settings window's three tabs.

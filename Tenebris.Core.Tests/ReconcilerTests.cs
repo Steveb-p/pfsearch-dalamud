@@ -120,14 +120,16 @@ public class ReconcilerTests
     }
 
     [Fact]
-    public void WarnsWhenAMemberIsOnADifferentJobThanRegistered()
+    public void AMemberOnADifferentJobThanRegisteredKeepsTheirRegisteredOne()
     {
         var recruitment = OpenRecruitment(TakenSlot(7, Casters, Accepted(50, 7, Dps, "RDM")));
 
         var result = Reconciler.Compute(recruitment, [LeaderInParty(), new PartyMember(Dps.Name, Dps.World, "BLM")]);
 
-        Assert.Equal(SlotKind.Seated, result.Slots.Single(s => s.Position == 7).Kind);
-        Assert.Contains(result.Warnings, w => w.Contains("on BLM in game but registered") && w.Contains("as RDM"));
+        var slot = result.Slots.Single(s => s.Position == 7);
+        Assert.Equal(SlotKind.Seated, slot.Kind);
+        Assert.Equal(("RDM", "BLM"), (slot.MemberJob, slot.CurrentJob));
+        Assert.Empty(result.Warnings);
     }
 
     [Fact]

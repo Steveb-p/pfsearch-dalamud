@@ -137,7 +137,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
         foreach (var member in result.UnplacedMembers)
         {
             changes.Add(new StaleChange(StaleKind.NoSlot, null,
-                $"{member.NameWithWorld} ({member.JobCode ?? "non-combat job"}) is in the party, but pfsear.ch has no slot for them",
+                $"{member.NameWithWorld} ({member.HoldsSeatAs ?? "non-combat job"}) is in the party, but pfsear.ch has no slot for them",
                 $"{member.Name} joined", $"no-slot|{member.NameWithWorld}")
             {
                 Identities = HeldFor(member.Name, member.World),

@@ -300,6 +300,17 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   party's call, so tanks and melee start without a position, as does a slot taking every healer. Change any of them
   in the preview; a position can only be used once. Syncs send guessed positions for the seats the same way (and
   pfsear.ch never overwrites a position already set).
+- **Someone on another job**: people switch job for a while after joining, so a slot keeps the job pfsear.ch has for
+  its member, on screen and in every sync. While they're on another, that job's icon with a **?** follows their name in
+  the slots tables. Click it to **Keep** their job (nothing changes) or **Swap to** the new one, which pfsear.ch then
+  records right away. A swapped member keeps their slot and its position.
+- **Changing anyone's job**: a member's job in the slots tables is a dropdown with every job, for when the recruitment
+  has them on the wrong one. It's recorded the same way. For someone pfsear.ch doesn't have yet, it's kept in the plugin
+  until the next sync sends it. Someone on a crafter has no job a slot takes: they're listed as **needs a job** by the
+  sync button until you pick one, and in the preview before opening, where everyone's job can be changed too.
+- **Flex**: right-click a job in that dropdown to mark it as one the member can also play; right-click it again to take
+  it off. Flex jobs are outlined there and follow the member's name ("Kaito Rin (or VPR)"), on pfsear.ch too. Picking
+  one makes it their job and the old one a flex job. Only for members pfsear.ch has, so update it first for others.
 - **Changing positions** after opening: the slots tables, in the main window and the compact panel, have a position
   picker at the end of each row (none, or one of the eight), for the leader and co-leaders. Picking one another slot
   has moves it, leaving that slot without. Each pick is a pfsear.ch call (`POST /api/plugin/recruitment/labels`); a
@@ -428,7 +439,7 @@ slot, and any reserved ones.
   line, says why not otherwise), or once the party fills the recruitment (see below).
 - When the party fills every slot that isn't reserved (or all 8 seats), the game closes the listing and won't let you
   post one again, not even a private one. The sync then uses the party alone: everyone as an occupant on the job
-  they're on now, the party leader first, the rest in party order. There's no open seat to lose. This works for a
+  pfsear.ch has them on (or, for someone it doesn't have yet, the one they're on now), the party leader first, the rest in party order. There's no open seat to lose. This works for a
   member syncing too, ahead of a listing their client received before the party filled up.
 - It reads, locally, the listing's seats and the party, and sends them in game order: each seated member as an
   occupant (name, home world, and the job their seat records, falling back to their current job as for a draft), each
@@ -695,6 +706,9 @@ Check, roughly in this order:
     should be SGE at H2, with "registered SGE, now on WHM" in the preview. Same as a member via Recruitment Criteria.
     With only a received listing (no details) and someone who switched job, the draft and sync should refuse, naming
     the seat's job and pointing at Recruitment Criteria or the listing's details.
+    The slots in the window and the panel should keep showing the job someone joined as while they're on another, with
+    the other's icon and a **?** after their name. **Swap to** should record it, and the next sync shouldn't undo it.
+    Right-clicking a job in the member's dropdown should add it after their name, and survive a sync too.
 32. **Open in browser**: with a recruitment open, the button in the Recruitment section and in the panel beside the
     Party Finder should open `/recruitments/{id}` on the picked server (or at the Website URL override, when set), and the copy
     button beside it should put that link on the clipboard.

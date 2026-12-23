@@ -275,11 +275,12 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);
         var view = this.panels.CurrentView(recruitment);
-        if (view is { ListingMatches: false } or { TenebrisUpToDate: false } || snapshot.Sync.Busy || this.panels.SyncFailed(snapshot))
+        if (view is { ListingMatches: false } or { TenebrisUpToDate: false } or { NeedsJob: true } || snapshot.Sync.Busy || this.panels.SyncFailed(snapshot))
         {
             ImGui.Separator();
             this.panels.DrawListingStatusCompact(view);
             this.panels.DrawFreshnessCompact(view, snapshot);
+            this.panels.DrawWithoutSlot(view);
             this.panels.DrawSyncButton(snapshot, "Update pfsear.ch");
             this.panels.DrawSyncOutcome(snapshot);
         }

@@ -101,8 +101,8 @@ internal sealed class RecruitmentPanels(
             if (slot.Accepted is { } a)
             {
                 return a.InParty
-                    ? new SlotState(a.Job, a.Character.NameWithWorld, "In party", UiKit.Green, SlotGroup.In, "In the party, as pfsear.ch knows from the last sync.")
-                    : new SlotState(a.Job, a.Character.NameWithWorld, "Reserved", UiKit.Yellow, SlotGroup.Waiting, "Accepted, not joined yet.");
+                    ? new SlotState(a.Job, WithFlexJobs(a.Character.NameWithWorld, a.Character.Name, a.FlexJobs), "In party", UiKit.Green, SlotGroup.In, "In the party, as pfsear.ch knows from the last sync.")
+                    : new SlotState(a.Job, WithFlexJobs(a.Character.NameWithWorld, a.Character.Name, a.FlexJobs), "Reserved", UiKit.Yellow, SlotGroup.Waiting, "Accepted, not joined yet.");
             }
 
             return slot.Occupant is { } o
@@ -119,7 +119,7 @@ internal sealed class RecruitmentPanels(
                     $"Open on pfsear.ch, but {desired.MemberNameWithWorld} joined into it. Update pfsear.ch from the game.");
             case SlotKind.Seated:
                 return inPartyOnTenebris
-                    ? new SlotState(desired.MemberJob, desired.MemberNameWithWorld, "In party", UiKit.Green, SlotGroup.In, null)
+                    ? new SlotState(desired.MemberJob, WithFlexJobs(desired.MemberNameWithWorld!, desired.MemberName, desired.MemberFlexJobs), "In party", UiKit.Green, SlotGroup.In, null)
                     : new SlotState(desired.MemberJob, desired.MemberNameWithWorld, "Not synced", UiKit.Orange, SlotGroup.In,
                         "In the party now; pfsear.ch says not joined yet. Update pfsear.ch from the game.");
             case SlotKind.Reserved:
@@ -179,6 +179,8 @@ internal sealed class RecruitmentPanels(
             UiText.Error(slotsMessage);
         }
 
+        this.DrawSwapError(view, snapshot);
+
         var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: StateOf(s, view))).ToList();
         var taken = rows.Where(r => r.State.Name != null).ToList();
         var open = rows.Where(r => r.State.Name == null).ToList();
@@ -200,7 +202,8 @@ internal sealed class RecruitmentPanels(
 
     private void DrawSlotRows(string id, string header, IReadOnlyList<(Slot Slot, SlotState State)> rows, Recruitment recruitment, bool editPositions, SessionSnapshot snapshot)
     {
-        var inParty = this.CurrentView(recruitment)?.Party.Members ?? [];
+        var view = this.CurrentView(recruitment);
+        var inParty = view?.Party.Members ?? [];
         var quickColumn = editPositions && rows.All(r => r.State.Name == null);
         using var table = ImRaii.Table(id, (editPositions ? 4 : 3) + (quickColumn ? 1 : 0), ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
@@ -236,8 +239,13 @@ internal sealed class RecruitmentPanels(
             ImGui.TableNextColumn();
             if (state.Name != null)
             {
-                this.DrawMember(state.Job, state.Name, state.Group == SlotGroup.In && state.Color == UiKit.Green ? ImGuiColors.DalamudWhite : state.Color, 22);
+                this.DrawSlotMember(slot, view, snapshot, editPositions, state.Job, state.Name, state.Group == SlotGroup.In && state.Color == UiKit.Green ? ImGuiColors.DalamudWhite : state.Color, 22);
                 UiKit.Tooltip(state.Detail);
+                if (editPositions)
+                {
+                    this.DrawJobSwap(slot, view, snapshot);
+                }
+
                 if (editPositions && slot.Occupant is { Held: true, Name: null, InParty: false } held && state.Group == SlotGroup.Waiting)
                 {
                     ImGui.SameLine();
@@ -472,6 +480,8 @@ internal sealed class RecruitmentPanels(
             UiText.Error(slotsMessage);
         }
 
+        this.DrawSwapError(view, snapshot);
+
         using var table = ImRaii.Table("##slotsCompact", editPositions ? 4 : 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
@@ -495,8 +505,12 @@ internal sealed class RecruitmentPanels(
             if (state.Name != null)
             {
                 var name = state.Name.Split('@')[0].Trim();
-                this.DrawMember(state.Job, name, state.Status == "In party" || state.Status == "Taken" ? ImGuiColors.DalamudWhite : state.Color, 18,
+                this.DrawSlotMember(slot, view, snapshot, editPositions, state.Job, name, state.Status == "In party" || state.Status == "Taken" ? ImGuiColors.DalamudWhite : state.Color, 18,
                     state.Status is "In party" or "Taken" ? null : state.Status.ToLowerInvariant());
+                if (editPositions)
+                {
+                    this.DrawJobSwap(slot, view, snapshot);
+                }
             }
             else
             {
@@ -1497,6 +1511,170 @@ internal sealed class RecruitmentPanels(
         }
     }
 
+    /// <summary>
+    /// For someone on another job than their slot has: that job's icon with a question mark, after their name. Their
+    /// slot keeps its job unless the leader says, in its popup, that they swapped.
+    /// </summary>
+    private void DrawJobSwap(Slot slot, ListingView? view, SessionSnapshot snapshot)
+    {
+        if (view?.Result.Slots.FirstOrDefault(d => d.Position == slot.Position) is not { } desired || JobSwap.Of(slot, desired) is not { } swap)
+        {
+            return;
+        }
+
+        using var id = ImRaii.PushId("swap");
+        var busy = snapshot.Job.Busy || snapshot.Slots.Busy || snapshot.Sync.Busy;
+        var label = busy ? "…" : "?";
+
+        // Over the end of a long name rather than cut off.
+        ImGui.SameLine();
+        var missing = JobIconRenderer.ButtonWidth(label) - ImGui.GetContentRegionAvail().X;
+        if (missing > 0)
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() - missing);
+        }
+
+        using (ImRaii.Disabled(busy))
+        {
+            if (icons.Button(swap.NewJob, label))
+            {
+                ImGui.OpenPopup("choose");
+            }
+        }
+
+        UiKit.Tooltip(busy ? "Updating pfsear.ch…" : $"On {swap.NewJob} now; {swap.Slot} keeps them as {swap.Job}.\nClick if they swapped.");
+        using var popup = ImRaii.Popup("choose");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"Which job is {swap.Name} playing?");
+        using (ImRaii.PushColor(ImGuiCol.Button, UiKit.AcceptButton))
+        {
+            if (icons.Button(swap.Job, $"Keep {swap.Job}"))
+            {
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        UiKit.Tooltip($"They're on {swap.NewJob} for now only. Nothing changes.");
+        ImGui.SameLine();
+        if (icons.Button(swap.NewJob, $"Swap to {swap.NewJob}"))
+        {
+            this.RecordSwap(swap, slot);
+            ImGui.CloseCurrentPopup();
+        }
+
+        UiKit.Tooltip(Effect(swap));
+    }
+
+    private static string Effect(JobSwap swap) => swap.Route switch
+    {
+        JobSwapRoute.Registration => $"Records them as {swap.NewJob} on pfsear.ch. {DesiredSlot.Sentence(swap.Slot)} then takes only {string.Join("/", swap.FlexJobs.Prepend(swap.NewJob))}.",
+        JobSwapRoute.Occupant => $"Records them as {swap.NewJob} on pfsear.ch.",
+        _ => $"Has them on {swap.NewJob} when you update pfsear.ch.",
+    };
+
+    /// <summary>A slot's member, their job a dropdown to change it when the leader can.</summary>
+    private void DrawSlotMember(Slot slot, ListingView? view, SessionSnapshot snapshot, bool editable, string? job, string name, Vector4 color, float iconSize, string? suffix = null)
+    {
+        var desired = editable ? view?.Result.Slots.FirstOrDefault(d => d.Position == slot.Position) : null;
+        if (desired == null || JobSwap.RouteOf(slot, desired) is not { } route)
+        {
+            this.DrawMember(job, name, color, iconSize, suffix);
+            return;
+        }
+
+        var busy = snapshot.Job.Busy || snapshot.Slots.Busy || snapshot.Sync.Busy;
+        var (picked, flexed) = this.PickJob(desired.MemberName!, job, route == JobSwapRoute.Pick ? null : desired.MemberFlexJobs, busy, code =>
+        {
+            var note = desired.MemberFlexJobs.Contains(code) ? "They can flex to it.\n" : desired.CurrentJob == code ? "They're on it now.\n" : "";
+            return note + Effect(JobSwap.To(slot, desired, code)!);
+        });
+        if (picked != null)
+        {
+            this.RecordSwap(JobSwap.To(slot, desired, picked)!, slot);
+        }
+        else if (flexed != null)
+        {
+            this.RecordSwap(JobSwap.ToggleFlex(slot, desired, flexed)!, slot);
+        }
+
+        ImGui.SameLine();
+        DrawName(name, color, suffix);
+    }
+
+    /// <summary>
+    /// The job dropdown and its popup. Returns the job picked, when it's another, and the one to add to or remove from
+    /// those they flex to (<paramref name="flex"/>, null when that can't be recorded), which keeps the popup open.
+    /// </summary>
+    private (string? Picked, string? Flexed) PickJob(string name, string? job, IReadOnlyList<string>? flex, bool busy, Func<string, string> hint)
+    {
+        using var id = ImRaii.PushId("pickJob");
+        using (ImRaii.Disabled(busy))
+        {
+            if (icons.Dropdown(job, 18))
+            {
+                ImGui.OpenPopup("jobs");
+            }
+        }
+
+        UiKit.Tooltip(busy ? "Updating pfsear.ch…" : $"{job ?? "On no job a slot takes"}. Click to change their job.");
+        using var popup = ImRaii.Popup("jobs");
+        if (!popup.Success)
+        {
+            return (null, null);
+        }
+
+        ImGui.TextUnformatted($"{name}'s job");
+        var (picked, flexed) = icons.Choose(job, flex, code => busy ? "Updating pfsear.ch…" : code == job ? "Their job now." : hint(code), busy);
+        if (picked == null)
+        {
+            return (null, flexed);
+        }
+
+        ImGui.CloseCurrentPopup();
+        return (picked == job ? null : picked, null);
+    }
+
+    /// <summary>Those in the party without a slot, each with the job the next sync sends, to change: someone on a crafter needs one picked.</summary>
+    public void DrawWithoutSlot(ListingView? view)
+    {
+        foreach (var member in view?.WithoutSlot ?? [])
+        {
+            using var id = ImRaii.PushId(member.NameWithWorld);
+            var job = JobPicks.IsUsable(member.HoldsSeatAs) ? member.HoldsSeatAs : null;
+            if (this.PickJob(member.Name, job, null, false, code => $"Has them on {code} when you update pfsear.ch.").Picked is { } picked)
+            {
+                gameSync.PickJob(member.Name, member.World, picked);
+            }
+
+            ImGui.SameLine();
+            DrawName(member.Name, job == null ? UiKit.Orange : ImGuiColors.DalamudWhite, job == null ? "needs a job" : null);
+        }
+    }
+
+    private void RecordSwap(JobSwap swap, Slot slot)
+    {
+        if (swap.Route == JobSwapRoute.Pick)
+        {
+            gameSync.PickJob(swap.Name, swap.World, swap.NewJob);
+            return;
+        }
+
+        session.RecordJob(swap, swap.Route == JobSwapRoute.Registration ? slot.Accepted!.Id : null);
+    }
+
+    /// <summary>Why recording a job failed, unless what's behind the game is listed, which says it there.</summary>
+    private void DrawSwapError(ListingView? view, SessionSnapshot snapshot)
+    {
+        if (view is not { TenebrisUpToDate: false } && snapshot.Job is { Failed: true, Message: { } error })
+        {
+            UiText.Error(error);
+        }
+    }
+
     /// <summary>"Record as SGE", which asks first: the accepted member's job becomes the one they sit on, and their slot takes it alone.</summary>
     private void DrawJobCorrection(JobCorrection correction, SessionSnapshot snapshot)
     {
@@ -1543,6 +1721,11 @@ internal sealed class RecruitmentPanels(
     {
         icons.DrawJob(job, iconSize);
         ImGui.SameLine();
+        DrawName(name, color, suffix);
+    }
+
+    private static void DrawName(string name, Vector4 color, string? suffix)
+    {
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(color, name);
         if (suffix != null)

@@ -13,11 +13,17 @@ namespace Tenebris.Core.Drafting;
 /// <param name="Job">The job code to use, or null when neither names a job.</param>
 /// <param name="FromListing">The seat recorded it (false: it's the member's current job).</param>
 /// <param name="CurrentJob">The member's current job, for showing a difference.</param>
-public sealed record SeatJob(string? Job, bool FromListing, string? CurrentJob)
+/// <param name="Chosen">It's their <see cref="SeatedMember.ChosenJob"/>, which goes before both.</param>
+public sealed record SeatJob(string? Job, bool FromListing, string? CurrentJob, bool Chosen = false)
 {
     /// <summary>From an occupied seat's mask, which the game sets to the member's job: used when it names exactly one job.</summary>
     public static SeatJob FromMask(SeatedMember member, ulong seatMask)
     {
+        if (OfChoice(member) is { } chosen)
+        {
+            return chosen;
+        }
+
         var single = seatMask != 0 && BitOperations.PopCount(seatMask) == 1
                      && JobCatalog.TryGetBySlotBit(BitOperations.TrailingZeroCount(seatMask), out var job)
             ? job.Code
@@ -27,17 +33,26 @@ public sealed record SeatJob(string? Job, bool FromListing, string? CurrentJob)
 
     /// <summary>From a listing's "job present" for the seat (a ClassJob row id, 0 for none).</summary>
     public static SeatJob FromClassJob(SeatedMember member, uint classJobId)
-        => JobCatalog.CodeForClassJobId(classJobId) is { } code
-            ? new SeatJob(code, true, member.JobCode)
-            : new SeatJob(member.JobCode, false, member.JobCode);
+        => OfChoice(member)
+           ?? (JobCatalog.CodeForClassJobId(classJobId) is { } code
+               ? new SeatJob(code, true, member.JobCode)
+               : new SeatJob(member.JobCode, false, member.JobCode));
 
     /// <summary>The member's current job, when the data records no seat job at all.</summary>
-    public static SeatJob Current(SeatedMember member) => new(member.JobCode, false, member.JobCode);
+    public static SeatJob Current(SeatedMember member) => OfChoice(member) ?? new(member.JobCode, false, member.JobCode);
+
+    private static SeatJob? OfChoice(SeatedMember member)
+        => member.ChosenJob != null ? new SeatJob(member.ChosenJob, false, member.JobCode, Chosen: true) : null;
 
     /// <summary>"SGE (listing)", "registered SGE, now on WHM", or "SGE (current job)".</summary>
     public string Describe()
     {
         var job = this.Job ?? "a non-combat job";
+        if (this.Chosen)
+        {
+            return $"{job} (picked)";
+        }
+
         if (!this.FromListing)
         {
             return $"{job} (current job)";
@@ -59,7 +74,7 @@ public sealed record SeatJob(string? Job, bool FromListing, string? CurrentJob)
 
         problem = this.FromListing
             ? $"{member.NameWithWorld} is registered in the listing as {this.Job}, which a pfsear.ch slot can't take."
-            : $"{member.NameWithWorld} is on {this.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Ask them to switch to a level-capped combat job, then try again.";
+            : $"{member.NameWithWorld} is on {this.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.";
         return null;
     }
 }

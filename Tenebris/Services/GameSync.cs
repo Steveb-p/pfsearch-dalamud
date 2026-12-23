@@ -28,6 +28,7 @@ internal sealed class GameSync(
     ListingReader listingReader,
     ListingCapture listingCapture,
     CriteriaWatcher criteriaWatcher,
+    JobPicks picks,
     NotificationService notifications)
 {
     /// <summary>Which source a sync would use right now, or why there's none.</summary>
@@ -68,8 +69,8 @@ internal sealed class GameSync(
             party.IsInParty && partyFull);
     }
 
-    private static bool Fills(Recruitment recruitment, PartySnapshot party)
-        => PartySyncBuilder.Fills(party.Members.Count, recruitment.Slots.Count, ReservedSlots(Reconciler.Compute(recruitment, party.Members)));
+    private bool Fills(Recruitment recruitment, PartySnapshot party)
+        => PartySyncBuilder.Fills(party.Members.Count, recruitment.Slots.Count, ReservedSlots(Reconciler.Compute(recruitment, party.Members, picks.Over(null))));
 
     private static int ReservedSlots(ReconcileResult result) => result.Slots.Count(s => s.Kind == SlotKind.Reserved);
 
@@ -94,6 +95,13 @@ internal sealed class GameSync(
             : null;
     }
 
+    /// <summary>Has a party member tenebris doesn't have yet on this job from the next sync on.</summary>
+    public void PickJob(string name, string world, string job)
+    {
+        picks.Pick(name, world, job);
+        tracker.Update(force: true);
+    }
+
     /// <summary>Starts a sync, or says why it can't (blockers included).</summary>
     /// <param name="fromCommand">Report the outcome as a notification too (the window shows it otherwise).</param>
     /// <returns>Why nothing was sent, or null when the request went out.</returns>
@@ -105,12 +113,18 @@ internal sealed class GameSync(
             return source.Reason;
         }
 
+        if (session.GetPartyRecruitment().Recruitment is not { } recruitment)
+        {
+            return "None of your open recruitments on pfsear.ch is for this party.";
+        }
+
         var party = partyProvider.Capture();
         tracker.Update(force: true);
         var reservedSlots = tracker.Current?.Result.Slots.Where(s => s.Kind == SlotKind.Reserved).ToList() ?? [];
         var reserved = reservedSlots.Count;
         var reservedJobs = reservedSlots.Select(s => s.JoinMask).ToList();
 
+        var members = picks.Settle(party.ToSeatedMembers(), recruitment);
         SyncDraft draft;
         ulong? listingId = null;
         if (source.Kind == SyncSourceKind.Criteria)
@@ -120,7 +134,7 @@ internal sealed class GameSync(
                 return "The Recruitment Criteria aren't available any more.";
             }
 
-            draft = CriteriaSyncBuilder.Build(JoinedSince.Seat(criteria, party.ToSeatedMembers()), party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
+            draft = CriteriaSyncBuilder.Build(JoinedSince.Seat(criteria, members), members, reserved, DateTimeOffset.UtcNow, reservedJobs);
         }
         else if (source.Kind == SyncSourceKind.OwnListing)
         {
@@ -129,13 +143,13 @@ internal sealed class GameSync(
                 return error;
             }
 
-            draft = SyncDraftBuilder.Build(read.Listing, party.ToSeatedMembers(), reserved, reservedJobs: reservedJobs,
+            draft = SyncDraftBuilder.Build(read.Listing, members, reserved, reservedJobs: reservedJobs,
                 privateListing: ListingTracker.HoldsOpenSeats(config, listingReader.ReadPrivacy()));
             listingId = listingReader.ReadListingId();
         }
         else if (source.Kind == SyncSourceKind.Party)
         {
-            draft = PartySyncBuilder.Build(party.ToSeatedMembers(), reserved);
+            draft = PartySyncBuilder.Build(members, reserved);
         }
         else
         {
@@ -144,7 +158,7 @@ internal sealed class GameSync(
                 return "The party's listing isn't available any more.";
             }
 
-            draft = MemberSyncBuilder.Build(captured, party.ToSeatedMembers(), reserved, DateTimeOffset.UtcNow, reservedJobs);
+            draft = MemberSyncBuilder.Build(captured, members, reserved, DateTimeOffset.UtcNow, reservedJobs);
             listingId = captured.ListingId;
         }
 

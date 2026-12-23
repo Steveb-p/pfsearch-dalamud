@@ -159,7 +159,7 @@ public class RecruitmentDraftTests
         var draft = Build(listing, leader: Leader with { JobCode = job is "CRP" ? null : job });
 
         Assert.Null(draft.LeaderJob);
-        Assert.Contains(draft.Blockers, b => b.Contains("Switch to a level-capped combat job"));
+        Assert.Contains(draft.Blockers, b => b.Contains("Pick the job you'll play"));
     }
 
     [Fact]

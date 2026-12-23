@@ -7,8 +7,8 @@ namespace Tenebris.Core.Drafting;
 
 /// <summary>
 /// Builds the sync body from the party alone, for when it fills the recruitment and the game has closed the listing
-/// (a full party can't put one up again, not even a private one): every member is an occupant on the job they're on
-/// now, the party leader first and the rest in party order, as the game seats them.
+/// (a full party can't put one up again, not even a private one): every member is an occupant on the job
+/// settled for them (<see cref="JobPicks.Settle"/>), or the one they're on now, the party leader first and the rest in party order, as the game seats them.
 /// </summary>
 public static class PartySyncBuilder
 {

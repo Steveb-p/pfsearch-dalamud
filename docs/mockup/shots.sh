@@ -30,9 +30,14 @@ settings 540,1060
 debug 900,540
 compact 1340,640
 compact-hold 1340,760
+swap 760,720
+compact-swap 1340,640
+job 760,800
+compact-job 1340,640
 pf-list 720,520
 friend-list 520,440
 open-ask 760,800
+open-job 760,820
 open-hold 1060,820
 open-party 1060,900
 open-found 1060,520

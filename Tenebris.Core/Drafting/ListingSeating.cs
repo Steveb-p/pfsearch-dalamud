@@ -9,7 +9,8 @@ namespace Tenebris.Core.Drafting;
 /// <param name="World">Home world name.</param>
 /// <param name="JobCode">Current job as a three-letter code, or null for crafters, gatherers and unknown jobs.</param>
 /// <param name="IsPartyLeader">The in-game party leader (who owns the listing).</param>
-public sealed record SeatedMember(string Name, string World, string? JobCode, ulong ContentId, bool IsLocalPlayer = false, bool IsPartyLeader = false)
+/// <param name="ChosenJob">The job to have them on whatever the listing and the game say (<see cref="JobPicks.Settle"/>), or null.</param>
+public sealed record SeatedMember(string Name, string World, string? JobCode, ulong ContentId, bool IsLocalPlayer = false, bool IsPartyLeader = false, string? ChosenJob = null)
 {
     public string NameWithWorld => $"{this.Name}@{this.World}";
 }

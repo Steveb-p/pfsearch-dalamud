@@ -69,6 +69,9 @@ public sealed record Registration
     /// <summary>Whether the member was seated in the party at the last sync. Only meaningful while accepted; false before any sync.</summary>
     public bool InParty { get; init; }
 
+    /// <summary>The other jobs they'd swap to, as a leader recorded them, in tank, healer, DPS order.</summary>
+    public IReadOnlyList<string> FlexJobs { get; init; } = [];
+
     public bool IsPending => string.Equals(this.Status, RegistrationStatus.Pending, StringComparison.OrdinalIgnoreCase);
     public bool IsAccepted => string.Equals(this.Status, RegistrationStatus.Accepted, StringComparison.OrdinalIgnoreCase);
 
@@ -633,8 +636,8 @@ public sealed record SyncSeat
 /// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>
 public sealed record AcceptRequest(int Position);
 
-/// <summary>The body of recording an accepted member on the job they play: their slot then takes it alone.</summary>
-public sealed record JobRequest(string Job);
+/// <summary>The body of recording a member on the job they play, and all the others they'd swap to.</summary>
+public sealed record JobRequest(string Job, IReadOnlyList<string> FlexJobs);
 
 /// <summary>
 /// The body of <c>POST /api/plugin/recruitment/held</c>: who a held slot is for, by character name and home world, and

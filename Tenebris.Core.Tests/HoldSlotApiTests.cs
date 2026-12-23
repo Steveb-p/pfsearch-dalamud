@@ -48,6 +48,17 @@ public class HoldSlotApiTests
     }
 
     [Fact]
+    public async Task RecordingAnOccupantsJobPostsItWithTheOnesTheyFlexTo()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
+
+        await Client(handler).RecordOccupantJobAsync(Connection, TestData.RecruitmentId, 4, "SAM", ["VPR"], CancellationToken.None);
+
+        Assert.Equal("https://tenebris.example.com/api/plugin/recruitment/slots/4/job?recruitment=" + TestData.RecruitmentId, Assert.Single(handler.Requests).RequestUri!.ToString());
+        Assert.Equal("""{"job":"SAM","flexJobs":["VPR"]}""", handler.Bodies[0].Body);
+    }
+
+    [Fact]
     public async Task FreeingASlotPostsWithoutABody()
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));

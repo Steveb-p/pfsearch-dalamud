@@ -211,6 +211,15 @@ const iconBtn = (icon, kind = "") => `<span class="btn icon ${kind}">${fa(icon)}
 const jobIcon = (code, size) => `<img class="job" src="icons/${G.jobs[code].icon}.png" width="${size}" height="${size}" title="${G.jobs[code].name}">`;
 const jobsIcons = (jobs, size) => `<span class="jobs">${G.icons[jobs.join("/")].map(t => `<img class="job" src="icons/${t.icon}.png" width="${size}" height="${size}">`).join("")}</span>`;
 const member = (job, name, c, size) => `<span class="who">${jobIcon(job, size)}<span style="color:${c ? colour(c) : "inherit"}">${esc(name)}</span></span>`;
+// Someone on another job than their slot has, for now or for good: that job, to ask about.
+const SWAPPED = { "Kaito Rin": "VPR" };
+const swapBtn = name => shot.endsWith("swap") && SWAPPED[name.split("@")[0]] ? `<span id="swap" class="btn hover" style="gap:4px;padding:0 4px">${jobIcon(SWAPPED[name.split("@")[0]], 20)}?</span>` : "";
+// A member's job as a dropdown: its icon, or a question mark for someone on a crafter.
+const jobDrop = (job, size = 18, id = "") => `<span ${id ? `id="${id}"` : ""} class="btn" style="gap:3px;padding:0 4px 0 2px;min-width:${size + 15}px;justify-content:space-between">${job ? jobIcon(job, size) : `<span class="orange" style="width:${size}px;text-align:center">?</span>`}<i class="fa-solid fa-caret-down" style="font-size:9px"></i></span>`;
+const FLEX = {};
+// Everyone but who a slot is held for, whose jobs change with who it's held for.
+const jobEditable = s => s.name.includes("@");
+const withJobDrop = (s, name) => `<span class="who" style="gap:6px">${jobDrop(s.job, 18, `job-${s.label}`)}<span class="${s.status === "In party" ? "" : s.color}">${esc(name + (FLEX[s.label] ? ` (or ${FLEX[s.label].join(" or ")})` : ""))}</span></span>`;
 const section = (title, extra = "", note = "") => `<div class="section"><span>${esc(title)}</span>${extra}<span class="rule"></span>${note ? `<span class="dim">${esc(note)}</span>` : ""}</div>`;
 const combo = (text, width) => `<span class="combo" style="width:${width}px"><span>${esc(text)}</span><span class="arrow">▼</span></span>`;
 const check = (label, on) => `<span class="check"><span class="box">${on ? "✓" : ""}</span>${esc(label)}</span>`;
@@ -257,7 +266,7 @@ function slotTable(header, rows, hold, unnamed = false) {
       const avis = s.name && s.name.startsWith("Avis");
       return `<tr class="${i % 2 ? "alt" : ""} line">
       <td>${avis && unnamed ? `<span class="row" style="min-height:0;flex-wrap:nowrap">${member(s.job, "someone on VPR or MCH", s.color, 22)}${quickHolds("M2")}</span>`
-        : s.name ? member(s.job, s.name, s.status === "In party" ? null : s.color, 22) : jobsIcons(s.jobs, 22)}</td>
+        : s.name ? `<span class="row" style="min-height:0;flex-wrap:nowrap">${jobEditable(s) ? withJobDrop(s, s.name) : member(s.job, s.name, s.color, 22)}${swapBtn(s.name)}</span>` : jobsIcons(s.jobs, 22)}</td>
       ${open ? `<td>${quickHolds(s.label)}</td>` : ""}
       <td style="width:92px">${chip(s.status, s.color)}</td>
       <td style="width:60px">${combo(s.label, 56)}</td>
@@ -312,6 +321,9 @@ const BEHIND = [
   { title: "pfsear.ch is behind the game", buttons: UPDATE, changes: ["Rowan Quill@Ragnarok (BRD) joined into R1; pfsear.ch still shows it open"] },
 ];
 
+const CRAFTER = [{ title: "pfsear.ch is behind the game", buttons: UPDATE, changes: [`Rowan Quill@Ragnarok (non-combat job) is in the party, but pfsear.ch has no slot for them
+    </li></ul><div class="row" style="gap:6px;margin-top:4px">${jobDrop(null, 18, "job-needed")}<span class="orange">Rowan Quill</span><span class="dim">needs a job</span></div><ul hidden><li>`] }];
+
 function noRecruitment() {
   return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
     <span class="h1">No open recruitment</span>
@@ -329,7 +341,7 @@ function compactPanel() {
       <span class="dim">${counts.in} in · ${counts.reserved} reserved · ${counts.open} open</span></div>
     <table>${rows.map((s, i) => `<tr class="${i % 2 ? "alt" : ""}">
       <td style="height:24px;white-space:nowrap;overflow:hidden;max-width:0">${s.name
-        ? `<span class="row tight" style="flex-wrap:nowrap">${member(s.job, s.name.split("@")[0], s.status === "In party" ? null : s.color, 18)}${s.status === "In party" ? "" : `<span class="dim">${s.status.toLowerCase()}</span>`}</span>`
+        ? `<span class="row tight" style="flex-wrap:nowrap">${jobEditable(s) ? withJobDrop(s, s.name.split("@")[0]) : member(s.job, s.name.split("@")[0], s.color, 18)}${s.status === "In party" ? "" : `<span class="dim">${s.status.toLowerCase()}</span>`}${swapBtn(s.name)}</span>`
         : `<span class="row tight">${jobsIcons(s.jobs, 18)}<span class="dim">open</span></span>`}</td>
       <td style="width:12px">${dot(s.status === "Open" ? "muted" : s.color)}</td>
       <td style="width:58px">${combo(s.label, 54)}</td>
@@ -402,6 +414,33 @@ const HOLD_PICKED = {
   name: "Ann Smith", world: "Odin", jobs: ["SGE"], button: "Hold it",
 };
 
+/** Every job to put a member on, the one they have lit and the ones they flex to outlined. */
+function jobsPopup(anchor, name, current, flex = null) {
+  const r = document.getElementById(anchor).getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  const tile = j => `<span id="pick-${j}" style="width:30px;height:30px;display:grid;place-items:center;border-radius:3px;background:var(--${j === current ? "accept" : "frame-bg"});${flex?.includes(j) ? "box-shadow:inset 0 0 0 2px var(--green)" : ""}">${jobIcon(j, 24)}</span>`;
+  pop.innerHTML = `<span>${name}'s job</span>` + [TANKS, ["WHM", "SCH", "AST", "SGE"], MELEE, ["BRD", "MCH", "DNC"], ["BLM", "SMN", "RDM", "PCT"]].map(g => `<div class="row tight">${g.map(tile).join("")}</div>`).join("")
+    + (flex ? `<span class="dim">Right-click: a job they can flex to</span>` : "");
+  document.body.appendChild(pop);
+  const size = pop.getBoundingClientRect();
+  pop.style.left = Math.min(r.left + 10, innerWidth - size.width - 8) + "px";
+  pop.style.top = Math.min(r.bottom + 2, innerHeight - size.height - 8) + "px";
+}
+
+/** Asks whether someone on another job swapped, or is only on it for now. */
+function swapPopup() {
+  const r = document.getElementById("swap").getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  const choice = (job, text, kind = "") => `<span class="btn ${kind}" style="gap:4px;padding:0 6px">${jobIcon(job, 20)}${text}</span>`;
+  pop.innerHTML = `<span>Which job is Kaito Rin playing?</span><div class="row">${choice("SAM", "Keep SAM", "accept")}${choice("VPR", "Swap to VPR")}</div>`;
+  pop.style.left = (r.left + 14) + "px";
+  pop.style.top = (r.bottom + 2) + "px";
+  document.body.appendChild(pop);
+  cursorAt(r.left + 14, r.top + 10);
+}
+
 /** Points at a friend in the popup, once the fonts are in. */
 function pointAtFriend(name, tip) {
   document.fonts.ready.then(() => {
@@ -457,7 +496,7 @@ function holdFor() {
     <div class="row"><span>Coming:</span>${STATIC.map(m => `<span id="coming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span>`).join("")}</div>`)}`;
 }
 
-function openPreview(answer, party = false) {
+function openPreview(answer, party = false, needsJob = false) {
   const label = t => `<span class="dim" style="width:96px;flex:none">${t}</span>`;
   const formRow = (t, inner) => `<div class="row">${label(t)}${inner}</div>`;
   const indent = inner => `<div style="padding-left:104px">${inner}</div>`;
@@ -465,12 +504,16 @@ function openPreview(answer, party = false) {
   const rows = [
     row("H2", jobIcon("SCH", 22), `<span class="dim">you</span>`, 0),
     row("-", jobsIcons(MELEE, 22), `<span class="dim">open</span>`, 1),
+    ...(needsJob ? [
+      row("M1", `<span class="row" style="min-height:0">${jobDrop("SAM", 22)}<span class="dim">sits as SAM (listing)</span></span>`, "Kaito Rin@Odin", 0),
+      `<tr class="alt line"><td></td><td><span class="row" style="min-height:0">${jobDrop(null, 22, "job-needed")}<span class="orange">pick their job</span></span></td><td>Rowan Quill@Ragnarok</td></tr>`] : []),
     ...(answer === true ? HELD.map((h, i) => party && HELD_FOR[i]
       ? row(h.label, HELD_FOR[i].jobs.length === 1 ? jobIcon(HELD_FOR[i].jobs[0], 22) : jobsIcons(HELD_FOR[i].jobs, 22), `<span class="yellow">held for ${esc(HELD_FOR[i].who)}</span>`, i)
       : row(h.label, jobsIcons(h.jobs, 22), `<span class="yellow">held</span>`, i)) : []),
   ];
   const problems = answer == null
-    ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>` : "";
+    ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
+    : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
   return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 840 : 760) : 600, `
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
@@ -480,19 +523,19 @@ function openPreview(answer, party = false) {
       ${indent(`<span class="dim">Prefilled from the duty, or the comment's first line.</span>`)}
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
       ${indent(`<span class="grey">ContentFinderCondition 1006.</span>`)}
-      ${formRow("Leader", `${jobIcon("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>${chip("pfsear.ch character #3", "green")}`)}
+      ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>${chip("pfsear.ch character #3", "green")}`)}
       ${formRow("Start", `${check("Not before", false)}<span class="dim">any time</span>`)}
       ${formRow("Notes", `<span class="input grow" style="height:64px;align-items:flex-start;padding-top:4px">Static night: one melee short.</span>`)}
       ${indent(`<span class="dim">Prefilled from the listing's comment.</span>`)}
       ${section("Slots", "", "positions are optional")}
-      <span class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
-      <div class="row" style="gap:16px"><span id="hold-yes">${radio("Yes, hold them", answer === true)}</span>${radio("No, open it as it is", answer === false)}</div>
+      <span ${needsJob ? "hidden" : ""} class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
+      <div class="row" style="gap:16px;${needsJob ? "display:none" : ""}"><span id="hold-yes">${radio("Yes, hold them", answer === true)}</span>${radio("No, open it as it is", answer === false)}</div>
       ${party ? holdFor() : ""}
       <table><tr><th>Position</th><th>Takes</th><th>Who</th></tr>${rows.join("")}</table>
     </div>
     <div class="sep"></div>
     ${problems}
-    <div class="row">${btn("Open recruitment", answer == null ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
+    <div class="row">${btn("Open recruitment", answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
 }
 
 // ---- Opening one for a listing that already recruits on pfsear.ch -----------------------------------------------------
@@ -834,6 +877,27 @@ switch (shot) {
     stage.innerHTML = listingWindow() + compactPanel();
     document.fonts.ready.then(() => holdPopup("chold-H2", "H2", HOLD_PICKED));
     pointAtFriend("Ann");
+    break;
+  case "job":
+    stage.innerHTML = mainWindow({ needs: CRAFTER });
+    document.fonts.ready.then(() => { jobsPopup("job-needed", "Rowan Quill", null); tipBelow("pick-BRD", "Bard\nHas them on BRD when you update pfsear.ch."); });
+    break;
+  case "compact-job":
+    FLEX.M1 = ["VPR"];
+    stage.innerHTML = listingWindow() + compactPanel();
+    document.fonts.ready.then(() => { jobsPopup("job-M1", "Kaito Rin", "SAM", FLEX.M1); tipBelow("pick-VPR", "Viper\nThey can flex to it.\nRecords them as VPR on pfsear.ch."); });
+    break;
+  case "open-job":
+    stage.innerHTML = openPreview(false, false, true);
+    document.fonts.ready.then(() => jobsPopup("job-needed", "Rowan Quill", null));
+    break;
+  case "swap":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(swapPopup);
+    break;
+  case "compact-swap":
+    stage.innerHTML = listingWindow() + compactPanel();
+    document.fonts.ready.then(swapPopup);
     break;
   case "pf-list":
     stage.innerHTML = partyFinderList();

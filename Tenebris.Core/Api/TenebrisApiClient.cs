@@ -201,12 +201,12 @@ public sealed partial class TenebrisApiClient : IDisposable
 
     /// <summary>
     /// Records an accepted member on the job they play in the party (<c>POST /api/plugin/registrations/{id}/job</c>):
-    /// their registration's job becomes it, and their slot takes it alone. Only on the leader's confirmation.
+    /// their registration's job becomes it, and their slot takes it and the jobs they flex to alone. Only on the leader's confirmation.
     /// </summary>
-    public async Task<RecruitmentWithETag> RecordJobAsync(TenebrisConnection connection, int registrationId, string job, CancellationToken cancellationToken)
+    public async Task<RecruitmentWithETag> RecordJobAsync(TenebrisConnection connection, int registrationId, string job, IReadOnlyList<string> flexJobs, CancellationToken cancellationToken)
     {
         var path = $"/api/plugin/registrations/{registrationId.ToString(CultureInfo.InvariantCulture)}/job";
-        var body = JsonSerializer.SerializeToUtf8Bytes(new JobRequest(job), TenebrisJson.Options);
+        var body = JsonSerializer.SerializeToUtf8Bytes(new JobRequest(job, flexJobs), TenebrisJson.Options);
         using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, body, cancellationToken).ConfigureAwait(false);
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
@@ -371,6 +371,13 @@ public sealed partial class TenebrisApiClient : IDisposable
     public Task<RecruitmentFetchResult> ChangeHeldAsync(TenebrisConnection connection, Guid recruitmentId, int position, IReadOnlyList<string> jobs, string? name, string? world, CancellationToken cancellationToken)
         => this.PostSlotAsync(connection, recruitmentId, position, "held",
             JsonSerializer.SerializeToUtf8Bytes(new OccupyRequest(jobs, Blank(name), Blank(world)), TenebrisJson.Options), cancellationToken);
+
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/slots/{position}/job</c>: records the occupant of the slot at a position on the
+    /// job they play, and the others they'd swap to. As <see cref="OccupySlotAsync"/>; 409 when it has no occupant (any more).
+    /// </summary>
+    public Task<RecruitmentFetchResult> RecordOccupantJobAsync(TenebrisConnection connection, Guid recruitmentId, int position, string job, IReadOnlyList<string> flexJobs, CancellationToken cancellationToken)
+        => this.PostSlotAsync(connection, recruitmentId, position, "job", JsonSerializer.SerializeToUtf8Bytes(new JobRequest(job, flexJobs), TenebrisJson.Options), cancellationToken);
 
     /// <summary>
     /// <c>POST /api/plugin/recruitment/slots/{position}/vacate</c> (no body): stops holding the slot at a position for

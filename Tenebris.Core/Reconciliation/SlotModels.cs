@@ -6,8 +6,12 @@ namespace Tenebris.Core.Reconciliation;
 
 /// <summary>A member of the leader's current in-game party (or the leader alone when solo).</summary>
 /// <param name="JobCode">Current job as a three-letter code, or null for crafters/gatherers/unknown.</param>
-public sealed record PartyMember(string Name, string World, string? JobCode, bool IsLocalPlayer = false)
+/// <param name="SeatJob">The job their seat records in the party's listing (what they joined as), or null when that's unknown.</param>
+public sealed record PartyMember(string Name, string World, string? JobCode, bool IsLocalPlayer = false, string? SeatJob = null)
 {
+    /// <summary>The job they hold their seat with: people switch jobs after joining, so their current one only stands in when the listing doesn't say.</summary>
+    public string? HoldsSeatAs => this.SeatJob ?? this.JobCode;
+
     public string NameWithWorld => $"{this.Name}@{this.World}";
 
     /// <summary>Same character: names are unique per home world, compared case-insensitively.</summary>
@@ -44,7 +48,7 @@ public sealed record DesiredSlot
     public required IReadOnlyList<string> AcceptedJobs { get; init; }
 
     /// <summary>
-    /// Open: the accepted jobs. Seated: the member's job (registered job for roster members, current job otherwise).
+    /// Open: the accepted jobs. Seated: the job the member holds the slot with (<see cref="MemberJob"/>).
     /// Reserved: <see cref="PartyFinderSlotMask.Omitted"/>.
     /// </summary>
     public required ulong Mask { get; init; }
@@ -53,10 +57,13 @@ public sealed record DesiredSlot
 
     public string? MemberWorld { get; init; }
 
-    /// <summary>The job the member holds the slot with.</summary>
+    /// <summary>The job the member holds the slot with: registered, else joined as; not one they switched to since.</summary>
     public string? MemberJob { get; init; }
 
-    /// <summary>For a reserved held occupant: the other jobs they'd swap to (<see cref="Model.Occupant.FlexJobs"/>).</summary>
+    /// <summary>For <see cref="SlotKind.Seated"/>: the job they're on now, when it's a combat job; not always <see cref="MemberJob"/> (<see cref="JobSwap"/>).</summary>
+    public string? CurrentJob { get; init; }
+
+    /// <summary>The other jobs its member would swap to, as recorded (<see cref="Model.Occupant.FlexJobs"/>, <see cref="Registration.FlexJobs"/>).</summary>
     public IReadOnlyList<string> MemberFlexJobs { get; init; } = [];
 
     /// <summary><see cref="MemberJob"/>, or "SCH or SGE" for a held occupant who'd swap.</summary>

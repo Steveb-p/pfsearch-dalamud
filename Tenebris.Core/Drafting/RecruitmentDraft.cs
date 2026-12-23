@@ -127,6 +127,18 @@ public sealed class RecruitmentDraft
     /// <summary>The job your slot takes and where it came from (your seat in the listing, or your current job).</summary>
     public SeatJob? LeaderSeatJob { get; }
 
+    /// <summary>Party members on no job a slot takes, who need one picked before it can be opened.</summary>
+    public IReadOnlyList<SeatedMember> NeedJob { get; private set; } = [];
+
+    /// <summary>Works out <see cref="NeedJob"/> from the party the draft was made of.</summary>
+    public RecruitmentDraft WithParty(IReadOnlyList<SeatedMember> party)
+    {
+        this.NeedJob = party.Where(m => m.ChosenJob == null && !JobPicks.IsUsable(m.JobCode)
+                                        && !(m.Name == this.Leader.Name && m.World == this.Leader.World)
+                                        && !this.Occupants.Any(o => o.Name == m.Name && o.World == m.World)).ToList();
+        return this;
+    }
+
     /// <summary>For each occupant, the job and where it came from.</summary>
     public IReadOnlyList<SeatJob> OccupantSeatJobs { get; }
 
@@ -160,6 +172,44 @@ public sealed class RecruitmentDraft
 
     /// <summary>Whether the slot at <paramref name="labelIndex"/> is sent: a held one only once the leader says to hold them.</summary>
     private bool IsSent(int labelIndex) => labelIndex < this.HeldLabelIndex(0) || this.Holds;
+
+    /// <summary>Takes over the positions of an earlier draft of the same listing, for every slot that's the same in both.</summary>
+    public void KeepPositions(RecruitmentDraft earlier)
+    {
+        var same = new List<(int Index, string? Label)>();
+        for (var i = 0; i < Math.Min(this.Slots.Count, earlier.Slots.Count); i++)
+        {
+            if (this.Slots[i].Jobs.SequenceEqual(earlier.Slots[i].Jobs) && (i > 0 || this.Leader.NameWithWorld == earlier.Leader.NameWithWorld))
+            {
+                same.Add((i, earlier.SlotLabel(i)));
+            }
+        }
+
+        for (var i = 0; i < this.Occupants.Count; i++)
+        {
+            var before = earlier.Occupants.ToList().IndexOf(this.Occupants[i]);
+            if (before >= 0)
+            {
+                same.Add((this.Slots.Count + i, earlier.OccupantLabel(before)));
+            }
+        }
+
+        if (this.HeldSlots.Count == earlier.HeldSlots.Count)
+        {
+            same.AddRange(this.HeldSlots.Select((h, i) => (h, i)).Where(x => x.h.Jobs.SequenceEqual(earlier.HeldSlots[x.i].Jobs))
+                .Select(x => (this.HeldLabelIndex(x.i), earlier.HeldLabel(x.i))));
+        }
+
+        foreach (var (index, label) in same)
+        {
+            for (var i = 0; label != null && i < this.labels.Length; i++)
+            {
+                this.labels[i] = this.labels[i] == label ? null : this.labels[i];
+            }
+
+            this.labels[index] = label;
+        }
+    }
 
     private bool TrySetLabel(int labelIndex, string? label)
     {

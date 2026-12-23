@@ -112,8 +112,8 @@ public static class RecruitmentDraftBuilder
         blockers.Add(seatJob.FromListing
             ? $"{(who == null ? "Your" : who + "'s")} seat is registered as {seatJob.Job}, which a pfsear.ch slot can't take."
             : who == null
-                ? $"You're on {seatJob.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Switch to a level-capped combat job first."
-                : $"{who} is on {seatJob.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take.");
+                ? $"You're on {seatJob.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Pick the job you'll play, or switch to it."
+                : $"{who} is on {seatJob.Job ?? "a non-combat job"}, which a pfsear.ch slot can't take. Pick the job they'll play.");
         return null;
     }
 

@@ -29,6 +29,7 @@ internal sealed class OpenRecruitmentWindow : Window
     private readonly JobIconRenderer icons;
     private readonly DraftFactory draftFactory;
 
+    private readonly JobPicks picks = new();
     private RecruitmentDraft? draft;
     private string? redraftError;
     private bool hasEarliestStart;
@@ -55,6 +56,7 @@ internal sealed class OpenRecruitmentWindow : Window
     public void Show(RecruitmentDraft newDraft)
     {
         this.draft = newDraft;
+        this.picks.Clear();
         this.redraftError = null;
         this.hasEarliestStart = false;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
@@ -346,7 +348,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
         // The job is the leader's seat's in the listing (what they joined as) unless it records none; both shown when they differ.
         Label("Leader");
-        this.icons.DrawJob(d.LeaderSeatJob?.Job, 22);
+        this.DrawJobPicker(d, d.Leader.Name, d.Leader.World, d.LeaderJob);
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(d.LedByPartyLeader ? d.Leader.NameWithWorld : $"You, {d.Leader.NameWithWorld}");
@@ -381,10 +383,11 @@ internal sealed class OpenRecruitmentWindow : Window
 
                 UiKit.Tooltip($"You lead it on pfsear.ch, and {d.PartyLeader.NameWithWorld} is in it as a member of the party.\n"
                               + "For when they would rather not lead it.");
-                if (this.redraftError != null)
-                {
-                    UiText.Error(this.redraftError);
-                }
+            }
+
+            if (this.redraftError != null)
+            {
+                UiText.Error(this.redraftError);
             }
         }
 
@@ -484,12 +487,9 @@ internal sealed class OpenRecruitmentWindow : Window
             using var id = ImRaii.PushId($"occupant{i}");
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled((labelIndex + 1).ToString());
-            ImGui.TableNextColumn();
             this.DrawLabelCombo(d, d.OccupantLabel(i), labelIndex, label => d.TrySetOccupantLabel(i, label));
             ImGui.TableNextColumn();
-            this.icons.DrawJob(occupant.Job, 22);
+            this.DrawJobPicker(d, occupant.Name!, occupant.World!, occupant.Job);
             if (i < d.OccupantSeatJobs.Count)
             {
                 ImGui.SameLine();
@@ -503,6 +503,21 @@ internal sealed class OpenRecruitmentWindow : Window
             UiKit.Tooltip("Already in the party: a slot of their own, taken by them.");
         }
 
+        foreach (var member in d.NeedJob)
+        {
+            using var id = ImRaii.PushId($"needjob{member.NameWithWorld}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TableNextColumn();
+            this.DrawJobPicker(d, member.Name, member.World, null);
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(UiKit.Orange, "pick their job");
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(member.NameWithWorld);
+        }
+
         if (d.HoldRest != true)
         {
             return;
@@ -514,9 +529,6 @@ internal sealed class OpenRecruitmentWindow : Window
             var labelIndex = d.HeldLabelIndex(i);
             using var id = ImRaii.PushId($"held{i}");
             ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled((labelIndex + 1).ToString());
             ImGui.TableNextColumn();
             this.DrawLabelCombo(d, d.HeldLabel(i), labelIndex, label => d.TrySetHeldLabel(i, label));
             ImGui.TableNextColumn();
@@ -684,7 +696,7 @@ internal sealed class OpenRecruitmentWindow : Window
     /// <summary>Drafts it again with the other leader, keeping the title, notes and earliest start typed in.</summary>
     private void Redraft(RecruitmentDraft current, bool leadYourself)
     {
-        if (this.draftFactory.Build(out var error, leadYourself) is not { } redrafted)
+        if (this.draftFactory.Build(out var error, leadYourself, this.picks) is not { } redrafted)
         {
             this.redraftError = error;
             return;
@@ -695,9 +707,40 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.EarliestStart = current.EarliestStart;
         redrafted.HoldRest = current.HoldRest;
         redrafted.HoldFor(current.SavedParty, current.SavedParty != null ? current.Coming : null);
+        redrafted.KeepPositions(current);
         this.draft = redrafted;
         this.redraftError = null;
         this.session.ResetCreateStatus();
+    }
+
+    /// <summary>A member's job, to change before opening: the draft is read again with it.</summary>
+    private void DrawJobPicker(RecruitmentDraft d, string name, string world, string? job)
+    {
+        using var id = ImRaii.PushId("pickJob");
+        if (this.icons.Dropdown(job, 22))
+        {
+            ImGui.OpenPopup("jobs");
+        }
+
+        UiKit.Tooltip($"{job ?? "On no job a slot takes"}. Click to change it.");
+        using var popup = ImRaii.Popup("jobs");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"{name}'s job");
+        if (this.icons.Choose(job, null, code => code == job ? "Their job now." : $"Opens the recruitment with them on {code}.").Picked is not { } picked)
+        {
+            return;
+        }
+
+        ImGui.CloseCurrentPopup();
+        if (picked != job)
+        {
+            this.picks.Pick(name, world, picked);
+            this.Redraft(d, !d.LedByPartyLeader);
+        }
     }
 
     /// <summary>A position combo: none, or one of the eight not given to another slot.</summary>

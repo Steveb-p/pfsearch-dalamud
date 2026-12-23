@@ -19,13 +19,14 @@ internal sealed class DraftFactory(
     /// <summary>Whether a draft could be attempted right now, and from what (or why not).</summary>
     public SyncSource Source() => gameSync.GameSource(partyProvider.Capture(), DateTimeOffset.UtcNow);
 
+    /// <param name="picks">The jobs picked for members by hand.</param>
     /// <returns>The draft (which may still carry blockers), or null with why none could be made.</returns>
     /// <param name="leadYourself">For a member: the local player leads it, rather than the party leader.</param>
-    public RecruitmentDraft? Build(out string error, bool leadYourself = false)
+    public RecruitmentDraft? Build(out string error, bool leadYourself = false, JobPicks? picks = null)
     {
         var now = DateTimeOffset.UtcNow;
         var party = partyProvider.Capture();
-        var members = party.ToSeatedMembers();
+        var members = (picks ?? new JobPicks()).Settle(party.ToSeatedMembers());
         var source = gameSync.GameSource(party, now);
         error = "";
         switch (source.Kind)
@@ -36,7 +37,7 @@ internal sealed class DraftFactory(
                     return null;
                 }
 
-                return RecruitmentDraftBuilder.Build(read.Listing, members, read.Duty, listingId: listingReader.ReadListingId());
+                return RecruitmentDraftBuilder.Build(read.Listing, members, read.Duty, listingId: listingReader.ReadListingId()).WithParty(members);
 
             case SyncSourceKind.Criteria when criteriaWatcher.Current() is { } criteria:
                 return RecruitmentDraftBuilder.FromSeats(
@@ -46,7 +47,7 @@ internal sealed class DraftFactory(
                     criteria.Comment,
                     criteria.Seats.Count,
                     "the party's Recruitment Criteria",
-                    leadYourself);
+                    leadYourself).WithParty(members);
 
             case SyncSourceKind.CapturedListing when listingCapture.Latest is { } captured:
                 return RecruitmentDraftBuilder.FromSeats(
@@ -57,7 +58,7 @@ internal sealed class DraftFactory(
                     captured.PartySize,
                     captured.FromDetails ? "the party's listing details" : "the party's listing in the Party Finder",
                     leadYourself,
-                    captured.ListingId);
+                    captured.ListingId).WithParty(members);
 
             default:
                 error = source.Kind == SyncSourceKind.None ? source.Reason : "That data isn't available any more.";

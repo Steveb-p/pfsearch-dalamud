@@ -31,6 +31,12 @@ internal sealed record ListingView(
     PendingChange? PrivacyChange = null,
     TenebrisFreshness? Freshness = null)
 {
+    /// <summary>In the party without a slot, in it or on tenebris: their job can only be changed apart from the slots.</summary>
+    public IReadOnlyList<PartyMember> WithoutSlot => [.. this.Result.UnplacedMembers, .. this.Result.OutsideRoster];
+
+    /// <summary>Someone's on no job a slot takes, which stops a sync until one is picked for them.</summary>
+    public bool NeedsJob => this.WithoutSlot.Any(m => !JobPicks.IsUsable(m.HoldsSeatAs));
+
     public bool TenebrisUpToDate => this.Freshness is not { UpToDate: false };
 
     public bool NeedsApply => this.IsOwner && this.Changes.Any(c => c.RequiresApply);
@@ -53,6 +59,7 @@ internal sealed class ListingTracker(
     CriteriaWatcher criteriaWatcher,
     ListingCapture listingCapture,
     IGameGui gameGui,
+    JobPicks picks,
     NotificationService notifications)
 {
     private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(1);
@@ -97,11 +104,11 @@ internal sealed class ListingTracker(
             this.memberNotified = false;
         }
 
-        var result = Reconciler.Compute(recruitment, party.Members);
+        picks.Prune(recruitment, party.Members);
         var criteriaOpen = GameUi.IsAddonOpen(gameGui, PartyFinderUi.ConditionAddon);
         this.Current = party.IsLocalPlayerLeader
-            ? this.OwnerView(recruitment, party, result, criteriaOpen)
-            : this.MemberView(recruitment, party, result, criteriaOpen, DateTimeOffset.UtcNow);
+            ? this.OwnerView(recruitment, party, criteriaOpen)
+            : this.MemberView(recruitment, party, criteriaOpen, DateTimeOffset.UtcNow);
 
         if (party.IsLocalPlayerLeader)
         {
@@ -149,12 +156,18 @@ internal sealed class ListingTracker(
         session.RecordListing(recruitment.Id, new CharacterName(self.Name, self.World), listingId);
     }
 
-    private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen)
+    private ListingView OwnerView(Recruitment recruitment, PartySnapshot party, bool criteriaOpen)
     {
+        var recruiting = GameUi.IsRecruiting();
+        var error = "";
+        var listing = recruiting ? listingReader.ReadSeats(out error) : null;
+        var seatJobs = listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null;
+        var result = Reconciler.Compute(recruitment, party.Members, picks.Over(seatJobs));
+
         // Private with the password in the private mode, or while only reserved members are left to join.
         var wantPrivate = config.PrivateWithPassword || result.LetInReserved;
         var privatePassword = wantPrivate ? recruitment.Password : null;
-        if (!GameUi.IsRecruiting())
+        if (!recruiting)
         {
             var posting = ListingDiff.WithoutListing(result.Slots).ToList();
             if (privatePassword != null)
@@ -166,13 +179,11 @@ internal sealed class ListingTracker(
                 Freshness: TenebrisFreshness.Compare(recruitment, result));
         }
 
-        var listing = listingReader.ReadSeats(out var error);
         var comparison = listing != null
             ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
         var live = listingReader.ReadPrivacy();
-        var freshness = TenebrisFreshness.Compare(recruitment, result, listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null,
-            HoldsOpenSeats(config, live));
+        var freshness = TenebrisFreshness.Compare(recruitment, result, seatJobs, HoldsOpenSeats(config, live));
         var privacy = live == null ? null
             : wantPrivate ? ListingPassword.Compare(privatePassword, live)
             : result.Slots.Any(s => s.Kind == SlotKind.Open) ? ListingPassword.ComparePublic(recruitment.Password, live)
@@ -182,9 +193,10 @@ internal sealed class ListingTracker(
     }
 
     /// <summary>The party's listing as the freshest usable source shows it: Recruitment Criteria, then the listing (details or list).</summary>
-    private ListingView MemberView(Recruitment recruitment, PartySnapshot party, ReconcileResult result, bool criteriaOpen, DateTimeOffset now)
+    private ListingView MemberView(Recruitment recruitment, PartySnapshot party, bool criteriaOpen, DateTimeOffset now)
     {
         var source = MemberListingSource.Choose(criteriaWatcher.Current(), listingCapture.Latest, party.ToSeatedMembers(), now);
+        var result = Reconciler.Compute(recruitment, party.Members, picks.Over(source.SeatJobs));
         var comparison = source.Seats != null
             ? ListingDiff.Compare(result.Slots, source.Seats, party.Members.Count)
             : ListingComparison.NotCompared(source.Problem ?? "");

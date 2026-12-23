@@ -378,6 +378,7 @@ internal sealed class MainWindow : Window
         {
             AttentionRow();
             this.Panels.DrawFreshness(view, snapshot);
+            this.Panels.DrawWithoutSlot(view);
             foreach (var warning in PartyWarnings(view))
             {
                 UiText.Warning(warning);
