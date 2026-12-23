@@ -662,7 +662,7 @@ internal sealed class MainWindow : Window
             UiKit.Chip("You co-lead this", UiKit.Violet);
         }
 
-        UiKit.RightAligned("##browser", () => UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id)));
+        UiKit.RightAligned("##browser", () => UiText.RecruitmentLinkButtons(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id)));
 
         var details = new List<string>();
         if (recruitment.Duty != null)

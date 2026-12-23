@@ -276,7 +276,7 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.SameLine();
         }
 
-        UiText.OpenInBrowserButton(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
+        UiText.RecruitmentLinkButtons(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
         if (!recruitment.CanJoin)
         {
             UiText.Wrapped(UiKit.Yellow, recruitment.WhyNot ?? "You can't join it.");

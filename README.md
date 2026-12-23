@@ -103,8 +103,8 @@ title bar), and a debug window opened from there.
   its notes), and a
   **[Full]** badge when every slot is taken, by an accepted member or an occupant (it stays open: a withdrawal, a
   release or a sync can reopen a slot). **Open in browser**, next to the title, opens the recruitment's page on the
-  website (`/recruitments/{id}` on the picked server; the tooltip shows the link). People are always shown by character,
-  never by a Discord name: "Led by" the leader's character (shown once there's a co-leader, or you're one), co-leaders by their first-claimed character (or "a
+  website (`/recruitments/{id}` on the picked server; the tooltip shows the link), and the copy button beside it copies
+  that link. People are always shown by character, never by a Discord name: "Led by" the leader's character (shown once there's a co-leader, or you're one), co-leaders by their first-claimed character (or "a
   member"), registrations by the character they registered with.
   With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
   is readable: **Open a recruitment on pfsear.ch** (the website's form, prefilled; see below) and **Open from my
@@ -157,7 +157,8 @@ title bar), and a debug window opened from there.
   listing doesn't count), a compact pfsear.ch panel sits next to that window (on its right, or its left when there's
   no room) with the recruitment, its slots, pending registrations with Accept/Decline, and the sync button with its
   source, the password with Copy, plus **Open pfsear.ch** (this plugin's window) and **Open in browser** (the recruitment's page on the
-  website). The list on its own gets no panel. With both open it goes with the one opened last. It follows the window
+  website), with a button to copy its link. The list on its own gets no panel. With both open it goes with the one opened
+  last. It follows the window
   and goes when it closes; it only reads where the windows are and which listing the details show. Turn it off with
   **Show it next to my party's Party Finder windows** in the settings, under **In game**. Whether the listing and
   pfsear.ch are out of date, and the button that updates pfsear.ch, only show while they are.
@@ -684,7 +685,8 @@ Check, roughly in this order:
     With only a received listing (no details) and someone who switched job, the draft and sync should refuse, naming
     the seat's job and pointing at Recruitment Criteria or the listing's details.
 32. **Open in browser**: with a recruitment open, the button in the Recruitment section and in the panel beside the
-    Party Finder should open `/recruitments/{id}` on the picked server (or at the Website URL override, when set).
+    Party Finder should open `/recruitments/{id}` on the picked server (or at the Website URL override, when set), and the copy
+    button beside it should put that link on the clipboard.
 33. **The live comparison, as the party leader**: with your listing up and matching (e.g. right after Open from my
     listing), it should say "The listing matches" with Apply disabled. Change one seat's jobs by hand in Recruitment
     Criteria and submit: only that seat should be listed, with one notification. Also check what happens to

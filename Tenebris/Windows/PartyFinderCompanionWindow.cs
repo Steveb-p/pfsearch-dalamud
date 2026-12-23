@@ -468,7 +468,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         }
     }
 
-    /// <summary>Open the window, the recruitment on tenebris and Refresh as icons, when it was checked, and Close.</summary>
+    /// <summary>Open the window, the recruitment on tenebris, its link to copy and Refresh as icons, when it was checked, and Close.</summary>
     private void DrawFooter(Recruitment? recruitment, SessionSnapshot snapshot)
     {
         if (UiKit.IconButton("##openMain", FontAwesomeIcon.WindowMaximize, "Opens the plugin's pfsear.ch window."))
@@ -484,6 +484,9 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
             {
                 Util.OpenLink(url);
             }
+
+            ImGui.SameLine(0, 4 * UiKit.Scale);
+            UiText.CopyLinkButton(url);
         }
 
         ImGui.SameLine(0, 4 * UiKit.Scale);

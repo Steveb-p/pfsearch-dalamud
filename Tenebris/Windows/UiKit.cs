@@ -268,10 +268,12 @@ internal static class UiKit
 /// <summary>Small text helpers shared by the windows.</summary>
 internal static class UiText
 {
+    private static (string Url, DateTimeOffset At)? CopiedLink;
+
     public static void Error(string message) => Wrapped(ImGuiColors.DalamudRed, message);
 
-    /// <summary>A small "tenebris" button that opens a tenebris page in the browser, with the URL as its tooltip.</summary>
-    public static void OpenInBrowserButton(string url)
+    /// <summary>A small "pfsear.ch" button that opens a recruitment's page in the browser, with the URL as its tooltip, and one that copies the link.</summary>
+    public static void RecruitmentLinkButtons(string url)
     {
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "pfsear.ch"))
         {
@@ -281,6 +283,21 @@ internal static class UiText
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Opens this recruitment on the pfsear.ch website:\n" + url);
+        }
+
+        ImGui.SameLine(0, 4 * UiKit.Scale);
+        CopyLinkButton(url);
+    }
+
+    /// <summary>An icon button that copies a recruitment's link. Its tooltip says so for a moment once it has.</summary>
+    public static void CopyLinkButton(string url)
+    {
+        using var id = ImRaii.PushId(url);
+        var copied = CopiedLink is { } link && link.Url == url && DateTimeOffset.UtcNow - link.At < TimeSpan.FromSeconds(3);
+        if (UiKit.IconButton("##copyLink", FontAwesomeIcon.Copy, copied ? "Copied ✓" : "Copies the link to this recruitment:\n" + url))
+        {
+            ImGui.SetClipboardText(url);
+            CopiedLink = (url, DateTimeOffset.UtcNow);
         }
     }
 

@@ -222,6 +222,9 @@ function win(title, width, height, inner, closable = true, cog = false) {
     <div class="content">${inner}</div></div>`;
 }
 
+/** Opens a recruitment's page, or copies its link. */
+const linkButtons = () => `<span class="row" style="gap:4px">${btn("pfsear.ch", "", "up-right-from-square")}${iconBtn("copy")}</span>`;
+
 const statusStrip = () => `<div class="strip">${dot("green")}<span>${esc(R.leader)}</span><span class="grow"></span>
   <span class="dim">checked 12 s ago</span>${iconBtn("rotate")}${btn("Friends and parties", "", "users")}</div>`;
 
@@ -264,7 +267,7 @@ function slotTable(header, rows, hold, unnamed = false) {
 }
 
 function recruitmentBody(hold, unnamed = false, needs = null) {
-  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${btn("pfsear.ch", "", "up-right-from-square")}</div>
+  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${linkButtons()}</div>
     <div class="grey wrap">${esc(R.details)}</div>
     ${passwordRow(true)}
     ${needs ? attention(needs) : ""}
@@ -316,7 +319,7 @@ function compactPanel() {
     <div class="row"><span>Pending</span>${chip("2", "violet")}</div>
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
     <div class="sep"></div>
-    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("rotate")}<span class="dim">8 s ago</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
+    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("copy")}${iconBtn("rotate")}<span class="dim">8 s ago</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
 }
 
 function listingWindow() {
@@ -479,7 +482,7 @@ function foundCard(r) {
     <div class="row tight"><span>${esc(r.title)}</span>${r.exact ? chip("this listing", "green") : chip("same party leader", "grey")}</div>
     <div class="grey">${esc(r.leaders)}</div>
     <div class="grey">${esc(r.details)}</div>
-    <div class="row" style="margin-top:4px">${r.join ? `<span id="join">${btn("Join as co-leader", "primary")}</span>` : ""}${btn("pfsear.ch", "", "up-right-from-square")}</div>
+    <div class="row" style="margin-top:4px">${r.join ? `<span id="join">${btn("Join as co-leader", "primary")}</span>` : ""}${linkButtons()}</div>
     ${r.whyNot ? `<div class="yellow">${esc(r.whyNot)}</div>` : ""}
   </div>`;
 }
