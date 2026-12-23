@@ -35,6 +35,7 @@ open-found 1060,520
 criteria-party 1060,700
 parties-members 820,780
 parties-sharing 1000,800
+parties-delete 820,380
 friends 900,630
 friends-importing 740,710
 friends-done 740,690

@@ -17,7 +17,7 @@ namespace Tenebris.Windows;
 
 /// <summary>
 /// The saved parties, as on the website's My parties: making them, who's in them and on which jobs, and who they're
-/// shared with through invite links. Making one, joining one, sharing it and renaming it are in popups. Every change goes to tenebris on a click, one at a time.
+/// shared with through invite links. Making one, joining one, sharing it, renaming it and deleting or leaving it are in popups. Every change goes to tenebris on a click, one at a time.
 /// </summary>
 internal sealed class SavedPartiesPanel
 {
@@ -57,7 +57,6 @@ internal sealed class SavedPartiesPanel
     private string newName = "";
     private string joinLink = "";
     private string rename = "";
-    private int? renameFor;
     private PartyMemberDraft? editing;
     private string? confirm;
     private string inviteRole = SavedPartyRoles.Member;
@@ -196,7 +195,7 @@ internal sealed class SavedPartiesPanel
         var name = this.newName.Trim();
         using (ImRaii.Disabled(busy || name.Length == 0))
         {
-            if ((UiKit.ColoredButton("Make it ↵", UiKit.PrimaryButton) || enter) && !busy && name.Length > 0)
+            if ((UiKit.ColoredButton("Make it (Enter)", UiKit.PrimaryButton) || enter) && !busy && name.Length > 0)
             {
                 this.selectNewAmong = parties.Select(p => p.Id).ToHashSet();
                 this.session.CreateParty(name);
@@ -221,7 +220,7 @@ internal sealed class SavedPartiesPanel
         ImGui.SameLine();
         using (ImRaii.Disabled(busy || token == null))
         {
-            if ((UiKit.ColoredButton("Join ↵", UiKit.PrimaryButton) || enter) && !busy && token != null)
+            if ((UiKit.ColoredButton("Join (Enter)", UiKit.PrimaryButton) || enter) && !busy && token != null)
             {
                 this.selectNewAmong = parties.Select(p => p.Id).ToHashSet();
                 this.session.JoinParty(token);
@@ -252,20 +251,32 @@ internal sealed class SavedPartiesPanel
         ImGui.SameLine();
         UiKit.Chip(SavedPartyRoles.Label(party.Role), RoleColor(party.Role), party.IsOwner ? "It's yours." : null);
         var share = false;
-        var menu = false;
+        var renaming = false;
+        var remove = false;
+        var busy = snapshot.PartyManagement.Busy != null;
         UiKit.RightAligned("##partyActions", () =>
         {
             var others = party.Access.Count;
             share = ImGui.Button(others > 0 ? $"Shared with {others}…" : party.CanEdit ? "Share…" : "Who has it…");
             UiKit.Tooltip(party.CanEdit ? "Who has the party besides you, and links to invite others." : "Who has the party besides you.");
+            using var disabled = ImRaii.Disabled(busy);
+            if (party.CanEdit)
+            {
+                ImGui.SameLine();
+                renaming = UiKit.IconButton("##renameParty", FontAwesomeIcon.Pen, "Rename the party.");
+            }
+
             ImGui.SameLine();
-            menu = ImGui.Button("Party ▾");
+            remove = party.IsOwner
+                ? UiKit.IconButton("##removeParty", FontAwesomeIcon.TrashAlt, "Delete the party.")
+                : UiKit.IconButton("##removeParty", FontAwesomeIcon.SignOutAlt, "Leave the party.");
         });
-        if (share || menu)
+        if (share || renaming || remove)
         {
             this.confirm = null;
-            this.renameFor = null;
-            ImGui.OpenPopup(share ? "##sharingPopup" : "##partyPopup");
+            this.rename = party.Name;
+            this.session.ForgetPartyOutcome();
+            ImGui.OpenPopup(share ? "##sharingPopup" : renaming ? "##renamePopup" : "##removePopup");
         }
 
         ImGui.SetNextWindowSizeConstraints(new Vector2(560, 0) * UiKit.Scale, new Vector2(560, 520) * UiKit.Scale);
@@ -278,15 +289,8 @@ internal sealed class SavedPartiesPanel
             }
         }
 
-        ImGui.SetNextWindowSizeConstraints(new Vector2(380, 0) * UiKit.Scale, new Vector2(380, 400) * UiKit.Scale);
-        using (var popup = ImRaii.Popup("##partyPopup"))
-        {
-            if (popup.Success)
-            {
-                this.DrawSettings(party, snapshot.PartyManagement);
-                DrawOutcome(snapshot.PartyManagement);
-            }
-        }
+        this.DrawRenamePopup(party, busy);
+        this.DrawRemovePopup(party, snapshot.PartyManagement);
 
         if (!party.IsOwner)
         {
@@ -642,21 +646,13 @@ internal sealed class SavedPartiesPanel
             if (this.confirm == key)
             {
                 ImGui.SameLine();
-                ImGui.TextColored(UiKit.Orange, access.You ? "Leave the party?" : "Take it away from them?");
+                ImGui.TextColored(UiKit.Orange, "Take it away from them?");
                 ImGui.SameLine();
                 using (ImRaii.Disabled(busy))
                 {
-                    if (UiKit.ColoredButton(access.You ? "Leave" : "Take it away", UiKit.DeclineButton, small: true))
+                    if (UiKit.ColoredButton("Take it away", UiKit.DeclineButton, small: true))
                     {
-                        if (access.You)
-                        {
-                            this.session.LeaveParty(party);
-                        }
-                        else
-                        {
-                            this.session.RemovePartyAccess(party.Id, access);
-                        }
-
+                        this.session.RemovePartyAccess(party.Id, access);
                         this.confirm = null;
                     }
                 }
@@ -671,7 +667,7 @@ internal sealed class SavedPartiesPanel
             }
 
             var canTake = SavedPartyRoles.CanGrant(party.Role, access.Role);
-            if (!party.IsOwner && !canTake && !access.You)
+            if (!party.IsOwner && !canTake)
             {
                 continue;
             }
@@ -691,11 +687,6 @@ internal sealed class SavedPartiesPanel
                 }
 
                 if (canTake && ImGui.SmallButton("Take it away"))
-                {
-                    this.confirm = key;
-                }
-
-                if (access.You && ImGui.SmallButton("Leave the party"))
                 {
                     this.confirm = key;
                 }
@@ -849,77 +840,65 @@ internal sealed class SavedPartiesPanel
         }
     }
 
-    private void DrawSettings(SavedParty party, PartyManagementStatus manage)
+    private void DrawRenamePopup(SavedParty party, bool busy)
     {
-        var busy = manage.Busy != null;
-        if (party.CanEdit)
+        using var popup = ImRaii.Popup("##renamePopup");
+        if (!popup.Success)
         {
-            if (this.renameFor != party.Id)
-            {
-                this.renameFor = party.Id;
-                this.rename = party.Name;
-            }
-
-            Label("Name");
-            ImGui.SetNextItemWidth(260 * UiKit.Scale);
-            var enter = ImGui.InputText("##rename", ref this.rename, 100, ImGuiInputTextFlags.EnterReturnsTrue);
-            ImGui.SameLine();
-            var changed = this.rename.Trim().Length > 0 && this.rename.Trim() != party.Name;
-            using (ImRaii.Disabled(busy || !changed))
-            {
-                if ((ImGui.Button("Rename ↵") || enter) && changed && !busy)
-                {
-                    this.session.RenameParty(party.Id, this.rename.Trim());
-                }
-            }
-        }
-
-        ImGui.Spacing();
-        if (party.IsOwner)
-        {
-            this.DrawDangerous(party, "delete", "Delete the party", $"Delete {party.Name} for everyone who has it? This can't be undone.", "Delete it", busy, () => this.session.DeleteParty(party));
-        }
-        else
-        {
-            this.DrawDangerous(party, "leave", "Leave the party", $"Leave {party.Name}? You'd need a new link to get it back.", "Leave", busy, () => this.session.LeaveParty(party));
-        }
-
-        ImGui.Spacing();
-        if (ImGui.SmallButton("Open My parties on the website"))
-        {
-            Util.OpenLink(WebsiteLinks.Parties(this.config.GetWebsiteUrl()));
-        }
-    }
-
-    private void DrawDangerous(SavedParty party, string what, string button, string question, string yes, bool busy, Action act)
-    {
-        var key = $"{what}{party.Id}";
-        if (this.confirm != key)
-        {
-            using var disabled = ImRaii.Disabled(busy);
-            if (ImGui.Button(button))
-            {
-                this.confirm = key;
-            }
-
             return;
         }
 
-        UiText.Wrapped(UiKit.Orange, question);
-        using (ImRaii.Disabled(busy))
+        FocusOnOpen();
+        ImGui.SetNextItemWidth(260 * UiKit.Scale);
+        var enter = ImGui.InputTextWithHint("##rename", "The party's name", ref this.rename, 100, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        var name = this.rename.Trim();
+        var changed = name.Length > 0 && name != party.Name;
+        using (ImRaii.Disabled(busy || !changed))
         {
-            if (UiKit.ColoredButton(yes, UiKit.DeclineButton))
+            if ((UiKit.ColoredButton("Rename (Enter)", UiKit.PrimaryButton) || enter) && changed && !busy)
             {
-                act();
-                this.confirm = null;
+                this.session.RenameParty(party.Id, name);
+                ImGui.CloseCurrentPopup();
+            }
+        }
+    }
+
+    /// <summary>Asks before deleting the party, or leaving someone else's. It stays open meanwhile, to say why not when that fails.</summary>
+    private void DrawRemovePopup(SavedParty party, PartyManagementStatus manage)
+    {
+        ImGui.SetNextWindowSizeConstraints(new Vector2(320, 0) * UiKit.Scale, new Vector2(320, 400) * UiKit.Scale);
+        using var popup = ImRaii.Popup("##removePopup");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        UiText.Wrapped(UiKit.Orange, party.IsOwner
+            ? $"Delete {party.Name}{(party.Access.Count > 0 ? " for everyone who has it" : "")}? This can't be undone."
+            : $"Leave {party.Name}? You'd need a new link to get it back.");
+        using (ImRaii.Disabled(manage.Busy != null))
+        {
+            if (UiKit.ColoredButton(party.IsOwner ? "Delete it" : "Leave", UiKit.DeclineButton))
+            {
+                if (party.IsOwner)
+                {
+                    this.session.DeleteParty(party);
+                }
+                else
+                {
+                    this.session.LeaveParty(party);
+                }
             }
         }
 
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
-            this.confirm = null;
+            ImGui.CloseCurrentPopup();
         }
+
+        DrawOutcome(manage);
     }
 
     private void DrawFooter(PartyManagementStatus manage)
@@ -944,6 +923,12 @@ internal sealed class SavedPartiesPanel
 
         UiKit.RightAligned("##reload", () =>
         {
+            if (UiKit.IconButton("##website", FontAwesomeIcon.ExternalLinkAlt, "Opens My parties on the pfsear.ch website."))
+            {
+                Util.OpenLink(WebsiteLinks.Parties(this.config.GetWebsiteUrl()));
+            }
+
+            ImGui.SameLine();
             using var disabled = ImRaii.Disabled(this.session.GetSnapshot().Parties.Busy);
             if (UiKit.IconButton("##reloadparties", FontAwesomeIcon.Redo, "Loads your saved parties from pfsear.ch again, after a change on the website or by someone else."))
             {

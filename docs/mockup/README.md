@@ -34,6 +34,7 @@ Screenshots of the plugin's windows drawn outside the game:
   order they'd rather play them, and their position.
 - `parties-sharing.png`: who has that party, in its popup: a co-owner and a member, a new invite link shown once, the
   form to make another (its button's tooltip shown), and the links still waiting.
+- `parties-delete.png`: deleting that party, asked first in the popup of its bin button.
 - `friends.png`: that window's Friend list tab, picking friends from the game to add to the friend list on
   pfsear.ch, with those on it, on the blacklist (the tooltip of its × shown) or the player's own marked.
 - `friends-importing.png`: the same while pfsear.ch looks them up.

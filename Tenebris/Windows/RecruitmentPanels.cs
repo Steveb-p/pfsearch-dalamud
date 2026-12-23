@@ -744,7 +744,7 @@ internal sealed class RecruitmentPanels(
         {
             var pressed = compact
                 ? UiKit.IconButton("##decline", FontAwesomeIcon.Times, own ? $"Decline {registration.Character.NameWithWorld}" : "Decline, and optionally keep them from asking again.", UiKit.DeclineButton)
-                : UiKit.ColoredButton(own ? "Decline" : "Decline ▾", UiKit.DeclineButton);
+                : own ? UiKit.ColoredButton("Decline", UiKit.DeclineButton) : UiKit.MenuButton("Decline", UiKit.DeclineButton);
             if (pressed)
             {
                 if (own)
@@ -902,7 +902,7 @@ internal sealed class RecruitmentPanels(
         ImGui.SameLine();
         using (ImRaii.Disabled(busy))
         {
-            if (ImGui.Button(busy ? "Saving…" : "Change ▾"))
+            if (busy ? ImGui.Button("Saving…") : UiKit.MenuButton("Change"))
             {
                 ImGui.OpenPopup("##passwordMenu");
             }

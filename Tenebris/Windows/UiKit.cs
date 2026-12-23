@@ -163,6 +163,33 @@ internal static class UiKit
         return small ? ImGui.SmallButton(label) : ImGui.Button(label, new Vector2(width, 0));
     }
 
+    /// <summary>A button that opens a menu, with a caret after its label: an icon, as the game's font has no ▾.</summary>
+    public static bool MenuButton(string label, Vector4? color = null)
+    {
+        var padding = ImGui.GetStyle().FramePadding;
+        var gap = ImGui.GetStyle().ItemInnerSpacing.X;
+        var text = ImGui.CalcTextSize(label);
+        var caret = FontAwesomeIcon.CaretDown.ToIconString();
+        Vector2 caretSize;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            caretSize = ImGui.CalcTextSize(caret);
+        }
+
+        var width = text.X + gap + caretSize.X + (padding.X * 2);
+        var pressed = color is { } c ? ColoredButton($"##{label}", c, width: width) : ImGui.Button($"##{label}", new Vector2(width, 0));
+        var min = ImGui.GetItemRectMin();
+        var height = ImGui.GetItemRectSize().Y;
+        var drawList = ImGui.GetWindowDrawList();
+        drawList.AddText(min + padding, ImGui.GetColorU32(ImGuiCol.Text), label);
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            drawList.AddText(min + new Vector2(padding.X + text.X + gap, (height - caretSize.Y) / 2), ImGui.GetColorU32(ImGuiCol.Text), caret);
+        }
+
+        return pressed;
+    }
+
     /// <summary>A square icon button, with a tooltip.</summary>
     public static bool IconButton(string id, FontAwesomeIcon icon, string tooltip, Vector4? color = null)
     {

@@ -326,7 +326,8 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
     access away; a co-owner, a member's. Owners and co-owners make invite links (for a member, or a co-owner for its
     owner; working an hour to 30 days, for 1 to 25 people or anyone until then), shown once to copy and send yourself,
     and revoke the ones waiting. Nobody is looked up.
-  - **Party ▾**: rename it, delete it (its owner), or leave it (anyone else).
+  - The **pen** renames it (its owner and co-owners), and the **bin** deletes it (its owner). When it isn't yours, a
+    **door** in the bin's place leaves it.
 
   Each change goes to pfsear.ch on its click, one at a time (`POST /api/plugin/parties/…`), and the pickers below see
   it straight away. Removing someone, taking access away, leaving and deleting ask first.

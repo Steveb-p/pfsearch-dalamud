@@ -206,6 +206,7 @@ const chip = (text, c) => `<span class="chip" style="color:${colour(c)};backgrou
 const dot = c => `<span class="dot" style="background:${colour(c)}"></span>`;
 const fa = name => `<i class="fa-solid fa-${name}"></i>`;
 const btn = (label, kind = "", icon = null) => `<span class="btn ${kind}">${icon ? fa(icon) : ""}${label ? esc(label) : ""}</span>`;
+const menuBtn = (label, kind = "") => `<span class="btn ${kind}" style="gap:4px">${esc(label)}${fa("caret-down")}</span>`;
 const iconBtn = (icon, kind = "") => `<span class="btn icon ${kind}">${fa(icon)}</span>`;
 const jobIcon = (code, size) => `<img class="job" src="icons/${G.jobs[code].icon}.png" width="${size}" height="${size}" title="${G.jobs[code].name}">`;
 const jobsIcons = (jobs, size) => `<span class="jobs">${G.icons[jobs.join("/")].map(t => `<img class="job" src="icons/${t.icon}.png" width="${size}" height="${size}">`).join("")}</span>`;
@@ -233,7 +234,7 @@ const footer = matches => `<div class="sep"></div><div class="row">${btn("Call i
 const attention = items => `<div class="attn">${items.map(({ title, changes, buttons }) => `<div class="item"><div class="grow"><span class="orange">${title}</span>
     <ul>${changes.map(c => `<li>${c}</li>`).join("")}</ul></div><div class="acts">${buttons}</div></div>`).join("")}</div>`;
 
-const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${btn("Change ▾")}<span style="width:8px"></span>${check("Private listing, with this password", false)}` : ""}</div>`;
+const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}<span style="width:8px"></span>${check("Private listing, with this password", false)}` : ""}</div>`;
 
 // The saved parties' members to hold each open slot for in one click: the job shown, their name, and how many more there are.
 const QUICK = {
@@ -270,7 +271,7 @@ function recruitmentBody(hold, unnamed = false, needs = null) {
     ${section("Pending registrations", chip(String(R.pending.length), "violet"))}
     <table>${R.pending.map((p, i) => `<tr class="${i % 2 ? "alt" : ""}">
       <td>${member(p.job, p.name, null, 22)}</td><td style="width:70px" class="violet">${p.label}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
-      <td style="width:190px"><span class="row tight">${btn("Accept", "accept")}${btn("Decline ▾", "decline")}</span></td></tr>`).join("")}</table>
+      <td style="width:190px"><span class="row tight">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>
     ${section("Party", chip(`${counts.in} in`, "green") + chip(`${counts.reserved} reserved`, "yellow") + chip(`${counts.open} open`, "grey"))}
     ${slotTable("Taken by", taken, hold, unnamed)}
     <div style="height:4px"></div>
@@ -567,11 +568,11 @@ function partiesWindow(editor, height, footerText = `<span class="dim">Changes g
     <div style="display:flex;gap:6px;flex:1;min-height:0">
       <div class="framed" style="width:210px;flex:none;display:flex;flex-direction:column;gap:4px;line-height:normal">${partiesList()}</div>
       <div class="framed" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;line-height:normal">
-        <div class="row"><span>Static</span>${roleChip("Owner")}<span class="grow"></span><span id="share">${btn("Shared with 2…")}</span>${btn("Party ▾")}</div>
+        <div class="row"><span>Static</span>${roleChip("Owner")}<span class="grow"></span><span id="share">${btn("Shared with 2…")}</span>${iconBtn("pen")}<span id="delete">${iconBtn("trash-can")}</span></div>
         ${partyMembers()}${editor}
       </div>
     </div>
-    <div class="row">${footerText}<span class="grow"></span>${iconBtn("rotate")}</div>`);
+    <div class="row">${footerText}<span class="grow"></span>${iconBtn("up-right-from-square")}${iconBtn("rotate")}</div>`);
 }
 
 const partyMembers = () => MEMBERS.map(m => `<div class="row" style="min-height:28px">
@@ -593,6 +594,16 @@ function memberEditor() {
       <div class="row">${label("Position")}<span id="position">${combo("Anywhere", 120)}</span></div>
       <div class="row">${btn("Save", "primary")}${btn("Cancel")}</div>
     </div>`;
+}
+
+/** Asks before deleting the party, in the popup of its button. */
+function deletePopup() {
+  const r = document.getElementById("delete").getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  pop.style.cssText = `width:320px;left:${r.right - 320}px;top:${r.bottom + 2}px`;
+  pop.innerHTML = `<span class="orange wrap">Delete Static for everyone who has it? This can't be undone.</span><div class="row">${btn("Delete it", "decline")}${btn("Cancel")}</div>`;
+  document.body.appendChild(pop);
 }
 
 /** Who has the party, in the popup of its button. */
@@ -832,6 +843,10 @@ switch (shot) {
       sharingPopup();
       tipBelow("makelink", "Nobody is looked up: you send the link yourself, and whoever opens it joins, on the website or in the plugin.");
     });
+    break;
+  case "parties-delete":
+    stage.innerHTML = partiesWindow(`<div class="row">${btn("Add someone")}</div>`, 340);
+    document.fonts.ready.then(deletePopup);
     break;
   case "friends":
     stage.innerHTML = importWindow(590, importPicker(FRIENDS, { all: "Select all (8)", button: "Import 6", unnamed: "1 friend is left out: the game has no name or home world for them." }));
