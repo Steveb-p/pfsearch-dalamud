@@ -89,14 +89,18 @@ public sealed class RecruitmentDraft
     /// <summary>Ids of the members of <see cref="SavedPartyToHold"/> coming.</summary>
     public IReadOnlySet<int> Coming { get; private set; } = new HashSet<int>();
 
-    /// <summary>Who each held seat is held for.</summary>
+    /// <summary>Ids of those not coming whose seat is kept for a guest; the others' is open to anyone.</summary>
+    public IReadOnlySet<int> Guests { get; private set; } = new HashSet<int>();
+
+    /// <summary>Whose seat each held one is, and what it's for.</summary>
     public SavedPartyPlacement Placement { get; private set; } = SavedPartyPlacement.None(0);
 
     /// <summary>
     /// Holds the seats for members of <paramref name="party"/> (null: for whoever plays their jobs): those in
-    /// <paramref name="coming"/>, or everyone not in the game's party already when it's null.
+    /// <paramref name="coming"/>, or everyone not in the game's party already when it's null. The seat of someone not
+    /// coming is open to anyone, or held for a guest when they're in <paramref name="guests"/>.
     /// </summary>
-    public void HoldFor(SavedParty? party, IEnumerable<int>? coming = null)
+    public void HoldFor(SavedParty? party, IEnumerable<int>? coming = null, IEnumerable<int>? guests = null)
     {
         this.SavedParty = party;
         if (party == null)
@@ -104,6 +108,7 @@ public sealed class RecruitmentDraft
             this.SavedPartyInParty = [];
             this.SavedPartyToHold = [];
             this.Coming = new HashSet<int>();
+            this.Guests = new HashSet<int>();
             this.Placement = SavedPartyPlacement.None(this.HeldSlots.Count);
             return;
         }
@@ -118,11 +123,20 @@ public sealed class RecruitmentDraft
         this.SavedPartyToHold = SavedPartyHolds.NotInParty(party, inParty);
         this.SavedPartyInParty = party.Members.Except(this.SavedPartyToHold).ToList();
         this.Coming = (coming ?? this.SavedPartyToHold.Select(m => m.Id)).Where(id => this.SavedPartyToHold.Any(m => m.Id == id)).ToHashSet();
-        this.Placement = SavedPartyHolds.Place(this.HeldSlots, this.SavedPartyToHold.Where(m => this.Coming.Contains(m.Id)).ToList());
+        this.Guests = (guests ?? []).Where(id => !this.Coming.Contains(id) && this.SavedPartyToHold.Any(m => m.Id == id)).ToHashSet();
+        var away = this.SavedPartyToHold.Where(m => !this.Coming.Contains(m.Id)).ToList();
+        this.Placement = SavedPartyHolds.Place(
+            this.HeldSlots,
+            this.SavedPartyToHold.Where(m => this.Coming.Contains(m.Id)).ToList(),
+            away.Where(m => this.Guests.Contains(m.Id)).ToList(),
+            away.Where(m => !this.Guests.Contains(m.Id)).ToList());
     }
 
     /// <summary>Who held seat <paramref name="index"/> is held for, or null for whoever plays its jobs.</summary>
-    public SavedPartyHold? HeldFor(int index) => index < this.Placement.Holds.Count ? this.Placement.Holds[index] : null;
+    public SavedPartyHold? HeldFor(int index) => this.SeatOf(index) is { Use: SeatUse.Coming } hold ? hold : null;
+
+    /// <summary>Whose seat held seat <paramref name="index"/> is, coming or not, or null when it's nobody's.</summary>
+    public SavedPartyHold? SeatOf(int index) => index < this.Placement.Holds.Count ? this.Placement.Holds[index] : null;
 
     /// <summary>The job your slot takes and where it came from (your seat in the listing, or your current job).</summary>
     public SeatJob? LeaderSeatJob { get; }
@@ -361,7 +375,7 @@ public sealed class RecruitmentDraft
     private SlotRequest HeldRequest(HeldDraftSlot slot, int index)
         => this.HeldFor(index) is { } hold
             ? new SlotRequest(hold.Jobs.ToList(), this.HeldLabel(index), true, hold.Member.Name, hold.Member.World)
-            : new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index), true);
+            : new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index), this.SeatOf(index) is not { Use: SeatUse.Open });
 
     /// <summary>
     /// What the website's <c>/recruitments/new?draft=</c> form is prefilled with: the request body, but with the

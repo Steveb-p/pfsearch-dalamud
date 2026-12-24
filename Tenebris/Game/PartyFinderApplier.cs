@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
@@ -55,6 +56,7 @@ internal sealed class PartyFinderApplier : IDisposable
     private readonly ICondition condition;
     private readonly IPluginLog log;
     private readonly Configuration config;
+    private readonly GameLookups gameData;
     private readonly Func<ApplyContext?> contextProvider;
     private readonly Action<ApplyContext> onApplied;
     private readonly object gate = new();
@@ -72,6 +74,7 @@ internal sealed class PartyFinderApplier : IDisposable
         ICondition condition,
         IPluginLog log,
         Configuration config,
+        GameLookups gameData,
         Func<ApplyContext?> contextProvider,
         Action<ApplyContext> onApplied)
     {
@@ -80,6 +83,7 @@ internal sealed class PartyFinderApplier : IDisposable
         this.condition = condition;
         this.log = log;
         this.config = config;
+        this.gameData = gameData;
         this.contextProvider = contextProvider;
         this.onApplied = onApplied;
     }
@@ -179,17 +183,17 @@ internal sealed class PartyFinderApplier : IDisposable
 
             await Task.Delay(PartyFinderUi.SettleMs, ct).ConfigureAwait(false);
 
-            var write = await this.framework.RunOnFrameworkThread(() => this.WriteSlots(editing)).ConfigureAwait(false);
+            var write = await this.framework.RunOnFrameworkThread(() => this.WriteSlots(editing, posting: !pre.Recruiting)).ConfigureAwait(false);
             if (write.Error != null)
             {
                 this.Finish(ApplyState.Failed, write.Error + " Nothing was submitted; the Recruitment Criteria window is still open.");
                 return;
             }
 
-            if (!this.config.AutoSubmit || write.NeedsReview)
+            if (!this.config.AutoSubmit || write.Review != null)
             {
                 this.Finish(ApplyState.NeedsLeader,
-                    (write.NeedsReview ? "No duty is selected in the Recruitment Criteria window. " : "")
+                    (write.Review is { } review ? review + " Pick the duty there. " : "")
                     + "The slots are written: check the window and press Recruit Members yourself; the plugin compares the listing with the recruitment once it's up.");
                 return;
             }
@@ -421,44 +425,46 @@ internal sealed class PartyFinderApplier : IDisposable
         return false;
     }
 
-    /// <param name="Password">The raw password value written (private mode), or null to leave the game's as it is.</param>
+    /// <param name="Review">What the leader has to put right in the window before it's posted.</param>
+    /// <param name="Password">The raw password value written (a private listing), or null to leave the game's as it is.</param>
     private sealed record WriteResult(
         string? Error,
         ApplyContext? Context,
         SeatLayoutPlan? Plan,
-        bool NeedsReview,
+        string? Review,
         ushort? Password = null);
 
-    private unsafe WriteResult WriteSlots(bool editing)
+    /// <param name="posting">No listing was up: the window has whatever was last recruited for, so its duty is checked too.</param>
+    private unsafe WriteResult WriteSlots(bool editing, bool posting)
     {
         var addon = GameUi.GetReadyAddon(this.gameGui, PartyFinderUi.ConditionAddon);
         if (addon == null)
         {
-            return new WriteResult("The Recruitment Criteria window closed.", null, null, false);
+            return new WriteResult("The Recruitment Criteria window closed.", null, null, null);
         }
 
         var agent = AgentLookingForGroup.Instance();
         if (agent == null)
         {
-            return new WriteResult("The Party Finder agent isn't available.", null, null, false);
+            return new WriteResult("The Party Finder agent isn't available.", null, null, null);
         }
 
         var context = this.contextProvider();
         if (context == null)
         {
-            return new WriteResult("The recruitment or party is no longer available.", null, null, false);
+            return new WriteResult("The recruitment or party is no longer available.", null, null, null);
         }
 
         var info = &agent->StoredRecruitmentInfo;
         if (info->NumberOfGroups > 1)
         {
-            return new WriteResult("This is an alliance listing; only normal parties are supported.", null, null, false);
+            return new WriteResult("This is an alliance listing; only normal parties are supported.", null, null, null);
         }
 
         int seatCount = info->NumberOfSlotsInMainParty;
         if (seatCount is < 1 or > SeatLayoutPlanner.MaxSeats)
         {
-            return new WriteResult($"The window reports {seatCount} party seats. Pick the duty first, then press Apply again.", null, null, false);
+            return new WriteResult($"The window reports {seatCount} party seats. Pick the duty first, then press Apply again.", null, null, null);
         }
 
         // Which seats the game has put party members in. Ignore ids that aren't in the party any more.
@@ -478,31 +484,25 @@ internal sealed class PartyFinderApplier : IDisposable
 
         if (!plan.IsValid)
         {
-            return new WriteResult(string.Join(" ", plan.Errors), context, plan, false);
+            return new WriteResult(string.Join(" ", plan.Errors), context, plan, null);
         }
 
-        // Private (the private mode, or only reserved members left to join): the recruitment's password, as ticking
-        // Private and typing it in this window would set it. Public again once a slot is open for anyone, if it was
-        // private with that password.
+        // Made private while only reserved members are left to join, as ticking Private in this window would. Otherwise
+        // private or not is the leader's choice, and a private one gets the recruitment's password.
         ushort? password = null;
-        var wantPrivate = this.config.PrivateWithPassword || context.Result.LetInReserved;
+        var wantPrivate = context.Result.LetInReserved || PartyFinderUi.DecodePassword(info->Password).IsPrivate;
         if (wantPrivate && context.Recruitment.Password is { } wanted)
         {
             password = PartyFinderUi.EncodePassword(wanted, out var passwordError);
             if (password == null)
             {
-                return new WriteResult(passwordError, context, plan, false);
+                return new WriteResult(passwordError, context, plan, null);
             }
         }
         else if (context.Result.LetInReserved)
         {
             return new WriteResult("Only reserved members are left to join, through a private listing with the recruitment's password, and it has none. "
-                                   + "Generate or set one in the pfsear.ch window first.", context, plan, false);
-        }
-        else if (context.Result.Slots.Any(s => s.Kind == SlotKind.Open)
-                 && ListingPassword.ToNumber(context.Recruitment.Password) is { } current && info->Password == current)
-        {
-            password = PartyFinderUi.PasswordNotPrivate;
+                                   + "Generate or set one in the pfsear.ch window first.", context, plan, null);
         }
 
         var before = Enumerable.Range(0, seatCount).Select(i => PartyFinderSlotMask.ToHex(info->SlotFlags[i])).ToList();
@@ -510,7 +510,7 @@ internal sealed class PartyFinderApplier : IDisposable
         if (password is { } raw)
         {
             info->Password = raw;
-            this.Step(raw == PartyFinderUi.PasswordNotPrivate ? "Public: a slot is open for anyone." : "Private, with the recruitment's password.");
+            this.Step("Private, with the recruitment's password.");
         }
 
         this.Step($"Seats before: {string.Join(", ", before)}");
@@ -537,8 +537,18 @@ internal sealed class PartyFinderApplier : IDisposable
             }
         }
 
-        var needsReview = !editing && info->SelectedDutyId == 0;
-        return new WriteResult(null, context, plan, needsReview, password);
+        return new WriteResult(null, context, plan, editing ? null : this.DutyToReview(info, context.Recruitment, posting), password);
+    }
+
+    private unsafe string? DutyToReview(AgentLookingForGroup.RecruitmentSub* info, Recruitment recruitment, bool posting)
+    {
+        if (info->SelectedDutyId == 0)
+        {
+            return "No duty is selected in the Recruitment Criteria window.";
+        }
+
+        var dutyType = *((byte*)info + PartyFinderUi.DutyTypeOffset);
+        return posting ? ListingDuty.Mismatch(dutyType, info->SelectedDutyId, this.gameData.Duty(dutyType, info->SelectedDutyId).Name, recruitment.Duty) : null;
     }
 
     private unsafe string? Submit(WriteResult write)

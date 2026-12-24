@@ -33,7 +33,8 @@ public static class SavedPartyListing
     /// <param name="coming">Ids of the members coming; null for everyone.</param>
     /// <param name="party">Everyone in the game's party, the leader included, with their current jobs.</param>
     /// <param name="seatCount">The listing's seats.</param>
-    public static SavedPartyListingPlan Plan(SavedParty saved, IEnumerable<int>? coming, IReadOnlyList<PartyMember> party, int seatCount)
+    /// <param name="guests">Ids of the members not coming whose seat is omitted for a guest instead of open.</param>
+    public static SavedPartyListingPlan Plan(SavedParty saved, IEnumerable<int>? coming, IReadOnlyList<PartyMember> party, int seatCount, IEnumerable<int>? guests = null)
     {
         var toHold = SavedPartyHolds.NotInParty(saved, party.Select(m => new CharacterName(m.Name, m.World)));
         var inParty = saved.Members.Except(toHold).ToList();
@@ -64,7 +65,7 @@ public static class SavedPartyListing
                 ["Your party's jobs don't fit the standard setup (two tanks, a pure and a shield healer, two melee, a physical ranged and a caster), so its seats can't be set up from a saved party."]);
         }
 
-        var placement = SavedPartyHolds.Place(left, comingMembers);
+        var placement = SavedPartyHolds.Place(left, comingMembers, toHold.Except(comingMembers).Where(m => guests?.Contains(m.Id) == true).ToList());
         var slots = new List<DesiredSlot>();
         foreach (var member in party)
         {
@@ -85,6 +86,15 @@ public static class SavedPartyListing
             var hold = placement.Holds[i];
             slots.Add(hold == null
                 ? new DesiredSlot { Position = slots.Count, Kind = SlotKind.Open, AcceptedJobs = left[i].Jobs, Mask = PartyFinderSlotMask.ForJobs(left[i].Jobs) }
+                : hold.Use == SeatUse.Guest ? new DesiredSlot
+                {
+                    Position = slots.Count,
+                    Kind = SlotKind.Reserved,
+                    AcceptedJobs = left[i].Jobs,
+                    Mask = PartyFinderSlotMask.Omitted,
+                    MemberJob = left[i].Jobs[0],
+                    MemberFlexJobs = left[i].Jobs.Skip(1).ToList(),
+                }
                 : new DesiredSlot
                 {
                     Position = slots.Count,

@@ -21,7 +21,7 @@ public class ListingDutyTests
 
         Assert.Equal(1006, duty.ContentFinderConditionId);
         Assert.Equal("Futures Rewritten (Ultimate)", duty.Name);
-        Assert.Contains("1006", duty.Explanation);
+        Assert.Empty(duty.Explanation);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class ListingDutyTests
 
         Assert.Equal(4321, duty.ContentFinderConditionId);
         Assert.Null(duty.Name);
-        Assert.Contains("sent as it is", duty.Explanation);
+        Assert.Contains("doesn't name", duty.Explanation);
     }
 
     [Fact]
@@ -65,7 +65,8 @@ public class ListingDutyTests
         Assert.False(looked);
         Assert.Null(duty.ContentFinderConditionId);
         Assert.Null(duty.Name);
-        Assert.Contains("sent without a duty", duty.Explanation);
+        Assert.Contains("opened without a duty", duty.Explanation);
+        Assert.DoesNotContain("type", duty.Explanation);
     }
 }
 

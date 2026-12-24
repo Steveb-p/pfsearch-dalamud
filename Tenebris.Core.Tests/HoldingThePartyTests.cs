@@ -111,7 +111,7 @@ public class StandardHoldsTests
     }
 }
 
-/// <summary>Syncing a private listing: its open seats are for whoever has the password, so tenebris holds them.</summary>
+/// <summary>Syncing a private listing: private is about who can join in game, so its open seats are open slots.</summary>
 public class PrivateListingSyncTests
 {
     private const ulong LeaderId = 0xAAAA;
@@ -134,46 +134,26 @@ public class PrivateListingSyncTests
     ], "");
 
     [Fact]
-    public void ItsOpenSeatsAreSentAsHeld()
+    public void ItsOpenSeatsAreSentAsOpen()
     {
-        var draft = SyncDraftBuilder.Build(PrivateListing(), [Leader, Member], 0, privateListing: true);
+        var draft = SyncDraftBuilder.Build(PrivateListing(), [Leader, Member], 0);
 
         Assert.True(draft.CanSend);
         Assert.Equal(2, draft.Seats.Count(s => s.Occupant != null));
-        Assert.All(draft.Seats.Skip(2), s => Assert.Null(s.Open));
-        Assert.Equal([TestData.Tanks, TestData.Tanks, TestData.PureHealers, TestData.Melee, TestData.Ranged, TestData.Casters], draft.Seats.Skip(2).Select(s => s.Held!));
+        Assert.Equal([TestData.Tanks, TestData.Tanks, TestData.PureHealers, TestData.Melee, TestData.Ranged, TestData.Casters], draft.Seats.Skip(2).Select(s => s.Open!));
         Assert.Equal(
-            """{"held":["WHM","AST"],"label":"H1"}""",
+            """{"open":["WHM","AST"],"label":"H1"}""",
             JsonSerializer.Serialize(draft.Seats[4], TenebrisJson.Options));
     }
 
     [Fact]
-    public void ThoseOpenForSomeoneTenebrisKeepsAreLeftOutWhateverTheCount()
+    public void ThoseOpenForSomeoneTenebrisKeepsAreLeftOut()
     {
-        var draft = SyncDraftBuilder.Build(PrivateListing(), [Leader, Member], 1, reservedJobs: [PartyFinderSlotMask.ForJobs(["WAR"])], privateListing: true);
+        var draft = SyncDraftBuilder.Build(PrivateListing(), [Leader, Member], 1, reservedJobs: [PartyFinderSlotMask.ForJobs(["WAR"])]);
 
         Assert.True(draft.CanSend);
         Assert.Equal(7, draft.Seats.Count);
-        Assert.Equal(1, draft.Seats.Count(s => s.Held is ["PLD", "WAR", "DRK", "GNB"]));
-    }
-
-    [Fact]
-    public void APublicListingsSeatsStayOpen()
-        => Assert.All(SyncDraftBuilder.Build(PrivateListing(), [Leader, Member], 0).Seats.Skip(2), s => Assert.Null(s.Held));
-
-    [Fact]
-    public void TenebrisIsOutOfDateWhileItHasSlotsOpenThatAPrivateListingHolds()
-    {
-        var recruitment = TestData.OpenRecruitment();
-        var party = new List<PartyMember> { TestData.LeaderInParty() };
-        var result = Reconciler.Compute(recruitment, party);
-
-        var stale = TenebrisFreshness.Compare(recruitment, result, heldListing: true).Changes;
-
-        Assert.Equal(7, stale.Count(c => c.Kind == StaleKind.OpenInPrivateListing));
-        Assert.Equal("The WHM/AST slot is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password",
-            stale.First(c => c.Position == 2).Description);
-        Assert.DoesNotContain(TenebrisFreshness.Compare(recruitment, result).Changes, c => c.Kind == StaleKind.OpenInPrivateListing);
+        Assert.Equal(1, draft.Seats.Count(s => s.Open is ["PLD", "WAR", "DRK", "GNB"]));
     }
 
     [Fact]
@@ -194,6 +174,5 @@ public class PrivateListingSyncTests
 
         Assert.True(result.LetInReserved);
         Assert.Equal(held.Select(PartyFinderSlotMask.ForJobs), result.Slots.Where(s => s.IsLetIn).Select(s => s.Mask));
-        Assert.DoesNotContain(TenebrisFreshness.Compare(recruitment, result, heldListing: true).Changes, c => c.Kind == StaleKind.OpenInPrivateListing);
     }
 }

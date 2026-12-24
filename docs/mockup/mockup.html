@@ -246,7 +246,7 @@ const footer = matches => `<div class="sep"></div><div class="row">${btn("Call i
 const attention = items => `<div class="attn">${items.map(({ title, changes, buttons }) => `<div class="item"><div class="grow"><span class="orange">${title}</span>
     <ul>${changes.map(c => `<li>${c}</li>`).join("")}</ul></div><div class="acts">${buttons}</div></div>`).join("")}</div>`;
 
-const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}<span style="width:8px"></span>${check("Private listing, with this password", false)}` : ""}</div>`;
+const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}` : ""}</div>`;
 
 // The saved parties' members to hold each open slot for in one click: the job shown, their name, and how many more there are.
 const QUICK = {
@@ -294,6 +294,11 @@ function recruitmentsWindow({ search = "", shown = 0, over = null } = {}) {
     <div class="sep"></div><div class="row"><span class="dim">${search ? `${rows.length} of ${LED.length}` : ""}</span><span class="grow"></span>${btn("Plan another on pfsear.ch", "", "up-right-from-square")}</div>`);
 }
 
+const WAITING = [{ job: "PCT", name: "Bram Ashford@Lich", slot: "R2 (BLM/SMN/RDM/PCT)", asked: "12 min ago" }];
+const waitingRows = () => `<div class="row"><span>Waiting without a slot (${WAITING.length})</span><span class="dim">· a sync removed the slot they asked for</span></div>
+    <table>${WAITING.map(p => `<tr><td>${member(p.job, p.name, null, 22)}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
+      <td style="width:360px"><span class="row tight" style="flex-wrap:nowrap">${combo(p.slot, 190)}${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>`;
+
 function recruitmentBody(hold, unnamed = false, needs = null) {
   return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${linkButtons()}</div>
     <div class="grey wrap">${esc(R.details)}</div>
@@ -303,6 +308,7 @@ function recruitmentBody(hold, unnamed = false, needs = null) {
     <table>${R.pending.map((p, i) => `<tr class="${i % 2 ? "alt" : ""}">
       <td>${member(p.job, p.name, null, 22)}</td><td style="width:70px" class="violet">${p.label}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
       <td style="width:190px"><span class="row tight">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>
+    ${shot === "waiting" ? waitingRows() : ""}
     ${section("Party", chip(`${counts.in} in`, "green") + chip(`${counts.reserved} reserved`, "yellow") + chip(`${counts.open} open`, "grey"))}
     ${slotTable("Taken by", taken, hold, unnamed)}
     <div style="height:4px"></div>
@@ -332,7 +338,7 @@ function noRecruitment() {
     <span class="grey">Uses your own listing, read from the game.</span></div>`;
 }
 
-function compactPanel() {
+function compactPanel(needs = "") {
   const rows = [...taken, ...open];
   return win("pfsear.ch · 2 pending", 330, null, `
     <div class="row"><span class="h1">${esc(R.title)}</span></div>
@@ -341,7 +347,7 @@ function compactPanel() {
       <span class="dim">${counts.in} in · ${counts.reserved} reserved · ${counts.open} open</span></div>
     <table>${rows.map((s, i) => `<tr class="${i % 2 ? "alt" : ""}">
       <td style="height:24px;white-space:nowrap;overflow:hidden;max-width:0">${s.name
-        ? `<span class="row tight" style="flex-wrap:nowrap">${jobEditable(s) ? withJobDrop(s, s.name.split("@")[0]) : member(s.job, s.name.split("@")[0], s.color, 18)}${s.status === "In party" ? "" : `<span class="dim">${s.status.toLowerCase()}</span>`}${swapBtn(s.name)}</span>`
+        ? `<span class="row tight" style="flex-wrap:nowrap">${jobEditable(s) ? withJobDrop(s, s.name.split("@")[0]) : member(s.job, s.name.split("@")[0], s.color, 18)}${swapBtn(s.name)}</span>`
         : `<span class="row tight">${jobsIcons(s.jobs, 18)}<span class="dim">open</span></span>`}</td>
       <td style="width:12px">${dot(s.status === "Open" ? "muted" : s.color)}</td>
       <td style="width:58px">${combo(s.label, 54)}</td>
@@ -349,9 +355,13 @@ function compactPanel() {
     <div class="sep"></div>
     <div class="row"><span>Pending</span>${chip("2", "violet")}</div>
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
+    ${needs}
     <div class="sep"></div>
     <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("copy")}${iconBtn("rotate")}<span class="dim">8 s ago</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
 }
+
+const DIFFERS = `<div class="sep"></div><div class="row tight">${dot("orange")}<span>Listing and recruitment differ (2)</span></div>
+    <div id="apply" style="display:grid">${btn("Apply to Party Finder", "primary mid")}</div><div style="display:grid">${btn("Update pfsear.ch instead", "primary mid")}</div>`;
 
 function listingWindow() {
   const role = { H2: ["healer", 62582], R1: ["dps", 62583], R2: ["dps", 62583] };
@@ -441,6 +451,40 @@ function swapPopup() {
   cursorAt(r.left + 14, r.top + 10);
 }
 
+/** A question in the middle of the window, over the rest of it dimmed. */
+function modal(title, width, inner) {
+  const over = document.querySelector("#stage > .win:last-child").getBoundingClientRect();
+  const dim = document.createElement("div");
+  dim.style.cssText = `position:absolute;left:${over.left}px;top:${over.top}px;width:${over.width}px;height:${over.height}px;background:rgba(0,0,0,.45);z-index:4`;
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  pop.style.cssText = `width:${width}px;padding:0 0 10px`;
+  pop.innerHTML = `<div class="title"><span>${title}</span><span class="grow"></span><span class="x">✕</span></div><div style="padding:0 12px;display:flex;flex-direction:column;gap:6px">${inner}</div>`;
+  document.body.append(dim, pop);
+  const size = pop.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(over.left + (over.width - size.width) / 2, innerWidth - size.width - 8)) + "px";
+  pop.style.top = over.top + (over.height - size.height) / 2 + "px";
+}
+
+const syncQuestion = () => modal("Update pfsear.ch?", 444, `<span class="wrap">The recruitment would take over the seats of your listing:</span>
+    <span class="wrap">• R2 would take BLM/SMN/RDM instead of BLM/SMN/RDM/PCT</span>
+    <span class="orange wrap" style="padding-left:14px">Bram Ashford@Lich asked for it, and would wait without a slot.</span>
+    <span class="wrap">• H2 (SCH/SGE) would be removed</span>
+    <span class="orange wrap" style="padding-left:14px">Luna Starfall@Phoenix asked for it, and would wait without a slot.</span>
+    <div class="row tight" style="margin-top:4px">${btn("Apply to Party Finder instead", "primary")}${btn("Update pfsear.ch", "decline")}${btn("Cancel")}</div>`);
+
+/** Taking someone off the blacklist, asked in the popup of its ×. */
+function unblacklistPopup() {
+  const r = document.getElementById("remove-1").getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  pop.innerHTML = `<span>Take Erahn Vae off your blacklist on pfsear.ch?</span><div class="row">${btn("Take them off", "decline")}${btn("Cancel")}</div>`;
+  document.body.appendChild(pop);
+  pop.style.left = Math.min(r.left + 14, innerWidth - pop.getBoundingClientRect().width - 8) + "px";
+  pop.style.top = (r.bottom + 2) + "px";
+  cursorAt(r.left + 12, r.top + 10);
+}
+
 /** Points at a friend in the popup, once the fonts are in. */
 function pointAtFriend(name, tip) {
   document.fonts.ready.then(() => {
@@ -482,18 +526,22 @@ const HELD = [
 ];
 const HELD_SUMMARY = "2 tanks, a pure healer, a melee, a physical ranged and a caster";
 
-// The saved party "Static": Avis, Ann and a healer coming, Bob not (a guest takes his seat).
+// The saved party "Static": Avis, Ann and a healer coming, Bob not.
 const STATIC = [
   { name: "Avis Nim", jobs: "GNB, then WAR", coming: true }, { name: "Ann Smith", jobs: "SGE, then BRD, BLM, DRG", coming: true },
   { name: "WHM", jobs: "WHM", coming: true }, { name: "Bob", jobs: "PCT", coming: false },
 ];
 const HELD_FOR = [null, { jobs: ["GNB", "WAR"], who: "Avis Nim@Shiva" }, { jobs: ["WHM"], who: "someone on WHM" }, null, { jobs: ["BRD"], who: "Ann Smith@Odin" }, null];
 
+// What becomes of the seat of someone not coming.
+const awaySeat = guest => `<span style="display:flex">${radio("Open to anyone", !guest)}</span><span id="away-guest" style="display:flex">${radio("Kept for a guest", guest)}</span>`;
+
 function holdFor() {
   const indent = inner => `<div style="padding-left:104px">${inner}</div>`;
   return `<div class="row"><span class="dim" style="width:96px;flex:none">Hold for</span><span id="holdfor">${combo("Static", 260)}</span>${btn("Manage…", "small")}</div>
     ${indent(`<span class="grey">In the party already: Tessa Ulmo@Twintania.</span>
-    <div class="row"><span>Coming:</span>${STATIC.map(m => `<span id="coming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span>`).join("")}</div>`)}`;
+    <div class="row"><span>Coming:</span>${STATIC.map(m => `<span id="coming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span>`).join("")}</div>
+    <div class="row"><span class="dim">Bob's seat:</span>${awaySeat(false)}</div>`)}`;
 }
 
 function openPreview(answer, party = false, needsJob = false) {
@@ -509,27 +557,24 @@ function openPreview(answer, party = false, needsJob = false) {
       `<tr class="alt line"><td></td><td><span class="row" style="min-height:0">${jobDrop(null, 22, "job-needed")}<span class="orange">pick their job</span></span></td><td>Rowan Quill@Ragnarok</td></tr>`] : []),
     ...(answer === true ? HELD.map((h, i) => party && HELD_FOR[i]
       ? row(h.label, HELD_FOR[i].jobs.length === 1 ? jobIcon(HELD_FOR[i].jobs[0], 22) : jobsIcons(HELD_FOR[i].jobs, 22), `<span class="yellow">held for ${esc(HELD_FOR[i].who)}</span>`, i)
-      : row(h.label, jobsIcons(h.jobs, 22), `<span class="yellow">held</span>`, i)) : []),
+      : row(h.label, jobsIcons(h.jobs, 22), party && h.label === "R2" ? `<span class="dim" id="away-row">open</span>` : `<span class="yellow">held</span>`, i)) : []),
   ];
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
     : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
-  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 840 : 760) : 600, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 800 : 710) : 580, `
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
       <span class="grey">Read from your own listing. Nothing is sent until you press Open recruitment.</span>
       ${formRow("Title", `<span class="input grow">Futures Rewritten (Ultimate)</span>`)}
-      ${indent(`<span class="dim">Prefilled from the duty, or the comment's first line.</span>`)}
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
-      ${indent(`<span class="grey">ContentFinderCondition 1006.</span>`)}
-      ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>${chip("pfsear.ch character #3", "green")}`)}
+      ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>`)}
       ${formRow("Start", `${check("Not before", false)}<span class="dim">any time</span>`)}
       ${formRow("Notes", `<span class="input grow" style="height:64px;align-items:flex-start;padding-top:4px">Static night: one melee short.</span>`)}
-      ${indent(`<span class="dim">Prefilled from the listing's comment.</span>`)}
       ${section("Slots", "", "positions are optional")}
       <span ${needsJob ? "hidden" : ""} class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
-      <div class="row" style="gap:16px;${needsJob ? "display:none" : ""}"><span id="hold-yes">${radio("Yes, hold them", answer === true)}</span>${radio("No, open it as it is", answer === false)}</div>
+      <div class="row" style="gap:16px;${needsJob ? "display:none" : ""}"><span id="hold-yes" style="display:flex">${radio("Yes, hold them", answer === true)}</span><span style="display:flex">${radio("No, open it as it is", answer === false)}</span></div>
       ${party ? holdFor() : ""}
       <table><tr><th>Position</th><th>Takes</th><th>Who</th></tr>${rows.join("")}</table>
     </div>
@@ -568,11 +613,10 @@ function openFound() {
     <div class="row">${btn("Cancel")}</div>`);
 }
 
-const PRIVATE = [
-  { title: "Your listing differs from the recruitment", buttons: APPLY + btn("Open your listing", "", "users"), changes: [
-    `The listing is still private with the recruitment's password ${R.password}, but a slot is open for anyone: make it public, or update pfsear.ch from the game to hold it for whoever has the password`] },
-  { title: "pfsear.ch is behind the game", buttons: UPDATE, changes: ["H2 (SCH/SGE)", "R1 (BRD/MCH/DNC)", "R2 (BLM/SMN/RDM/PCT)"]
-    .map(n => `${n} is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password`) },
+// Someone corrected the recruitment: which of the two is right only the leader knows.
+const EITHER = [
+  { title: "Your listing differs from the recruitment", buttons: APPLY + btn("Update pfsear.ch instead", "primary") + btn("Open your listing", "", "users"),
+    changes: ["H2: open for SCH/SGE, but the listing's seat takes PLD/WAR/DRK/GNB"] },
 ];
 
 // ---- Setting the listing's seats up for a saved party, beside Recruitment Criteria --------------------------------------
@@ -587,17 +631,16 @@ function criteriaWindow() {
 function savedPartyPanel() {
   const seats = [
     ["MT", "open for PLD/WAR/DRK/GNB"], ["OT", "omitted for Avis Nim@Shiva", "yellow"], ["H1", "omitted for someone on WHM", "yellow"],
-    ["M1", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["M2", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["R1", "omitted for Ann Smith@Odin", "yellow"], ["R2", "open for BLM/SMN/RDM/PCT"],
+    ["M1", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["M2", "open for MNK/DRG/NIN/SAM/RPR/VPR"], ["R1", "omitted for Ann Smith@Odin", "yellow"], ["R2", "omitted for a guest instead of Bob", "yellow"],
   ];
   return win("pfsear.ch", 330, null, `
     <span>No open recruitment.</span>
-    <div class="row tight">${btn("Open from my listing", "primary")}${btn("On pfsear.ch", "", "up-right-from-square")}</div>
-    <div class="row">${btn("Open Party Finder", "", "users")}</div>
+    <div class="row tight">${btn("Open from my listing", "primary disabled")}${btn("On pfsear.ch", "", "up-right-from-square")}</div>
     <div class="sep"></div>
     <span>Set the seats up for a saved party</span>
     <div class="row tight">${combo("Static", 200)}${iconBtn("rotate")}${iconBtn("users")}</div>
     <span class="grey wrap">In the party: Tessa Ulmo@Twintania</span>
-    ${STATIC.map(m => `<div class="row tight" style="min-height:22px"><span id="pcoming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span></div>`).join("")}
+    ${STATIC.map(m => `<div class="row tight" style="min-height:22px"><span id="pcoming-${m.name.split(" ")[0]}">${check(m.name, m.coming)}</span></div>${m.coming ? "" : `<div class="row" style="padding-left:23px;min-height:22px">${awaySeat(true)}</div>`}`).join("")}
     ${seats.map(([pos, text, c]) => `<div class="row tight" style="min-height:20px"><span class="dim" style="width:30px">${pos}</span><span class="${c ?? ""}">${esc(text)}</span></div>`).join("")}
     <div class="row"><span id="write">${btn("Write the seats", "primary")}</span></div>
     <span class="dim">Nothing is posted until you press Recruit Members.</span>
@@ -912,6 +955,25 @@ switch (shot) {
   case "attention":
     stage.innerHTML = mainWindow({ needs: BEHIND });
     break;
+  case "waiting":
+    R.pending.splice(1, 1);
+    stage.innerHTML = mainWindow();
+    break;
+  case "sync-confirm":
+    stage.innerHTML = mainWindow({ needs: [{ ...BEHIND[0], changes: [BEHIND[0].changes[1], "H2: open for SCH/SGE, but the listing leaves the seat out"] }, BEHIND[1]] });
+    document.fonts.ready.then(syncQuestion);
+    break;
+  case "compact-apply":
+    stage.innerHTML = listingWindow() + compactPanel(DIFFERS);
+    break;
+  case "open-done":
+    stage.innerHTML = win("Open a pfsear.ch recruitment from your listing", 640, null, `<span class="green">Recruitment opened. Share its link:</span>
+      ${linkButtons()}<div class="row" style="margin-top:4px">${btn("Show recruitment", "primary")}${btn("Close")}</div>`);
+    break;
+  case "blacklist-remove":
+    stage.innerHTML = importWindow(420, importPicker(BLACKLISTED, { all: "Select all (3)", button: "Import 2", open: "Open Blacklist" }), "blacklist");
+    document.fonts.ready.then(unblacklistPopup);
+    break;
   case "none":
     stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="body" style="display:flex">${noRecruitment()}</div>`, true, true);
     break;
@@ -924,7 +986,7 @@ switch (shot) {
     break;
   case "open-party":
     stage.innerHTML = openPreview(true, true);
-    document.fonts.ready.then(() => tipBelow("coming-Bob", "Bob, on PCT.\nUntick who isn't coming: their seat is held for whoever plays its jobs, such as a guest of yours."));
+    document.fonts.ready.then(() => tipBelow("away-guest", "For someone you bring in their place: the seat stays out of the listing, for whoever plays its jobs."));
     break;
   case "criteria-party":
     stage.innerHTML = criteriaWindow() + savedPartyPanel();
@@ -934,8 +996,8 @@ switch (shot) {
     stage.innerHTML = openFound();
     document.fonts.ready.then(() => tipBelow("join", "You run it with its leaders: accept and decline members, and keep the listing in line with it.\nThe pfsear.ch window follows it from then on."));
     break;
-  case "private-sync":
-    stage.innerHTML = mainWindow({ needs: PRIVATE });
+  case "either-way":
+    stage.innerHTML = mainWindow({ needs: EITHER });
     break;
   case "parties-members":
     stage.innerHTML = partiesWindow(memberEditor(), 740);

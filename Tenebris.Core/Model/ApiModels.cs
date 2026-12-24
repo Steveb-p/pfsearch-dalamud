@@ -603,8 +603,7 @@ public sealed record ListingRecruitment
 }
 
 /// <summary>
-/// One seat: a party member sitting there, open for some jobs, or open for some jobs in a private listing, held for
-/// whoever plays them. Exactly one is set.
+/// One seat: a party member sitting there, or open for some jobs. Exactly one is set.
 /// </summary>
 public sealed record SyncSeat
 {
@@ -614,23 +613,17 @@ public sealed record SyncSeat
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Open { get; init; }
 
-    /// <summary>A seat open in a private listing: tenebris holds its slot for whoever plays these jobs.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<string>? Held { get; init; }
-
     /// <summary>The position the slot this seat ends up as takes, or null to leave it as it is.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Label { get; init; }
 
-    /// <summary>The jobs the seat stands for: the occupant's, or the open or held seat's.</summary>
+    /// <summary>The jobs the seat stands for: the occupant's, or the open seat's.</summary>
     [JsonIgnore]
-    public IReadOnlyList<string> Jobs => this.Occupant != null ? [this.Occupant.Job] : this.Open ?? this.Held ?? [];
+    public IReadOnlyList<string> Jobs => this.Occupant != null ? [this.Occupant.Job] : this.Open ?? [];
 
     public static SyncSeat Seated(Occupant occupant) => new() { Occupant = occupant };
 
     public static SyncSeat OpenFor(IReadOnlyList<string> jobs) => new() { Open = jobs };
-
-    public static SyncSeat HeldFor(IReadOnlyList<string> jobs) => new() { Held = jobs };
 }
 
 /// <summary>The optional body of an accept: the slot to put a registration waiting without one into.</summary>

@@ -40,6 +40,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderApplier applier;
     private readonly PfCallbackLogger callbackLogger;
     private readonly MainWindow mainWindow;
+    private readonly RecruitmentPanels panels;
     private readonly PartyFinderCompanionWindow companionWindow;
     private readonly PeopleWindow peopleWindow;
     private readonly SettingsWindow settingsWindow;
@@ -94,7 +95,7 @@ public sealed class Plugin : IDalamudPlugin
         this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
         this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
         var jobPicks = new JobPicks();
-        this.tracker = new ListingTracker(this.config, this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, jobPicks, this.notifications);
+        this.tracker = new ListingTracker(this.session, partyProvider, listingReader, this.criteriaWatcher, this.listingCapture, gameGui, jobPicks, this.notifications);
         this.fullPartyCloser = new FullPartyCloser(this.config, this.session, this.tracker, partyProvider, condition);
         this.applier = new PartyFinderApplier(
             framework,
@@ -102,6 +103,7 @@ public sealed class Plugin : IDalamudPlugin
             condition,
             log,
             this.config,
+            gameData,
             () =>
             {
                 this.tracker.Update(force: true);
@@ -112,7 +114,7 @@ public sealed class Plugin : IDalamudPlugin
         this.partyFinderOpener = new PartyFinderOpener(framework, gameGui, condition, log, partyProvider, this.listingCapture, () => this.applier.IsBusy);
 
         this.chatGui = chatGui;
-        this.gameSync = new GameSync(this.config, this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks, this.notifications);
+        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         this.listingBrowser = new ListingBrowser(partyFinderGui, this.config, this.session, log);
         this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);
@@ -123,9 +125,9 @@ public sealed class Plugin : IDalamudPlugin
         var friendListReader = new FriendListReader(playerState, gameData);
         var friendPicker = new FriendPicker(this.config, this.SaveConfig, this.session, this.listImport, friendListReader, icons);
         var quickHolds = new QuickHolds(this.session, icons);
-        var panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, friendPicker, quickHolds, this.titleFont);
+        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, friendPicker, quickHolds, this.titleFont);
         var picked = this.session.Picked!;
-        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, draftFactory, this.openRecruitmentWindow, icons, friendPicker, new QuickHolds(picked, icons), this.titleFont);
+        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, friendPicker, new QuickHolds(picked, icons), this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -176,6 +178,11 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(recruitmentsWindow);
         this.mainWindow.OpenRecruitments = recruitmentsWindow.Show;
         this.mainWindow.OpenPeople = this.peopleWindow.Show;
+        this.openRecruitmentWindow.OpenMainWindow = () =>
+        {
+            this.mainWindow.IsOpen = true;
+            this.mainWindow.BringToFront();
+        };
         this.openRecruitmentWindow.OpenSavedParties = this.peopleWindow.ShowParties;
         this.companionWindow.OpenSavedParties = this.peopleWindow.ShowParties;
 
@@ -253,7 +260,15 @@ public sealed class Plugin : IDalamudPlugin
         if (string.Equals(args.Trim(), "sync", StringComparison.OrdinalIgnoreCase))
         {
             // The leader typed it: the same manual sync as the window's button.
-            if (this.gameSync.Start(fromCommand: true) is { } why)
+            var start = this.gameSync.Start(fromCommand: true);
+            if (start.Losses is { } losses)
+            {
+                this.session.ShowPartys();
+                this.mainWindow.IsOpen = true;
+                this.panels.AskToSync(losses);
+                this.chatGui.Print("Updating pfsear.ch would take open slots away: confirm it in the window.", "pfsear.ch");
+            }
+            else if (start.Refusal is { } why)
             {
                 this.chatGui.PrintError($"Can't update pfsear.ch from the game: {why}", "pfsear.ch");
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Drafting;
 
@@ -33,17 +34,30 @@ public static class ListingDuty
         if (dutyType != DutyTypeContentFinderCondition)
         {
             var what = dutyType == DutyTypeRoulette ? "a roulette" : "a Party Finder category rather than a duty (deep dungeon, FATE, treasure map, ...)";
-            return ResolvedDuty.None($"The listing's duty is {what} (type {dutyType}, id {dutyId}); sent without a duty.");
+            return ResolvedDuty.None($"The listing's duty is {what}, so the recruitment is opened without a duty.");
         }
 
         var name = Capitalize(lookupName(dutyId));
-        var id = dutyId.ToString(CultureInfo.InvariantCulture);
         return new ResolvedDuty(
             dutyId,
             name,
             name == null
-                ? $"ContentFinderCondition {id}, which the game's sheets don't name; sent as it is (pfsear.ch ignores one it doesn't know)."
-                : $"ContentFinderCondition {id}.");
+                ? "The game doesn't name the listing's duty. pfsear.ch leaves it out if it doesn't know it either."
+                : "");
+    }
+
+    /// <summary>
+    /// Why a listing about to be posted isn't for the recruitment's duty: the game keeps the duty last recruited for.
+    /// Null when it is, or when the recruitment has none it could be compared with.
+    /// </summary>
+    public static string? Mismatch(byte dutyType, ushort dutyId, string? name, Duty? wanted)
+    {
+        if (wanted?.ExternalId is not { } id || (dutyType == DutyTypeContentFinderCondition && dutyId == id))
+        {
+            return null;
+        }
+
+        return $"The Party Finder has {name ?? "another duty"} selected, but the recruitment is for {wanted.Name}.";
     }
 
     /// <summary>English sheet names often start lower-case ("the Unending Coil of Bahamut (Ultimate)").</summary>

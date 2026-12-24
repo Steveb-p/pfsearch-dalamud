@@ -6,11 +6,25 @@ using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Drafting;
 
-/// <summary>Who of a saved party a seat is held for, and the jobs of theirs it takes, the one they'd rather play first.</summary>
-public sealed record SavedPartyHold(SavedPartyMember Member, IReadOnlyList<string> Jobs);
+/// <summary>What happens to the seat of a saved party's member.</summary>
+public enum SeatUse
+{
+    /// <summary>They're coming: it's kept for them.</summary>
+    Coming,
+
+    /// <summary>They aren't coming, and it's kept for someone else the leader brings, whoever plays its jobs.</summary>
+    Guest,
+
+    /// <summary>They aren't coming, and it's open to anyone.</summary>
+    Open,
+}
+
+/// <summary>Who of a saved party a seat is for, and the jobs of theirs it takes, the one they'd rather play first.</summary>
+/// <param name="Use">Whether it's kept for them, or what it's for instead while they aren't coming.</param>
+public sealed record SavedPartyHold(SavedPartyMember Member, IReadOnlyList<string> Jobs, SeatUse Use = SeatUse.Coming);
 
 /// <summary>Where the members of a saved party who are coming go among the seats to hold, and who couldn't get one.</summary>
-/// <param name="Holds">For each seat to hold, in order, the member it's held for, or null to hold it for whoever plays its jobs.</param>
+/// <param name="Holds">For each seat to hold, in order, the member whose seat it is, or null when it's nobody's.</param>
 /// <param name="Unplaced">Members coming who play no job a seat left is for.</param>
 public sealed record SavedPartyPlacement(IReadOnlyList<SavedPartyHold?> Holds, IReadOnlyList<SavedPartyMember> Unplaced)
 {
@@ -26,7 +40,31 @@ public static class SavedPartyHolds
 {
     /// <param name="seats">The seats to hold, in order.</param>
     /// <param name="coming">The members coming who aren't in the party yet, in the party's order.</param>
-    public static SavedPartyPlacement Place(IReadOnlyList<HeldDraftSlot> seats, IReadOnlyList<SavedPartyMember> coming)
+    /// <param name="guests">Those not coming whose seat is kept for a guest. They get one after everyone coming has.</param>
+    /// <param name="open">Those not coming whose seat is open to anyone. Theirs is one that's left, moving nobody.</param>
+    public static SavedPartyPlacement Place(
+        IReadOnlyList<HeldDraftSlot> seats,
+        IReadOnlyList<SavedPartyMember> coming,
+        IReadOnlyList<SavedPartyMember>? guests = null,
+        IReadOnlyList<SavedPartyMember>? open = null)
+    {
+        var placed = PlaceKept(seats, [.. coming, .. guests ?? []]);
+        var holds = placed.Holds.Select(h => h != null && !coming.Contains(h.Member) ? h with { Use = SeatUse.Guest } : h).ToList();
+        foreach (var member in open ?? [])
+        {
+            if (PlacesFor(member, seats).Where(seat => holds[seat] == null).Select(seat => (int?)seat).FirstOrDefault() is { } free)
+            {
+                holds[free] = new SavedPartyHold(member, JobsAmong(member, seats[free]), SeatUse.Open);
+            }
+        }
+
+        return new SavedPartyPlacement(holds, placed.Unplaced.Where(coming.Contains).ToList());
+    }
+
+    private static List<string> JobsAmong(SavedPartyMember member, HeldDraftSlot seat)
+        => member.Jobs.Where(job => seat.Jobs.Contains(job, StringComparer.OrdinalIgnoreCase)).ToList();
+
+    private static SavedPartyPlacement PlaceKept(IReadOnlyList<HeldDraftSlot> seats, IReadOnlyList<SavedPartyMember> coming)
     {
         var places = coming.Select(m => PlacesFor(m, seats)).ToList();
         var holder = new int?[seats.Count];
@@ -40,7 +78,7 @@ public static class SavedPartyHolds
         }
 
         var holds = holder.Select((member, seat) => member is { } m
-            ? new SavedPartyHold(coming[m], coming[m].Jobs.Where(job => seats[seat].Jobs.Contains(job, StringComparer.OrdinalIgnoreCase)).ToList())
+            ? new SavedPartyHold(coming[m], JobsAmong(coming[m], seats[seat]))
             : null).ToList();
         return new SavedPartyPlacement(holds, unplaced);
     }

@@ -24,22 +24,26 @@ hold 760,960
 hold-empty 760,840
 change-held 760,860
 attention 760,900
-private-sync 760,980
+either-way 760,820
+sync-confirm 760,900
+waiting 760,760
 none 760,460
 settings 540,1060
 debug 900,540
 compact 1340,640
 compact-hold 1340,760
+compact-apply 1340,720
 swap 760,720
 compact-swap 1340,640
 job 760,800
 compact-job 1340,640
 pf-list 720,520
 friend-list 520,440
-open-ask 760,800
+open-ask 760,620
+open-done 680,170
 open-job 760,820
-open-hold 1060,820
-open-party 1060,900
+open-hold 1060,750
+open-party 1060,840
 open-found 1060,520
 criteria-party 1060,700
 parties-members 820,780
@@ -50,5 +54,6 @@ friends-importing 740,710
 friends-done 740,690
 friends-empty 740,460
 blacklist 740,460
+blacklist-remove 1000,460
 blacklist-empty 740,340
 SHOTS

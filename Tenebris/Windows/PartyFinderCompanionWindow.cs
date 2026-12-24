@@ -59,6 +59,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
     private readonly IAddonLifecycle addonLifecycle;
     private readonly ListingCapture listingCapture;
     private readonly SavedPartyListingWriter partyWriter;
+    private readonly HashSet<int> guests = [];
     private readonly TitleBarButton pinButton;
     private int? savedPartyId;
     private HashSet<int>? coming;
@@ -275,15 +276,35 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);
         var view = this.panels.CurrentView(recruitment);
-        if (view is { ListingMatches: false } or { TenebrisUpToDate: false } or { NeedsJob: true } || snapshot.Sync.Busy || this.panels.SyncFailed(snapshot))
+        var behind = view is { TenebrisUpToDate: false } or { NeedsJob: true } || snapshot.Sync.Busy || this.panels.SyncFailed(snapshot);
+        var differs = view is { ListingMatches: false } || (view != null && this.panels.Applying);
+        if (differs)
         {
             ImGui.Separator();
             this.panels.DrawListingStatusCompact(view);
+            if (view!.IsOwner || this.panels.Applying)
+            {
+                this.panels.DrawApplyButton(recruitment, view);
+            }
+
+            this.panels.DrawApplyStatus();
+        }
+
+        // The other way round, for a listing changed on purpose; with none up there's nothing to take over.
+        if (behind || (differs && !this.panels.Applying && view is { ListingActive: true } or { IsOwner: false }))
+        {
+            if (behind)
+            {
+                ImGui.Separator();
+            }
+
             this.panels.DrawFreshnessCompact(view, snapshot);
             this.panels.DrawWithoutSlot(view);
-            this.panels.DrawSyncButton(snapshot, "Update pfsear.ch");
+            this.panels.DrawSyncButton(snapshot, behind || view is { IsOwner: false } ? "Update pfsear.ch" : "Update pfsear.ch instead", primary: true);
             this.panels.DrawSyncOutcome(snapshot);
         }
+
+        this.panels.DrawSyncConfirmation();
 
         this.panels.DrawOpenPartyFinder();
         ImGui.Separator();
@@ -414,6 +435,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
                     {
                         this.savedPartyId = party.Id;
                         this.coming = null;
+                        this.guests.Clear();
                         this.lastWrite = null;
                     }
                 }
@@ -449,7 +471,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
             return;
         }
 
-        var plan = this.partyWriter.Plan(saved, this.coming);
+        var plan = this.partyWriter.Plan(saved, this.coming, this.guests);
         if (plan.InParty.Count > 0)
         {
             UiText.Wrapped(UiKit.Grey, "In the party: " + string.Join(", ", plan.InParty.Select(m => m.Describe())));
@@ -474,8 +496,13 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
                 this.lastWrite = null;
             }
 
-            UiKit.Tooltip($"Coming: their seat is omitted, for them to join into. Untick who isn't coming, such as for a guest of yours: their seat is open.\n"
+            UiKit.Tooltip($"Coming: their seat is omitted, for them to join into. Untick who isn't coming.\n"
                           + $"{member.Describe()} plays {string.Join(", then ", member.Jobs)}{(member.Position != null ? $", rather as {member.Position}" : "")}.");
+            if (!isComing && UiText.AwaySeat(this.guests.Contains(member.Id)) is { } guest)
+            {
+                _ = guest ? this.guests.Add(member.Id) : this.guests.Remove(member.Id);
+                this.lastWrite = null;
+            }
         }
 
         foreach (var problem in plan.Problems)
@@ -495,7 +522,8 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
             ImGui.SameLine(36 * UiKit.Scale);
             if (slot.Kind == SlotKind.Reserved)
             {
-                ImGui.TextColored(UiKit.Yellow, $"omitted for {slot.Member}");
+                ImGui.TextColored(UiKit.Yellow, plan.Placement.Holds[i - (plan.Slots.Count - plan.Placement.Holds.Count)] is { Use: SeatUse.Guest } guest
+                    ? $"omitted for a guest instead of {guest.Member.Describe()}" : $"omitted for {slot.Member}");
             }
             else
             {
@@ -512,7 +540,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         {
             if (UiKit.ColoredButton("Write the seats", UiKit.PrimaryButton))
             {
-                this.lastWrite = this.partyWriter.Write(saved, this.coming);
+                this.lastWrite = this.partyWriter.Write(saved, this.coming, this.guests);
             }
         }
 

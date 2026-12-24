@@ -8,7 +8,9 @@ Screenshots of the plugin's windows drawn outside the game:
 - `compact-planned.png`: the compact panel while your recruitments are all planned for later.
 - `attention.png`: the main window while the listing differs from the recruitment and pfsear.ch is behind the game, each with
   the buttons that fix it.
-- `private-sync.png`: the same while the listing is private and pfsear.ch still has its seats open.
+- `either-way.png`: the same while only the listing and the recruitment differ, to change either one.
+- `sync-confirm.png`: Update pfsear.ch pressed while that would take open slots away, asked first.
+- `waiting.png`: the main window with an applicant whose slot a sync removed, to accept into another.
 - `quick-hold.png`: the main window with a slot held by job alone, and the saved parties' members to hold it and the open
   slots for in one click (one's tooltip shown).
 - `hold.png`: holding an open slot from the slots table, for a friend picked from the list, the saved parties' members
@@ -17,6 +19,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `change-held.png`: changing who a slot is held for from the slots table: a name without a world, with the friends
   searched.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
+- `compact-apply.png`: the same while the listing differs from the recruitment, with the button that changes it.
 - `compact-hold.png`: holding an open slot for a friend from there.
 - `swap.png`, `compact-swap.png`: someone on another job than their slot has, asked whether they swapped, in the main
   window and in the compact panel.
@@ -30,14 +33,16 @@ Screenshots of the plugin's windows drawn outside the game:
 - `none.png`: the main window with no recruitment open.
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
+- `open-done.png`: the same once it's open, with its link.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
 - `open-party.png`: the same, holding them for a saved party picked from pfsear.ch: three of its members coming, each
-  held their seat by name with the jobs of theirs it takes, and one not (a guest takes his seat), his tooltip shown.
+  held their seat by name with the jobs of theirs it takes, and one not, whose seat is
+  open to anyone or kept for a guest.
 - `open-found.png`: a member of the party opening one for its leader's listing, which already recruits on pfsear.ch:
   one recruitment to join as a co-leader (its button hovered), an older one for the leader's previous listing that
   pfsear.ch doesn't see you in the party of, and the form folded away.
 - `criteria-party.png`: the compact panel beside Recruitment Criteria with no recruitment open, setting the seats up
-  for a saved party: a seat omitted for each member coming, the rest open, with the write button's tooltip.
+  for a saved party: a seat omitted for each member coming and for a guest instead of one who isn't, the rest open, with the write button's tooltip.
 - `parties-members.png`: the Friends and parties window, changing a member of a saved party: their jobs, numbered in the
   order they'd rather play them, and their position.
 - `parties-sharing.png`: who has that party, in its popup: a co-owner and a member, a new invite link shown once, the
@@ -49,6 +54,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `friends-done.png`: the same once it's done, with one the Lodestone doesn't have.
 - `friends-empty.png`: the same before the game has loaded the friend list.
 - `blacklist.png`, `blacklist-empty.png`: its Blacklist tab, and that before the game's Blacklist window was open.
+- `blacklist-remove.png`: taking someone off the blacklist, asked first in the popup of their ×.
 - `friend-list.png`: the game's Friend List, approximated, with the badges on those on the friend list on pfsear.ch.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin

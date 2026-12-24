@@ -301,6 +301,27 @@ internal static class UiText
         }
     }
 
+    /// <summary>What becomes of the seat of someone who isn't coming: open to anyone, or kept for a guest. The answer, when one is picked.</summary>
+    /// <param name="indented">On a line of its own under their name.</param>
+    public static bool? AwaySeat(bool guest, bool indented = true)
+    {
+        using var indent = ImRaii.PushIndent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X, false, indented);
+        bool? picked = null;
+        if (ImGui.RadioButton("Open to anyone", !guest))
+        {
+            picked = false;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Kept for a guest", guest))
+        {
+            picked = true;
+        }
+
+        UiKit.Tooltip("For someone you bring in their place: the seat stays out of the listing, for whoever plays its jobs.");
+        return picked;
+    }
+
     public static void Warning(string message) => Wrapped(ImGuiColors.DalamudYellow, message);
 
     public static void Wrapped(Vector4 color, string message)

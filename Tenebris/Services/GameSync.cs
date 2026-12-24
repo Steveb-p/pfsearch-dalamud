@@ -9,6 +9,11 @@ using Tenebris.Game;
 
 namespace Tenebris.Services;
 
+/// <summary>How starting a sync went.</summary>
+/// <param name="Refusal">Why it can't be sent.</param>
+/// <param name="Losses">Not sent: it'd take these slots away, which the player has to agree to.</param>
+internal sealed record SyncStart(string? Refusal, IReadOnlyList<LostSlot>? Losses = null);
+
 /// <summary>
 /// "Update tenebris from the game": sends the party's listing and the party (read locally) to tenebris, which reshapes
 /// the recruitment to match. Only ever on the player's click or <c>/tenebris sync</c>; never automatic. Framework thread.
@@ -21,7 +26,6 @@ namespace Tenebris.Services;
 /// party fills the recruitment and the game closes the listing, the party alone, for either of them.
 /// </remarks>
 internal sealed class GameSync(
-    Configuration config,
     TenebrisSession session,
     ListingTracker tracker,
     PartySnapshotProvider partyProvider,
@@ -104,18 +108,18 @@ internal sealed class GameSync(
 
     /// <summary>Starts a sync, or says why it can't (blockers included).</summary>
     /// <param name="fromCommand">Report the outcome as a notification too (the window shows it otherwise).</param>
-    /// <returns>Why nothing was sent, or null when the request went out.</returns>
-    public string? Start(bool fromCommand)
+    /// <param name="agreed">The slots the player agreed to lose; asked again when it'd take others by now.</param>
+    public SyncStart Start(bool fromCommand, IReadOnlyList<LostSlot>? agreed = null)
     {
         var source = this.Source();
         if (source.Kind == SyncSourceKind.None)
         {
-            return source.Reason;
+            return new SyncStart(source.Reason);
         }
 
         if (session.GetPartyRecruitment().Recruitment is not { } recruitment)
         {
-            return "None of your open recruitments on pfsear.ch is for this party.";
+            return new SyncStart("None of your open recruitments on pfsear.ch is for this party.");
         }
 
         var party = partyProvider.Capture();
@@ -131,7 +135,7 @@ internal sealed class GameSync(
         {
             if (criteriaWatcher.Current() is not { } criteria)
             {
-                return "The Recruitment Criteria aren't available any more.";
+                return new SyncStart("The Recruitment Criteria aren't available any more.");
             }
 
             draft = CriteriaSyncBuilder.Build(JoinedSince.Seat(criteria, members), members, reserved, DateTimeOffset.UtcNow, reservedJobs);
@@ -140,11 +144,10 @@ internal sealed class GameSync(
         {
             if (listingReader.Read(out var error) is not { } read)
             {
-                return error;
+                return new SyncStart(error);
             }
 
-            draft = SyncDraftBuilder.Build(read.Listing, members, reserved, reservedJobs: reservedJobs,
-                privateListing: ListingTracker.HoldsOpenSeats(config, listingReader.ReadPrivacy()));
+            draft = SyncDraftBuilder.Build(read.Listing, members, reserved, reservedJobs: reservedJobs);
             listingId = listingReader.ReadListingId();
         }
         else if (source.Kind == SyncSourceKind.Party)
@@ -155,7 +158,7 @@ internal sealed class GameSync(
         {
             if (listingCapture.Latest is not { } captured)
             {
-                return "The party's listing isn't available any more.";
+                return new SyncStart("The party's listing isn't available any more.");
             }
 
             draft = MemberSyncBuilder.Build(captured, members, reserved, DateTimeOffset.UtcNow, reservedJobs);
@@ -164,12 +167,19 @@ internal sealed class GameSync(
 
         if (!draft.CanSend)
         {
-            return string.Join(" ", draft.Blockers);
+            return new SyncStart(string.Join(" ", draft.Blockers));
+        }
+
+        // The party alone fills the recruitment: every open slot is taken by someone.
+        var losses = source.Kind == SyncSourceKind.Party ? [] : SyncLosses.Of(recruitment, draft.Seats);
+        if (losses.Count > 0 && (agreed == null || !SyncLosses.Same(losses, agreed)))
+        {
+            return new SyncStart(null, losses);
         }
 
         session.Sync(draft.ToRequest() with { ListingId = ListingIds.Format(listingId) }, fromCommand
             ? (outcome, ok) => notifications.Enqueue("Update pfsear.ch from the game", outcome, ok ? NotificationType.Success : NotificationType.Warning)
             : null);
-        return null;
+        return new SyncStart(null);
     }
 }

@@ -44,6 +44,7 @@ internal sealed class RecruitmentPanels(
     ListingTracker tracker,
     GameSync gameSync,
     PartyFinderOpener opener,
+    PartyFinderApplier applier,
     DraftFactory draftFactory,
     OpenRecruitmentWindow openRecruitmentWindow,
     JobIconRenderer icons,
@@ -51,12 +52,19 @@ internal sealed class RecruitmentPanels(
     QuickHolds quickHolds,
     IFontHandle titleFont)
 {
+    private const float SlotPickerWidth = 190;
+
     private readonly Dictionary<int, int> pickedSlots = [];
     private readonly Dictionary<int, HoldDraft> holdDrafts = [];
     // Why the last press of Update sent nothing; let go after a while, as the party and the listing move on.
     private static readonly TimeSpan SyncErrorShown = TimeSpan.FromSeconds(30);
     private string? syncRefusal;
     private DateTimeOffset syncRefusedAt;
+    // What the update about to be confirmed would take away.
+    private IReadOnlyList<LostSlot> syncLosses = [];
+    private bool syncAsking;
+    // The slot whose hold popup waits for tenebris to answer.
+    private int? holdSent;
     private string passwordInput = "";
     private int? banRequested;
     private Guid? closeRequestedFor;
@@ -338,6 +346,7 @@ internal sealed class RecruitmentPanels(
 
     private void OpenHoldPopup(Slot slot, Occupant? held = null)
     {
+        this.holdSent = null;
         this.holdDrafts[slot.Position] = new HoldDraft(slot.AcceptedJobs, held);
         friendPicker.Open();
         ImGui.OpenPopup("##holdPopup");
@@ -363,7 +372,7 @@ internal sealed class RecruitmentPanels(
             DrawHeldFor(draft);
             this.DrawHoldJobs(draft, slot);
             ImGui.Spacing();
-            this.DrawHoldButtons(draft, slot, name);
+            this.DrawHoldButtons(draft, slot, name, session.GetSnapshot().Slots);
         }
         finally
         {
@@ -434,12 +443,25 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    private void DrawHoldButtons(HoldDraft draft, Slot slot, string name)
+    /// <summary>The popup stays open until tenebris has answered, so a refused hold keeps what was typed.</summary>
+    private void DrawHoldButtons(HoldDraft draft, Slot slot, string name, ActionStatus status)
     {
-        var jobs = draft.Jobs;
-        using (ImRaii.Disabled(jobs.Count == 0 || !draft.Changes))
+        if (this.holdSent == slot.Position && !status.Busy)
         {
-            if (UiKit.ColoredButton(draft.Held == null ? "Hold it" : "Save", UiKit.AcceptButton))
+            if (!status.Failed)
+            {
+                this.holdSent = null;
+                ImGui.CloseCurrentPopup();
+                return;
+            }
+
+            UiText.Error(status.Message ?? "pfsear.ch didn't take it.");
+        }
+
+        var jobs = draft.Jobs;
+        using (ImRaii.Disabled(jobs.Count == 0 || !draft.Changes || status.Busy))
+        {
+            if (UiKit.ColoredButton(status.Busy ? "Saving…" : draft.Held == null ? "Hold it" : "Save", UiKit.AcceptButton))
             {
                 if (draft.Held == null)
                 {
@@ -450,7 +472,7 @@ internal sealed class RecruitmentPanels(
                     session.ChangeHeld(slot.Position, name, jobs, draft.Name, draft.World);
                 }
 
-                ImGui.CloseCurrentPopup();
+                this.holdSent = slot.Position;
             }
         }
 
@@ -504,9 +526,9 @@ internal sealed class RecruitmentPanels(
             ImGui.TableNextColumn();
             if (state.Name != null)
             {
-                var name = state.Name.Split('@')[0].Trim();
+                var name = ShortName.Of(state.Name);
                 this.DrawSlotMember(slot, view, snapshot, editPositions, state.Job, name, state.Status == "In party" || state.Status == "Taken" ? ImGuiColors.DalamudWhite : state.Color, 18,
-                    state.Status is "In party" or "Taken" ? null : state.Status.ToLowerInvariant());
+                    state.Status is "In party" or "Taken" or "Reserved" ? null : state.Status.ToLowerInvariant());
                 if (editPositions)
                 {
                     this.DrawJobSwap(slot, view, snapshot);
@@ -627,14 +649,14 @@ internal sealed class RecruitmentPanels(
         ImGui.TextUnformatted("Pending");
         ImGui.SameLine();
         UiKit.Chip(pending.Count.ToString(), pending.Count > 0 ? UiKit.Violet : UiKit.Grey);
-        if (pending.Count == 0)
-        {
-            return;
-        }
-
         if (snapshot.ActionError != null)
         {
             UiText.Error(snapshot.ActionError);
+        }
+
+        if (pending.Count == 0)
+        {
+            return;
         }
 
         foreach (var registration in pending.Where(r => !r.IsWaitingWithoutSlot).Take(MaxRows))
@@ -684,7 +706,7 @@ internal sealed class RecruitmentPanels(
         ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
         ImGui.TableSetupColumn("Asked", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
-        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, 190 * UiKit.Scale);
+        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, DecisionWidth(registrations.Any(r => r.IsWaitingWithoutSlot)));
 
         foreach (var registration in registrations)
         {
@@ -714,6 +736,14 @@ internal sealed class RecruitmentPanels(
             ImGui.TableNextColumn();
             this.DrawDecisionButtons(recruitment, registration, snapshot, closed, compact: false);
         }
+    }
+
+    /// <summary>Room for Accept and Decline with its caret, and the slot picker of those waiting without a slot.</summary>
+    private static float DecisionWidth(bool withSlotPicker)
+    {
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var buttons = UiKit.ButtonWidth("Accept") + spacing + UiKit.ButtonWidth("Decline") + UiKit.IconButtonWidth(FontAwesomeIcon.CaretDown);
+        return withSlotPicker ? (SlotPickerWidth * UiKit.Scale) + spacing + buttons : buttons;
     }
 
     private void DrawDecisionButtons(Recruitment recruitment, Registration registration, SessionSnapshot snapshot, bool closed, bool compact)
@@ -851,7 +881,7 @@ internal sealed class RecruitmentPanels(
             picked = candidates[0].Position;
         }
 
-        ImGui.SetNextItemWidth(140 * UiKit.Scale);
+        ImGui.SetNextItemWidth(SlotPickerWidth * UiKit.Scale);
         using (var combo = ImRaii.Combo("##slot", recruitment.GetSlot(picked)?.Describe() ?? ""))
         {
             if (combo.Success)
@@ -1111,15 +1141,87 @@ internal sealed class RecruitmentPanels(
             return;
         }
 
-        var (color, text, tooltip) = view.IsOwner && !view.ListingActive ? (UiKit.Muted, "Listing: none up", "Apply posts one with:\n" + string.Join("\n", view.Changes.Select(c => c.Description)))
+        var (color, text, tooltip) = view.IsOwner && !view.ListingActive ? (UiKit.Orange, "Listing: none up", "Posting puts one up with:\n" + string.Join("\n", view.Changes.Select(c => c.Description)))
             : view.Comparison is not { Compared: true } && view.PrivacyChange == null ? (UiKit.Muted, "Listing: not compared", view.Comparison?.Problem)
-            : (UiKit.Orange, view.IsOwner ? $"Listing: {view.Changes.Count} to change" : $"Listing: {view.Changes.Count} to ask the party leader",
+            : (UiKit.Orange, view.IsOwner ? $"Listing and recruitment differ ({view.Changes.Count})" : $"Listing: {view.Changes.Count} to ask the party leader",
                 string.Join("\n", view.Changes.Select(c => c.Description)));
         UiKit.Dot(color);
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(text);
         UiKit.Tooltip(tooltip);
+    }
+
+    // ---- Applying to the listing ------------------------------------------------------------------------------------
+
+    public bool Applying => applier.IsBusy;
+
+    public void DrawApplyButton(Recruitment recruitment, ListingView view)
+    {
+        if (applier.IsBusy)
+        {
+            if (ImGui.Button("Stop applying", new Vector2(-1, 0)))
+            {
+                applier.Cancel();
+            }
+
+            UiKit.Tooltip("Stops applying where it is. Anything not yet submitted stays unposted.");
+            return;
+        }
+
+        // Otherwise always pressable: it stops with a message when it can't run.
+        using (ImRaii.Disabled(view.CriteriaWindowOpen))
+        {
+            if (UiKit.ColoredButton(view.ListingActive ? "Apply to Party Finder" : "Post to Party Finder", UiKit.PrimaryButton, width: -1))
+            {
+                applier.Start();
+            }
+        }
+
+        if (view.CriteriaWindowOpen)
+        {
+            UiKit.Tooltip("Close Recruitment Criteria first: this opens it again and sets its seats.");
+            return;
+        }
+
+        if (!view.ListingActive)
+        {
+            UiKit.Tooltip("Opens the game's Party Finder windows, sets the seats to match the recruitment and puts the listing up, as you would by hand. Only runs when you press it.\n"
+                          + (recruitment.Duty is { } duty ? $"Everything else stays as you last had it. If that isn't for {duty.Name}, it stops before posting for you to pick the duty."
+                              : "The duty, comment and everything else stay as you last had them."));
+            return;
+        }
+
+        UiKit.Tooltip("Opens the game's Party Finder windows and sets the seats to match the recruitment, as you would by hand. Only runs when you press it.\n"
+                      + "How it applies is under Behaviour in Settings."
+                      + (recruitment.IsClosedAt(DateTimeOffset.UtcNow) ? "\nThe recruitment is closed; it stops."
+                          : !view.NeedsApply && view.Comparison is { Compared: true } ? "\nThe listing already matches; pressing it applies it again anyway."
+                          : ""));
+    }
+
+    /// <summary>How applying goes, or why it stopped, with its steps.</summary>
+    public void DrawApplyStatus()
+    {
+        var state = applier.State;
+        if (state == ApplyState.Idle || state == ApplyState.Succeeded)
+        {
+            return;
+        }
+
+        UiText.Wrapped(state switch
+        {
+            ApplyState.Failed => UiKit.Red,
+            ApplyState.NeedsLeader => UiKit.Orange,
+            _ => ImGuiColors.DalamudWhite,
+        }, applier.Status);
+        using var node = ImRaii.TreeNode("Steps###applysteps");
+        if (node.Success)
+        {
+            foreach (var step in applier.GetSteps())
+            {
+                UiText.Wrapped(UiKit.Grey, step);
+            }
+        }
     }
 
     // ---- Opening a recruitment ------------------------------------------------------------------------------------
@@ -1244,8 +1346,7 @@ internal sealed class RecruitmentPanels(
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip($"On: fetch the recruitment from pfsear.ch every {config.GetPollIntervalSeconds()} s while the game runs, even with\n"
-                             + "no pfsear.ch window open. New registrations notify you, and each fetch keeps your recruitment open\n"
-                             + "(it counts as a sign of life).\n"
+                             + "no pfsear.ch window open. New registrations notify you, and each fetch keeps your recruitment from closing early.\n"
                              + "Off: fetch only when a pfsear.ch window opens, when you press Refresh, and after your own actions here.");
         }
     }
@@ -1386,11 +1487,79 @@ internal sealed class RecruitmentPanels(
 
     private string? SyncError => DateTimeOffset.UtcNow - this.syncRefusedAt < SyncErrorShown ? this.syncRefusal : null;
 
-    private void StartSync()
+    private void StartSync(IReadOnlyList<LostSlot>? agreed = null)
     {
         session.ResetSyncStatus();
-        this.syncRefusal = gameSync.Start(fromCommand: false);
+        var start = gameSync.Start(fromCommand: false, agreed);
+        this.syncRefusal = start.Refusal;
         this.syncRefusedAt = DateTimeOffset.UtcNow;
+        if (start.Losses != null)
+        {
+            this.AskToSync(start.Losses);
+        }
+    }
+
+    /// <summary>Asks, in the next window drawn, whether to update tenebris though it takes these slots away.</summary>
+    public void AskToSync(IReadOnlyList<LostSlot> losses)
+    {
+        this.syncLosses = losses;
+        this.syncAsking = true;
+    }
+
+    /// <summary>What an update would take away, asked before it's sent. Drawn at the end of each window with an Update button.</summary>
+    public void DrawSyncConfirmation()
+    {
+        const string popupId = "Update pfsear.ch?###tenebrisSync";
+        if (this.syncAsking)
+        {
+            this.syncAsking = false;
+            ImGui.OpenPopup(popupId);
+        }
+
+        var open = true;
+        if (!ImGui.BeginPopupModal(popupId, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            return;
+        }
+
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (420 * UiKit.Scale));
+        ImGui.TextUnformatted("The recruitment would take over the seats of your listing:");
+        foreach (var lost in this.syncLosses)
+        {
+            ImGui.TextWrapped("• " + lost.Describe());
+            if (lost.Applicants.Count > 0)
+            {
+                UiText.Warning($"   {string.Join(", ", lost.Applicants.Select(a => a.Character.NameWithWorld))} asked for it, and would wait without a slot.");
+            }
+        }
+
+        ImGui.PopTextWrapPos();
+        ImGui.Spacing();
+        if (tracker.Current is { NeedsApply: true, CriteriaWindowOpen: false } && !applier.IsBusy)
+        {
+            if (UiKit.ColoredButton("Apply to Party Finder instead", UiKit.PrimaryButton))
+            {
+                applier.Start();
+                ImGui.CloseCurrentPopup();
+            }
+
+            UiKit.Tooltip("Keeps the recruitment as it is, and changes your listing to match.");
+            ImGui.SameLine();
+        }
+
+        if (UiKit.ColoredButton("Update pfsear.ch", UiKit.DeclineButton))
+        {
+            ImGui.CloseCurrentPopup();
+            this.StartSync(this.syncLosses);
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
     }
 
     public bool SyncFailed(SessionSnapshot snapshot) => this.SyncError != null || snapshot.Sync.Error != null;
@@ -1418,11 +1587,11 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>How the last sync went: refused here, refused by tenebris, or done.</summary>
+    /// <summary>How the last sync went: refused here, refused by tenebris, or done (while they still match since).</summary>
     public (string Text, Vector4 Color)? SyncStatus(SessionSnapshot snapshot)
         => this.SyncError != null ? (this.SyncError, UiKit.Red)
             : snapshot.Sync.Error != null ? (snapshot.Sync.Error, UiKit.Red)
-            : snapshot.Sync.Succeeded ? ("pfsear.ch matches the game.", UiKit.Green)
+            : snapshot.Sync.Succeeded && tracker.Current is not ({ ListingMatches: false } or { TenebrisUpToDate: false }) ? ("pfsear.ch matches the game.", UiKit.Green)
             : null;
 
     /// <summary>

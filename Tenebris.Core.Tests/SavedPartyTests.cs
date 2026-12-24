@@ -70,11 +70,52 @@ public class SavedPartyTests
     }
 
     [Fact]
-    public void WhoIsntComingLeavesTheirSeatForWhoeverPlaysItsJobs()
+    public void TheSeatOfWhoIsntComingIsOpenToAnyone()
     {
         var draft = OneMeleeShort();
 
-        draft.HoldFor(Static, [Avis.Id, Bob.Id]);
+        draft.HoldFor(Static, [Avis.Id, Ann.Id, Healer.Id]);
+
+        var seat = draft.ToRequest(Now, Claimed).Slots[^1];
+        Assert.False(seat.Held);
+        Assert.Null(seat.Name);
+        Assert.Equal(TestData.Casters, seat.Jobs);
+        Assert.False(draft.ToPrefill().Slots[^1].Held);
+        Assert.Null(draft.HeldFor(5));
+        Assert.Equal((Bob, SeatUse.Open), (draft.SeatOf(5)!.Member, draft.SeatOf(5)!.Use));
+    }
+
+    [Fact]
+    public void SomeoneNotComingNeverMovesSomeoneWhoIs()
+    {
+        var seats = StandardHolds.Missing([TestData.Tanks, TestData.Tanks, ["SCH"], TestData.Melee, TestData.Melee, TestData.Casters], 8);
+        SavedPartyMember brdOrWhm = new() { Id = 1, Name = "First", Jobs = ["BRD", "WHM"] };
+        SavedPartyMember dnc = new() { Id = 2, Name = "Second", Jobs = ["DNC"] };
+
+        var placement = SavedPartyHolds.Place(seats, [brdOrWhm], open: [dnc]);
+
+        Assert.Equal([null, "BRD"], placement.Holds.Select(h => h?.Jobs[0]));
+        Assert.Empty(placement.Unplaced);
+    }
+
+    [Fact]
+    public void AGuestsSeatIsOmittedAndAnAbsenteesOpenWhenSettingTheListingUp()
+    {
+        PartyMember[] party = [new("Clarissa Fenwood", "Twintania", "SCH", IsLocalPlayer: true)];
+
+        var plan = SavedPartyListing.Plan(Static, [Avis.Id, Healer.Id], party, 8, guests: [Bob.Id]);
+
+        SlotKind KindOf(string standard) => plan.Slots[plan.Standards.ToList().IndexOf(standard)].Kind;
+        Assert.Equal(SlotKind.Reserved, KindOf(Positions.R2));
+        Assert.Equal(SlotKind.Open, KindOf(Positions.R1));
+    }
+
+    [Fact]
+    public void AGuestsSeatIsHeldForWhoeverPlaysItsJobs()
+    {
+        var draft = OneMeleeShort();
+
+        draft.HoldFor(Static, [Avis.Id, Bob.Id], guests: [Ann.Id, Healer.Id]);
 
         Assert.Equal([null, "Avis Nim@Shiva", null, null, null, "Bob"], draft.HeldSlots.Select((_, i) => draft.HeldFor(i)?.Member.Describe()));
         Assert.Equal(TestData.Ranged, draft.ToRequest(Now, Claimed).Slots.Where(s => s.Held).ElementAt(4).Jobs);

@@ -16,7 +16,7 @@ namespace Tenebris.Services;
 /// <param name="Changes">What differs (the owner's wording, or what a member asks the party leader); every slot when no listing is up.</param>
 /// <param name="Source">For a member: what the comparison read, and how old it is.</param>
 /// <param name="CriteriaWindowOpen">Recruitment Criteria is open: for the owner, the comparison reads what's in that window, not posted yet.</param>
-/// <param name="PrivacyChange">For the owner: the listing isn't private with the recruitment's password when it should be (the private mode, or only reserved members left), or is when a slot is open for anyone. Also in <paramref name="Changes"/>.</param>
+/// <param name="PrivacyChange">For the owner: the listing is private with another password than the recruitment's, or isn't private while only reserved members are left to join. Also in <paramref name="Changes"/>.</param>
 /// <param name="Freshness">Whether tenebris is up to date with the party in game (what a sync would change); separate from the listing.</param>
 internal sealed record ListingView(
     Recruitment Recruitment,
@@ -41,7 +41,7 @@ internal sealed record ListingView(
 
     public bool NeedsApply => this.IsOwner && this.Changes.Any(c => c.RequiresApply);
 
-    /// <summary>The seats match and, in the private mode, so does the password.</summary>
+    /// <summary>The seats match and, on a private listing, so does the password.</summary>
     public bool ListingMatches => this.Comparison is { Matches: true } && this.PrivacyChange == null;
 }
 
@@ -52,7 +52,6 @@ internal sealed record ListingView(
 /// the game server.
 /// </summary>
 internal sealed class ListingTracker(
-    Configuration config,
     TenebrisSession session,
     PartySnapshotProvider partyProvider,
     ListingReader listingReader,
@@ -164,9 +163,8 @@ internal sealed class ListingTracker(
         var seatJobs = listing != null ? TenebrisFreshness.SeatJobsOf(listing.Seats, party.ToSeatedMembers()) : null;
         var result = Reconciler.Compute(recruitment, party.Members, picks.Over(seatJobs));
 
-        // Private with the password in the private mode, or while only reserved members are left to join.
-        var wantPrivate = config.PrivateWithPassword || result.LetInReserved;
-        var privatePassword = wantPrivate ? recruitment.Password : null;
+        // Posted private with the password while only reserved members are left to join.
+        var privatePassword = result.LetInReserved ? recruitment.Password : null;
         if (!recruiting)
         {
             var posting = ListingDiff.WithoutListing(result.Slots).ToList();
@@ -183,11 +181,9 @@ internal sealed class ListingTracker(
             ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
         var live = listingReader.ReadPrivacy();
-        var freshness = TenebrisFreshness.Compare(recruitment, result, seatJobs, HoldsOpenSeats(config, live));
-        var privacy = live == null ? null
-            : wantPrivate ? ListingPassword.Compare(privatePassword, live)
-            : result.Slots.Any(s => s.Kind == SlotKind.Open) ? ListingPassword.ComparePublic(recruitment.Password, live)
-            : null;
+        var freshness = TenebrisFreshness.Compare(recruitment, result, seatJobs);
+        // Private or not is the leader's to choose otherwise, but a private one takes the password tenebris gives out.
+        var privacy = live != null && (result.LetInReserved || live.IsPrivate) ? ListingPassword.Compare(recruitment.Password, live) : null;
         var changes = privacy == null ? comparison.ForOwner() : [.. comparison.ForOwner(), privacy];
         return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy, freshness);
     }
@@ -204,15 +200,9 @@ internal sealed class ListingTracker(
             Freshness: TenebrisFreshness.Compare(recruitment, result, source.SeatJobs));
     }
 
-    /// <summary>
-    /// The owner's listing is private for the people the leader gave the password, not for tenebris's registrants (the
-    /// private mode): its open seats are held, and a sync sends them so.
-    /// </summary>
-    public static bool HoldsOpenSeats(Configuration config, ListingPrivacy? live) => live is { IsPrivate: true } && !config.PrivateWithPassword;
-
     private static HashSet<ulong> PartyIds(PartySnapshot party) => party.ContentIds.Where(id => id != 0).ToHashSet();
 
-    /// <summary>"Party Finder change needed" for each new difference, while the owner's listing is up and not being edited.</summary>
+    /// <summary>That the listing and the recruitment differ, for each new difference, while the owner's listing is up and not being edited.</summary>
     private void NotifyOwner(ListingView view)
     {
         if (!view.ListingActive || (view.Comparison is not { Compared: true } && view.PrivacyChange == null) || view.CriteriaWindowOpen)
@@ -230,8 +220,8 @@ internal sealed class ListingTracker(
         }
 
         notifications.Enqueue(
-            "Party Finder change needed",
-            string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /pfsearch and press Apply to Party Finder.",
+            "Your listing differs from the recruitment",
+            string.Join("\n", fresh.Select(c => c.Description)) + "\nOpen /pfsearch to change either the listing or the recruitment.",
             NotificationType.Warning);
     }
 

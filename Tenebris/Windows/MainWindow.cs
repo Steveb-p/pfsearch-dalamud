@@ -123,6 +123,7 @@ internal sealed class MainWindow : Window
 
         this.DrawFooter(recruitment, view, plan, snapshot);
         this.DrawCallInPopup(recruitment, plan, snapshot);
+        this.Panels.DrawSyncConfirmation();
     }
 
     // ---- Status strip and footer -----------------------------------------------------------------------------------
@@ -260,7 +261,7 @@ internal sealed class MainWindow : Window
         const string close = "Close recruitment…";
         UiKit.RightAligned("##close", () =>
         {
-            this.DrawMore(view, listing, tenebris, snapshot);
+            this.DrawMore(view, listing, tenebris || (listing && view != null && OffersUpdateInstead(view, tenebris)), snapshot);
             this.Panels.DrawCloseButton(recruitment, snapshot, close);
         });
 
@@ -364,11 +365,16 @@ internal sealed class MainWindow : Window
         {
             AttentionRow();
             this.DrawListingComparison(view);
-            this.DrawApplyStatus();
+            this.Panels.DrawApplyStatus();
             ImGui.TableNextColumn();
             if (view.IsOwner || this.applier.IsBusy)
             {
-                this.DrawApplyButton(recruitment, view);
+                this.Panels.DrawApplyButton(recruitment, view);
+            }
+
+            if (OffersUpdateInstead(view, tenebris) && !this.applier.IsBusy)
+            {
+                this.Panels.DrawSyncButton(snapshot, "Update pfsear.ch instead", primary: true);
             }
 
             this.Panels.DrawOpenPartyFinder();
@@ -389,6 +395,9 @@ internal sealed class MainWindow : Window
             this.Panels.DrawSyncButton(snapshot, "Update pfsear.ch", primary: true);
         }
     }
+
+    /// <summary>Which of the two is right only the leader knows, so changing the recruitment is offered beside changing the listing.</summary>
+    private static bool OffersUpdateInstead(ListingView view, bool tenebris) => !tenebris && (view.ListingActive || !view.IsOwner);
 
     private static void AttentionRow()
     {
@@ -416,7 +425,7 @@ internal sealed class MainWindow : Window
     {
         if (view.IsOwner && !view.ListingActive)
         {
-            ImGui.TextColored(UiKit.Orange, "No listing up. Applying posts one with:");
+            ImGui.TextColored(UiKit.Orange, "No listing up. Posting puts one up with:");
             Bullets(view.Changes);
             return;
         }
@@ -461,57 +470,6 @@ internal sealed class MainWindow : Window
         foreach (var change in changes)
         {
             ImGui.TextWrapped("• " + change.Description);
-        }
-    }
-
-    private void DrawApplyButton(Recruitment recruitment, ListingView view)
-    {
-        if (this.applier.IsBusy)
-        {
-            if (ImGui.Button("Stop applying", new Vector2(-1, 0)))
-            {
-                this.applier.Cancel();
-            }
-
-            UiKit.Tooltip("Stops applying where it is. Anything not yet submitted stays unposted.");
-            return;
-        }
-
-        // Always pressable: it stops with a message when it can't run.
-        if (UiKit.ColoredButton("Apply to Party Finder", UiKit.PrimaryButton, width: -1))
-        {
-            this.applier.Start();
-        }
-
-        UiKit.Tooltip("Opens the game's Party Finder windows and sets the seats to match the recruitment, as you would by hand. Only runs when you press it.\n"
-                      + "How it applies is under Behaviour in Settings."
-                      + (recruitment.IsClosedAt(DateTimeOffset.UtcNow) ? "\nThe recruitment is closed; it stops."
-                          : !view.NeedsApply && view.ListingActive && view.Comparison is { Compared: true } ? "\nThe listing already matches; pressing it applies it again anyway."
-                          : ""));
-    }
-
-    /// <summary>How applying goes, or why it stopped, with its steps.</summary>
-    private void DrawApplyStatus()
-    {
-        var state = this.applier.State;
-        if (state == ApplyState.Idle || state == ApplyState.Succeeded)
-        {
-            return;
-        }
-
-        UiText.Wrapped(state switch
-        {
-            ApplyState.Failed => UiKit.Red,
-            ApplyState.NeedsLeader => UiKit.Orange,
-            _ => ImGuiColors.DalamudWhite,
-        }, this.applier.Status);
-        using var node = ImRaii.TreeNode("Steps###applysteps");
-        if (node.Success)
-        {
-            foreach (var step in this.applier.GetSteps())
-            {
-                UiText.Wrapped(UiKit.Grey, step);
-            }
         }
     }
 
@@ -578,6 +536,7 @@ internal sealed class MainWindow : Window
         }
         else
         {
+            ImGui.TextUnformatted($"For \"{recruitment.Title}\"{(recruitment.EarliestStart is { } start && start > DateTimeOffset.UtcNow ? $", which starts {start.ToLocalTime():ddd d MMM HH:mm}" : "")}.");
             ImGui.TextUnformatted(recruitment.Password is { } password
                 ? $"pfsear.ch will message these accepted members (a Discord DM, if they allow it) that they can join now, with the password {password}:"
                 : "pfsear.ch will message these accepted members (a Discord DM, if they allow it) that they can join now. There's no password to send:");
@@ -716,7 +675,7 @@ internal sealed class MainWindow : Window
 
         details.Add($"closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}");
         UiText.Wrapped(UiKit.Grey, string.Join(" · ", details));
-        UiKit.Tooltip($"Opened {recruitment.OpenedAt.ToLocalTime():ddd d MMM HH:mm} · revision {recruitment.Revision}"
+        UiKit.Tooltip($"Opened {recruitment.OpenedAt.ToLocalTime():ddd d MMM HH:mm}"
                       + (string.IsNullOrWhiteSpace(recruitment.Notes) ? "" : "\n\n" + recruitment.Notes));
 
         if (recruitment.IsCoLeader || recruitment.CoLeaders.Count > 0 || !recruitment.Leader.IsOnTenebris)
@@ -730,11 +689,6 @@ internal sealed class MainWindow : Window
         }
 
         this.Panels.DrawPassword(recruitment, snapshot, compact: false);
-        if (view is not { IsOwner: false })
-        {
-            ImGui.SameLine(0, 16 * UiKit.Scale);
-            this.DrawPrivateMode(recruitment, view);
-        }
     }
 
     private static void DrawLeaders(Recruitment recruitment)
@@ -751,27 +705,6 @@ internal sealed class MainWindow : Window
             ImGui.SameLine();
             ImGui.TextDisabled($"· co-leader{(recruitment.CoLeaders.Count == 1 ? "" : "s")} " + string.Join(", ", recruitment.CoLeaders.Select(u => u.Describe())));
         }
-    }
-
-    /// <summary>Whether the listing should be private with the recruitment's password: checked against it, and set by applying.</summary>
-    private void DrawPrivateMode(Recruitment recruitment, ListingView? view)
-    {
-        var hasPassword = recruitment.Password != null;
-        var letIn = hasPassword && view is { Result.LetInReserved: true };
-        var privateMode = hasPassword && (this.config.PrivateWithPassword || letIn);
-        using (ImRaii.Disabled(!hasPassword || letIn))
-        {
-            if (ImGui.Checkbox("Private listing, with this password", ref privateMode))
-            {
-                this.config.PrivateWithPassword = privateMode;
-                this.saveConfig();
-            }
-        }
-
-        UiKit.Tooltip(!hasPassword ? "The recruitment has no password on pfsear.ch. Set or generate one first."
-            : letIn ? "Private while only reserved members are left to join: their seats open for them, and the password keeps everyone else out."
-            : "Your listing should be private with the recruitment's password, so only people you give it to can join.\n"
-              + "Applying makes it so, as ticking Private in Recruitment Criteria does. Kept for your next recruitments too.");
     }
 
     /// <summary>With no recruitment open: a way to open one, from the listing or on the website.</summary>

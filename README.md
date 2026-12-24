@@ -20,9 +20,8 @@ This plugin runs on the leader's game client and:
     can't take it; likewise a slot you held on pfsear.ch for someone who isn't on it, until they join;
   - once no slot is open but some are still reserved, the reserved seats **open for their members' jobs** in a listing
     made **private with the recruitment's password**: members on other worlds can only join through the listing, and
-    the password (sent when you call them in) keeps everyone else out. When a slot opens for anyone again, it asks to
-    make the listing public, or to update pfsear.ch from the game, which holds the private listing's open seats for
-    whoever has the password;
+    the password (sent when you call them in) keeps everyone else out. The plugin never makes a private listing public:
+    that's yours to do in game;
 - compares that with your party's **live** listing (read from the game, locally) and lists what differs, under
   **Party Finder listing**; as the party leader it applies the changes when, and only when, you press **Apply to
   Party Finder**; as a member it tells you what to ask the party leader to change;
@@ -95,7 +94,8 @@ XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
 
 The main window (`/pfsearch`) shows one thing after another, with no tabs: the recruitment, **what needs attention**,
 the pending registrations, and the party's slots. What needs attention is an orange block that's only there while
-something is: your listing differs from the recruitment (with **Apply to Party Finder**), or pfsear.ch is behind the
+something is: your listing differs from the recruitment (with **Apply to Party Finder** to change the listing, and
+**Update pfsear.ch instead** to change the recruitment, as only you know which one is right), or pfsear.ch is behind the
 game (with **Update pfsear.ch**). While neither is, the line at the bottom says they match, and **…** beside it still
 offers both. The rest has its own windows: **Friends and parties** (the button at the top), **Settings** (the cog in the
 title bar), and a debug window opened from there.
@@ -191,8 +191,8 @@ title bar), and a debug window opened from there.
   open, a seat to omit, with whom it's reserved for).
   - **As the party leader** (you own the listing), it reads your listing (`StoredRecruitmentInfo`) every second while
     it's up. With none up, it lists what posting one sets. While Recruitment Criteria is open it compares what's in
-    that window, which isn't posted until you press Recruit Members, so it says so and doesn't notify. A "Party
-    Finder change needed" notification goes out once per new difference while your listing is up.
+    that window, which isn't posted until you press Recruit Members, so it says so and doesn't notify. A "Your
+    listing differs from the recruitment" notification goes out once per new difference while your listing is up.
   - **As a member**, it says who leads the party and owns the listing, and compares the party's listing as your
     client last saw it, from the freshest usable source in the sync's order (the party's Recruitment Criteria, then
     the listing's details, then the list page), naming the source and its age. Differences are worded as what to ask
@@ -228,19 +228,19 @@ title bar), and a debug window opened from there.
     **Recruit Members**. No gap without a listing.
   - *End it, then post again*: presses **End Recruitment**, waits for the listing to end (the game doesn't ask
     first; a prompt, should one appear, is confirmed), then posts again from the Party Finder window.
-  - With no listing up, it opens the Party Finder and posts a new one from the criteria the game remembers (duty,
-    comment, etc. are whatever you used last). If no duty is selected it stops and leaves the window to you.
+  - With no listing up, it's **Post to Party Finder**: it opens the Party Finder and posts a new one from the criteria
+    the game remembers (comment, etc. are whatever you used last). If no duty is selected, or another one than the
+    recruitment's, it sets the slots, then stops before posting and leaves the window for you to pick the duty.
+  - The compact panel has the same button while the listing differs. It's disabled while Recruitment Criteria is open.
   - Untick **Press Recruit Members for me** to have it stop with the Recruitment Criteria window open, so you check and
     submit yourself.
-  - Tick **Private listing, with this password** beside the password (either mode; disabled while the recruitment has no password) to
-    have Apply also make the listing private with that password, as ticking Private and typing it in Recruitment
-    Criteria does (it writes `StoredRecruitmentInfo.Password`). The comparison then also flags a listing that isn't
-    private, or has another password; a private password outside 1000-9999 (including "private, nothing entered", which
-    the game stores as 0) is reported as set in game, not by pfsear.ch. The plugin only ever writes 1000-9999. The
-    recruitment's reserved seats stay omitted as usual; private only decides who can see and join it. While only
-    reserved members are left to join, the listing is made private with the password whether this is ticked or not.
+  - Whether the listing is private is yours to choose in Recruitment Criteria: Apply leaves a public one public. A
+    private one is compared with the recruitment's password, if it has one, and flagged when it takes another; Apply
+    then sets the recruitment's (it writes `StoredRecruitmentInfo.Password`). A password outside 1000-9999 (including
+    "private, nothing entered", which the game stores as 0) is reported as set in game, not by pfsear.ch. The plugin
+    only ever writes 1000-9999. While only reserved members are left to join, Apply makes the listing private itself.
 - There's no recorded "applied" state any more (no **Mark as applied** or **Forget**): the live listing is the truth.
-  "Change needed" notifications stop while no recruitment is open.
+  Those notifications stop while no recruitment is open.
 - Every step is logged under **Steps** and in `/xllog`. If a precondition fails (you're not the party leader, a window
   didn't open, a button was disabled, the game asked a yes/no question) it **stops and tells you** instead of carrying
   on. It never answers the game's party-composition warning for you.
@@ -329,7 +329,8 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
 - **Holding them for a saved party**: once you say yes, **Hold for** picks one of your saved parties with someone in
   it (yours, or shared with you; `GET /api/plugin/parties`, loaded when the preview opens; **Manage…** opens Saved
   parties), instead of whoever plays the jobs. Its members already in the party are left out, and the rest are ticked as
-  coming: untick who isn't, and their seat stays held for whoever plays its jobs, such as a guest of yours. Each one
+  coming: untick who isn't, and pick what becomes of their seat: **Open to anyone**, or **Kept for a guest** (held for
+  whoever plays its jobs). Each one
   coming is held a seat by name and world, with the jobs of theirs it takes (`name`, `world` on the held slot): on
   their own position when it's among the seats, else for the job highest on their list, moving someone placed
   earlier when that lets both in. Someone no seat left takes is said so, with nothing held for them. The website's
@@ -357,7 +358,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   `…/blacklist/import`). pfsear.ch looks up the ones it doesn't know on the Lodestone, one every few seconds, and the
   window shows how far it is and who couldn't be matched; it goes on with the window or the game closed. It only goes
   that way: nothing changes in the game, someone removed there stays on pfsear.ch, and an import takes nobody off either
-  list. The **×** beside someone who's on one takes them off it (`POST /api/plugin/character-lists/characters/…/remove`),
+  list. The **×** beside someone who's on one takes them off it, asking first for the blacklist (`POST /api/plugin/character-lists/characters/…/remove`),
   and they can be ticked again.
   Friends are read from the game's memory: when there are none, open the friend list in the game first, as the plugin
   doesn't request it from the game server. The blacklist is read off the game's Blacklist window, so open that with the
@@ -367,8 +368,8 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   Turn it off in Settings.
 - **Setting the listing up for a saved party**: with no recruitment open, the compact panel beside **Recruitment
   Criteria** (yours, as the party's leader or alone) offers **Set the seats up for a saved party**. Pick one, untick
-  who isn't coming, and it lists the seats of an 8-seat duty: your party where the game seats it, a seat omitted for
-  each member coming (placed as above, from the positions your party's current jobs leave), and every other position
+  who isn't coming (**Open to anyone** or **Kept for a guest**, as above, for their seat), and it lists the seats of an 8-seat duty: your party where the game seats it, a seat omitted for
+  each member coming and each guest (placed as above, from the positions your party's current jobs leave), and every other position
   open for its jobs. **Write the seats** writes them into the window, as Apply to Party Finder does; nothing is
   posted, so check the window and press **Recruit Members** yourself. Then **Open from my listing** asks about the
   omitted seats: hold them for the same saved party there.
@@ -450,13 +451,11 @@ slot, and any reserved ones.
 - pfsear.ch then matches each member to their accepted registration, accepts a pending one if they're in, or records
   them as an occupant; keeps or makes the open slots; keeps the slots reserved for accepted members who aren't in the
   party; and drops the rest. Pending registrations on a dropped slot wait without a slot.
-- **A private listing** (yours, private with any password, while **Private, with the recruitment's password** is
-  unticked): its open seats are for whoever you gave the password, not for anyone on pfsear.ch, so the sync sends them
-  as held (`"held": [jobs]`): pfsear.ch holds a slot for whoever plays each seat's jobs, reusing a slot held so already
-  or an open one taking exactly those jobs. Seats open for members pfsear.ch keeps reserved are left out first, as many
-  as there are. Until then, pfsear.ch counts as out of date ("H1 (WHM/AST) is open for anyone on pfsear.ch, but
-  your listing is private"). With the private mode ticked, the private listing is for pfsear.ch's registrants and its
-  seats stay open slots. A member's sync can't tell whether the listing is private, so it sends open seats.
+- **It asks first when that takes open slots away**: a slot nobody joined that would be removed, or take other jobs, is
+  listed with who asked for it, with **Apply to Party Finder instead** for when the listing is the one to change.
+  `/pfsearch sync` opens the main window with the same question.
+- **A private listing** is sent the same way: its open seats are open slots. Private only decides who can join in game;
+  people you play with can still ask for a slot on pfsear.ch. Hold a slot yourself when it's for someone.
 - On success the plugin follows the result straight away and records your listing as matching it, so no Party Finder
   changes are pending. If none is open (`204`), there's a concurrent change (`409`, fetched again), or pfsear.ch refuses
   the body (`422`), it says so.
@@ -725,11 +724,11 @@ Check, roughly in this order:
     **Dump recruitment state** (expected `raw=10000 -> not private`). Then tick Private in Recruitment Criteria with no
     password (expected 0, "set in game") and with 4271 (expected 4271). With the window open, the dump also shows its Private checkbox and
     password field: they should agree with the raw value.
-37. **Private apply**: with a password on pfsear.ch and **Private, with the recruitment's password** ticked, Apply in
-    each mode with **Press Recruit Members for me** off first: the window should show Private ticked with the
-    password (if it doesn't, the window isn't refreshed from the agent, but the submit should still post it private;
-    check from another character that the listing asks for the password). Then the comparison should say it matches;
-    untick Private by hand and resubmit: it should flag it.
+37. **A private listing's password**: with a password on pfsear.ch, post a private listing with another one: the
+    comparison should flag it. Apply in each mode with **Press Recruit Members for me** off first: the window should
+    show Private ticked with the recruitment's password (if it doesn't, the window isn't refreshed from the agent, but
+    the submit should still set it; check from another character). Then it should say it matches. Untick Private by
+    hand and resubmit: nothing should be flagged, and Apply for another change should leave it public.
 38. **Call everyone in**: with an accepted member not in the party, the confirmation should list them; confirm, and
     check they got the message with the password. Press it again within 2 minutes: pfsear.ch's wait message. Also
     `/pfsearch callin`, with and without a recruitment open.
@@ -776,6 +775,15 @@ Check, roughly in this order:
     the row leaves the list, and not show over a game window covering it.
 50. **Off means off**: untick **Party Finder: listings recruiting on pfsear.ch**: the badges should go, and browsing should send
     nothing (`by-listings` in the server's access log).
+51. **Posting for another duty**: with no listing up, a recruitment for one duty and another duty last selected in
+    Recruitment Criteria, press **Post to Party Finder**: it should set the slots, then stop with the window open and name
+    both duties. With the right duty selected it should post. **End it, then post again** should still post by itself.
+52. **Update that takes slots away**: narrow an open seat in game that someone asked for, then **Update pfsear.ch**, in both
+    windows and with `/pfsearch sync`: it should name the slot and who asked for it, and send nothing on Cancel.
+53. **Private with open slots**: make the listing private with the recruitment's password while slots are open on
+    pfsear.ch. Nothing should be flagged, **Update pfsear.ch** should leave the slots open, and Apply should keep it private.
+54. **Fixing the recruitment**: record yourself on a job of another role than you opened it with. The orange block should
+    offer both ways, and **Update pfsear.ch instead** should ask, then make the recruitment match the listing.
 
 ## Troubleshooting
 

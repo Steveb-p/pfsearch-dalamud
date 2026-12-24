@@ -33,19 +33,19 @@ internal sealed class SavedPartyListingWriter(IGameGui gameGui, PartySnapshotPro
         return !party.IsInParty || party.IsLocalPlayerLeader;
     }
 
-    public SavedPartyListingPlan Plan(SavedParty saved, IEnumerable<int>? coming)
+    public SavedPartyListingPlan Plan(SavedParty saved, IEnumerable<int>? coming, IEnumerable<int> guests)
         => this.CanSetUp(out var party, out var seatCount)
-            ? SavedPartyListing.Plan(saved, coming, party.Members, seatCount)
+            ? SavedPartyListing.Plan(saved, coming, party.Members, seatCount, guests)
             : new SavedPartyListingPlan([], [], [], [], SavedPartyPlacement.None(0), ["Open Recruitment Criteria for your party first, as its leader."]);
 
-    public unsafe SavedPartyWrite Write(SavedParty saved, IEnumerable<int>? coming)
+    public unsafe SavedPartyWrite Write(SavedParty saved, IEnumerable<int>? coming, IEnumerable<int> guests)
     {
         if (!this.CanSetUp(out var party, out var seatCount))
         {
             return new SavedPartyWrite("Open Recruitment Criteria for your party first, as its leader.", [], []);
         }
 
-        var plan = SavedPartyListing.Plan(saved, coming, party.Members, seatCount);
+        var plan = SavedPartyListing.Plan(saved, coming, party.Members, seatCount, guests);
         if (!plan.CanWrite)
         {
             return new SavedPartyWrite(string.Join(" ", plan.Problems), [], []);

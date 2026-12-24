@@ -98,12 +98,4 @@ public class LetInReservedTests
 
         Assert.Empty(ReservedSeats.SetAside(open, 7, [Mask("DRK")]));
     }
-
-    [Fact]
-    public void APrivateListingWithTheRecruitmentsPasswordGoesPublicOnceASlotIsOpen()
-    {
-        Assert.NotNull(ListingPassword.ComparePublic("4271", new ListingPrivacy(true, 4271)));
-        Assert.Null(ListingPassword.ComparePublic("4271", new ListingPrivacy(true, 1234)));
-        Assert.Null(ListingPassword.ComparePublic("4271", ListingPrivacy.NotPrivate));
-    }
 }

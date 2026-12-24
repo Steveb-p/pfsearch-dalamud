@@ -360,7 +360,34 @@ internal sealed class CharacterListsPanel
         using var disabled = ImRaii.Disabled(!status.CanRemove);
         if (UiKit.IconButton("remove", FontAwesomeIcon.Times, importing ? "Wait for the import to finish." : $"Take {character.Name} off your {from} on pfsear.ch. Nothing changes in the game."))
         {
+            // Nobody notices a blacklisted character is let back in, so that's asked first.
+            if (from == "blacklist")
+            {
+                ImGui.OpenPopup("##unblacklist");
+            }
+            else
+            {
+                this.import.Remove(character);
+            }
+        }
+
+        using var popup = ImRaii.Popup("##unblacklist");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"Take {character.Name} off your blacklist on pfsear.ch?");
+        if (UiKit.ColoredButton("Take them off", UiKit.DeclineButton))
+        {
             this.import.Remove(character);
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
         }
     }
 

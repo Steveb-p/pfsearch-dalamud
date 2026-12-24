@@ -26,9 +26,6 @@ public enum StaleKind
 
     /// <summary>An accepted member sits in the party on a job their slot doesn't take: they hold another seat than tenebris has.</summary>
     OtherSeat,
-
-    /// <summary>The listing is private, but tenebris has the slot open for anyone: a sync holds it for whoever has the password.</summary>
-    OpenInPrivateListing,
 }
 
 /// <summary>One way tenebris is behind the game.</summary>
@@ -63,11 +60,7 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
     /// where; used to spot an accepted member sitting on another job than their slot takes. Empty when unknown: their
     /// current job isn't used, since people switch job after joining.
     /// </param>
-    /// <param name="heldListing">
-    /// The owner's listing is private without being meant for tenebris's registrants (the private mode): its open
-    /// seats are for whoever has the password, so tenebris should hold the slots it has open.
-    /// </param>
-    public static TenebrisFreshness Compare(Recruitment recruitment, ReconcileResult result, IReadOnlyDictionary<string, string>? seatJobs = null, bool heldListing = false)
+    public static TenebrisFreshness Compare(Recruitment recruitment, ReconcileResult result, IReadOnlyDictionary<string, string>? seatJobs = null)
     {
         var slots = recruitment.Slots.ToDictionary(s => s.Position);
         IReadOnlyList<HeldIdentity> HeldFor(string name, string world) => HeldIdentity.Candidates(name, world, result.Slots);
@@ -125,12 +118,6 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
                         $"{desired.StaleOccupant} left the party; pfsear.ch still shows them in {slot?.Name ?? "a slot"}",
                         $"{slot?.Occupant?.Name ?? desired.StaleOccupant} left", $"occupant-left|{desired.StaleOccupant}"));
                     break;
-
-                case SlotKind.Open when heldListing:
-                    changes.Add(new StaleChange(StaleKind.OpenInPrivateListing, desired.Position,
-                        $"{OpenSlot(desired)} is open for anyone on pfsear.ch, but your listing is private: a sync holds it for whoever has the password",
-                        $"{OpenSlot(desired)} is open on pfsear.ch but private in game", $"private-open|{desired.Position}"));
-                    break;
             }
         }
 
@@ -150,9 +137,6 @@ public sealed record TenebrisFreshness(IReadOnlyList<StaleChange> Changes)
     private static string At(DesiredSlot slot) => slot.Label != null ? $" ({slot.Label})" : "";
 
     /// <summary>"H2 (SCH/SGE)", or "The SCH/SGE slot".</summary>
-    private static string OpenSlot(DesiredSlot slot)
-        => slot.Label != null ? $"{slot.Label} ({PartyFinderSlotMask.DescribeCodes(slot.AcceptedJobs)})" : $"The {SlotNames.Of(slot.AcceptedJobs)} slot";
-
     /// <summary>"Name@World" (lower case) → the job their seat records, for the members a listing places by content id.</summary>
     public static IReadOnlyDictionary<string, string> SeatJobsOf(IEnumerable<ListingSeat> seats, IReadOnlyList<SeatedMember> party)
     {
