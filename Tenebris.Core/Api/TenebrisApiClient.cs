@@ -307,6 +307,50 @@ public sealed partial class TenebrisApiClient : IDisposable
     }
 
     /// <summary>
+    /// <c>POST /api/plugin/recruitment/audience</c>: changes who sees the open recruitment.
+    /// <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 (a
+    /// concurrent change) and 422 (a character it can't be shared with) throw, and so does a 404, as
+    /// <see cref="TenebrisErrorKind.Unsupported"/>.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> SetAudienceAsync(TenebrisConnection connection, Guid recruitmentId, AudienceRequest audience, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(audience, TenebrisJson.Options);
+        try
+        {
+            using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/audience", recruitmentId), null, json, cancellationToken).ConfigureAwait(false);
+            return response.StatusCode == HttpStatusCode.NoContent
+                ? RecruitmentFetchResult.None
+                : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+        }
+        catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
+        {
+            throw AudienceUnsupported(e);
+        }
+    }
+
+    /// <summary>
+    /// <c>GET /api/plugin/shareable-characters</c>: who a private recruitment can be shared with, the token owner's friends
+    /// or, with a <paramref name="query"/>, others by name.
+    /// </summary>
+    public async Task<ShareableCharacters> GetShareableCharactersAsync(TenebrisConnection connection, string query, CancellationToken cancellationToken)
+    {
+        var path = "/api/plugin/shareable-characters" + (query.Length > 0 ? "?query=" + Uri.EscapeDataString(query) : "");
+        try
+        {
+            using var response = await this.SendAsync(connection, HttpMethod.Get, path, null, null, cancellationToken).ConfigureAwait(false);
+            return await ReadBodyAsync<ShareableCharacters>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TenebrisApiException e) when (e.Kind == TenebrisErrorKind.NotFound)
+        {
+            throw AudienceUnsupported(e);
+        }
+    }
+
+    private static TenebrisApiException AudienceUnsupported(TenebrisApiException e)
+        => new(TenebrisErrorKind.Unsupported, "pfsear.ch doesn't support changing a recruitment's visibility from the plugin yet. Change it on the website.",
+            e.StatusCode, e.ServerError, inner: e);
+
+    /// <summary>
     /// <c>POST /api/plugin/recruitment/labels</c>: sets each listed slot's position (null for none); tenebris takes a
     /// position given here off any other slot. <see cref="RecruitmentFetchKind.Fresh"/> on 200,
     /// <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 (a concurrent change) and 422 (an unknown label, a position

@@ -50,6 +50,7 @@ internal sealed class RecruitmentPanels(
     JobIconRenderer icons,
     FriendPicker friendPicker,
     QuickHolds quickHolds,
+    ShareableCharacterSearch shareable,
     IFontHandle titleFont)
 {
     private const float SlotPickerWidth = 190;
@@ -66,6 +67,7 @@ internal sealed class RecruitmentPanels(
     // The slot whose hold popup waits for tenebris to answer.
     private int? holdSent;
     private string passwordInput = "";
+    private readonly AudiencePicker audiencePicker = new(shareable);
     private int? banRequested;
     private Guid? closeRequestedFor;
     // A held slot picked for someone, and the one the confirmation asks about, in the window it was picked in (compact or not).
@@ -968,6 +970,22 @@ internal sealed class RecruitmentPanels(
         if (popup.Success)
         {
             this.DrawPasswordMenu(recruitment, busy);
+        }
+    }
+
+    /// <summary>Who sees the recruitment on tenebris, and changing that.</summary>
+    public void DrawAudience(Recruitment recruitment, SessionSnapshot snapshot)
+    {
+        var unsupported = recruitment.Audience == null ? "pfsear.ch doesn't support this from the plugin yet. Change the visibility on the website." : null;
+        var label = recruitment.Audience is { } audience ? "Visible by " + audience.Describe() : "Visibility";
+        if (this.audiencePicker.Draw(label, recruitment.Audience, unsupported, snapshot.Audience.Busy, "Save") is { } picked)
+        {
+            session.SetAudience(picked);
+        }
+
+        if (!snapshot.Audience.Busy && snapshot.Audience.Message is { } message)
+        {
+            UiText.Error(message);
         }
     }
 

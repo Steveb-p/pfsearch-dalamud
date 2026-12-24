@@ -93,6 +93,7 @@ internal sealed class MainWindow : Window
         if (this.config.GetConnection().IsComplete)
         {
             this.session.LoadParties();
+            this.session.RecheckSupport(ApiVersions.Plugin);
         }
     }
 
@@ -103,6 +104,11 @@ internal sealed class MainWindow : Window
         var configured = this.config.GetConnection().IsComplete;
         var recruitment = configured && snapshot.State == RecruitmentState.Open ? snapshot.Recruitment : null;
         this.DrawStatusStrip(snapshot, configured);
+        if (configured && snapshot.Me.NeedsNewerPlugin())
+        {
+            UiText.Wrapped(UiKit.Orange, "This version of the plugin is too old for pfsear.ch, so parts of it won't work. Update it in the plugin installer (/xlplugins).");
+        }
+
         ImGui.Spacing();
         if (recruitment == null)
         {
@@ -689,6 +695,13 @@ internal sealed class MainWindow : Window
         }
 
         this.Panels.DrawPassword(recruitment, snapshot, compact: false);
+        // An error after the password can be long: it would push this out of the window.
+        if (!snapshot.Password.Failed)
+        {
+            ImGui.SameLine(0, 16 * UiKit.Scale);
+        }
+
+        this.Panels.DrawAudience(recruitment, snapshot);
     }
 
     private static void DrawLeaders(Recruitment recruitment)

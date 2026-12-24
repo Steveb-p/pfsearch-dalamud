@@ -95,6 +95,7 @@ internal sealed record SessionSnapshot(
     CreateStatus Create,
     CreateStatus Sync,
     ActionStatus Password,
+    ActionStatus Audience,
     ActionStatus CallIn,
     ActionStatus Labels,
     ActionStatus Job,
@@ -108,7 +109,7 @@ internal sealed record SessionSnapshot(
     PartyManagementStatus PartyManagement)
 {
     /// <summary>Something is being sent about the recruitment shown.</summary>
-    public bool Acting => this.BusyRegistrations.Count > 0 || this.Sync.Busy || this.Password.Busy || this.CallIn.Busy || this.Labels.Busy
+    public bool Acting => this.BusyRegistrations.Count > 0 || this.Sync.Busy || this.Password.Busy || this.Audience.Busy || this.CallIn.Busy || this.Labels.Busy
                           || this.Job.Busy || this.Held.Busy || this.Slots.Busy || this.Close.Busy;
 }
 
@@ -146,6 +147,7 @@ internal sealed class TenebrisSession : IDisposable
     private CreateStatus create = CreateStatus.Idle;
     private CreateStatus sync = CreateStatus.Idle;
     private ActionStatus password = ActionStatus.Idle;
+    private ActionStatus audience = ActionStatus.Idle;
     private ActionStatus callIn = ActionStatus.Idle;
     private ActionStatus labels = ActionStatus.Idle;
     private ActionStatus job = ActionStatus.Idle;
@@ -235,7 +237,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.recruitments, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.callIn, this.labels, this.job,
+                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
                 this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
@@ -285,6 +287,7 @@ internal sealed class TenebrisSession : IDisposable
             this.close = ActionStatus.Idle;
             this.held = ActionStatus.Idle;
             this.slots = ActionStatus.Idle;
+            this.audience = ActionStatus.Idle;
             this.state = RecruitmentState.Unknown;
             this.recruitment = null;
             this.recruitments = [];
@@ -653,28 +656,43 @@ internal sealed class TenebrisSession : IDisposable
 
     /// <summary><c>POST /api/plugin/recruitment/password</c> setting it (1000-9999) or clearing it (null), on the leader's click only.</summary>
     public void SetPassword(string? newPassword)
-        => this.ChangePassword(
+        => this.Change(
+            "the password", () => this.password, s => this.password = s,
             (connection, id, ct) => this.api.SetPasswordAsync(connection, id, newPassword, ct),
             r => r.Password == null ? "Password cleared." : $"Password set to {r.Password}.");
 
     /// <summary><c>POST /api/plugin/recruitment/password</c> with <c>random</c>: tenebris picks one.</summary>
     public void GeneratePassword()
-        => this.ChangePassword(
+        => this.Change(
+            "the password", () => this.password, s => this.password = s,
             (connection, id, ct) => this.api.GeneratePasswordAsync(connection, id, ct),
             r => $"New password: {r.Password}.");
 
-    private void ChangePassword(Func<TenebrisConnection, Guid, CancellationToken, Task<RecruitmentFetchResult>> call, Func<Recruitment, string> done)
+    /// <summary><c>POST /api/plugin/recruitment/audience</c>: who sees the recruitment on tenebris, on the leader's click only.</summary>
+    public void SetAudience(Audience audience)
+        => this.Change(
+            "the recruitment's visibility", () => this.audience, s => this.audience = s,
+            (connection, id, ct) => this.api.SetAudienceAsync(connection, id, audience.ToRequest(), ct),
+            _ => null);
+
+    /// <summary>Changes one thing about the recruitment, one change of it at a time.</summary>
+    private void Change(
+        string what,
+        Func<ActionStatus> status,
+        Action<ActionStatus> set,
+        Func<TenebrisConnection, Guid, CancellationToken, Task<RecruitmentFetchResult>> call,
+        Func<Recruitment, string?> done)
     {
         Guid id;
         lock (this.gate)
         {
-            if (this.password.Busy || this.recruitment == null)
+            if (status().Busy || this.recruitment == null)
             {
                 return;
             }
 
             id = this.recruitment.Id;
-            this.password = new ActionStatus(true, null, false);
+            set(new ActionStatus(true, null, false));
         }
 
         var connection = this.config.GetConnection();
@@ -696,11 +714,11 @@ internal sealed class TenebrisSession : IDisposable
                 {
                     if (result.Fresh is { } fresh)
                     {
-                        this.password = new ActionStatus(false, done(fresh.Recruitment), false);
+                        set(new ActionStatus(false, done(fresh.Recruitment), false));
                     }
                     else
                     {
-                        this.password = new ActionStatus(false, NotOpen, true);
+                        set(new ActionStatus(false, NotOpen, true));
                     }
                 }
             }
@@ -712,7 +730,7 @@ internal sealed class TenebrisSession : IDisposable
                     : e.Message;
                 lock (this.gate)
                 {
-                    this.password = new ActionStatus(false, message, true);
+                    set(new ActionStatus(false, message, true));
                 }
 
                 if (e.Kind is TenebrisErrorKind.Conflict or TenebrisErrorKind.Forbidden)
@@ -726,10 +744,10 @@ internal sealed class TenebrisSession : IDisposable
             }
             catch (Exception e) when (!this.cts.IsCancellationRequested)
             {
-                this.log.Error(e, "Changing the password failed unexpectedly");
+                this.log.Error(e, $"Changing {what} failed unexpectedly");
                 lock (this.gate)
                 {
-                    this.password = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+                    set(new ActionStatus(false, $"Unexpected error: {e.Message}", true));
                 }
             }
         });
@@ -873,9 +891,11 @@ internal sealed class TenebrisSession : IDisposable
             {
                 var result = await this.api.CreateRecruitmentAsync(connection, request, this.cts.Token).ConfigureAwait(false);
                 this.Follow(result);
+                // A server that doesn't know the audience ignores it.
+                var seenByAll = request.Audience is { Private: true } && result.Recruitment.Audience is not { Private: true };
                 lock (this.gate)
                 {
-                    this.create = new CreateStatus(false, true, null, []);
+                    this.create = new CreateStatus(false, true, seenByAll ? "pfsear.ch opened it visible by everyone: it doesn't support opening a private one yet. Change its visibility on the website." : null, []);
                 }
 
                 this.log.Information($"Opened recruitment {result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
@@ -1306,6 +1326,17 @@ internal sealed class TenebrisSession : IDisposable
                 this.log.Warning(e, $"Recording listing {listingId} on pfsear.ch failed");
             }
         });
+    }
+
+    /// <summary>Asks again when the server didn't say it supports a feature: it may have been updated since.</summary>
+    public void RecheckSupport(int version)
+    {
+        if (this.GetSnapshot().Me.Supports(version))
+        {
+            return;
+        }
+
+        this.TestConnection();
     }
 
     public void TestConnection()

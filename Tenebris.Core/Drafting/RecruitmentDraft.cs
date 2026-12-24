@@ -72,6 +72,9 @@ public sealed class RecruitmentDraft
     /// </summary>
     public IReadOnlyList<HeldDraftSlot> HeldSlots { get; }
 
+    /// <summary>Who sees it on tenebris.</summary>
+    public Audience Audience { get; set; } = Audience.Everyone;
+
     /// <summary>The leader's answer to holding <see cref="HeldSlots"/>: null until they give one.</summary>
     public bool? HoldRest { get; set; }
 
@@ -355,6 +358,7 @@ public sealed class RecruitmentDraft
             DutyExternalId = this.Duty.ContentFinderConditionId,
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
+            Audience = this.Audience.Private ? this.Audience.ToRequest() : null,
             LeaderCharacterId = this.LedByPartyLeader ? null : this.FindLeaderCharacter(claimedCharacters!)!.Id,
             LeaderCharacter = this.LedByPartyLeader ? new CharacterName(this.Leader.Name, this.Leader.World) : null,
             Slots = this.SlotRequests(this.Holds),

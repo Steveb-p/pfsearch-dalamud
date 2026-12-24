@@ -117,6 +117,14 @@ title bar), and a debug window opened from there.
   With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
   is readable: **Open a recruitment on pfsear.ch** (the website's form, prefilled; see below) and **Open from my
   listing** (a preview here).
+- **Visibility**: the button by the password says who sees the recruitment on pfsear.ch, and changes it
+  (`POST /api/plugin/recruitment/audience`), for the leader and co-leaders: everyone, or only the characters you pick from
+  your pfsear.ch friends or find by name, and optionally anyone with the link. Its leaders and those registered always see
+  it. The preview has the same before opening one. It has nothing to do with the Party Finder listing being private: that's
+  the password.
+- **Plugin and pfsear.ch of different ages**: pfsear.ch says which version of its plugin API it has (`apiVersion` in
+  `/api/plugin/me`, see `ApiVersions`). What it doesn't support yet is greyed out and says so in its tooltip, and when it
+  no longer supports this plugin, the main window asks you to update it.
 - **Pending registrations**: Accept / Decline call pfsear.ch and update the view immediately. **Decline** opens a small
   menu: Decline, Decline + block 30 min, Decline + block 2 h, or Decline + ban for this recruitment (asks first). A block
   keeps them from registering again for that long; a ban, for as long as the recruitment is open, and out of its
@@ -784,6 +792,11 @@ Check, roughly in this order:
     pfsear.ch. Nothing should be flagged, **Update pfsear.ch** should leave the slots open, and Apply should keep it private.
 54. **Fixing the recruitment**: record yourself on a job of another role than you opened it with. The orange block should
     offer both ways, and **Update pfsear.ch instead** should ask, then make the recruitment match the listing.
+55. **Visibility**: in the main window, make a recruitment private for one friend and one character found by name, and
+    **Save**. The website should agree, and the Party Finder listing should be unchanged. Set it back to **Everyone**. Then open
+    one that's private from the start, from the preview.
+56. **A server without it**: against a pfsear.ch that doesn't have it yet, both buttons should be greyed out, with a tooltip
+    saying so, and never say "everyone" for an open recruitment.
 
 ## Troubleshooting
 

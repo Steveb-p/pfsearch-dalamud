@@ -246,7 +246,9 @@ const footer = matches => `<div class="sep"></div><div class="row">${btn("Call i
 const attention = items => `<div class="attn">${items.map(({ title, changes, buttons }) => `<div class="item"><div class="grow"><span class="orange">${title}</span>
     <ul>${changes.map(c => `<li>${c}</li>`).join("")}</ul></div><div class="acts">${buttons}</div></div>`).join("")}</div>`;
 
-const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}` : ""}</div>`;
+const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}<span id="seen-by" style="margin-left:10px">${SEEN_BY()}</span>` : ""}</div>`;
+const SEEN_BY = () => shot === "audience-unsupported" ? menuBtn("Visibility", "disabled")
+  : menuBtn(shot.startsWith("audience") ? "Visible by 2 characters" : "Visible by everyone");
 
 // The saved parties' members to hold each open slot for in one click: the job shown, their name, and how many more there are.
 const QUICK = {
@@ -474,6 +476,27 @@ const syncQuestion = () => modal("Update pfsear.ch?", 444, `<span class="wrap">T
     <div class="row tight" style="margin-top:4px">${btn("Apply to Party Finder instead", "primary")}${btn("Update pfsear.ch", "decline")}${btn("Cancel")}</div>`);
 
 /** Taking someone off the blacklist, asked in the popup of its ×. */
+/** Who sees the recruitment, opened from the button saying so: `rows` are [name, world, picked], or a text to say instead. */
+function audiencePopup(anchor, { search = "", rows, link = false, button = "Save", pointAt = null }) {
+  const r = document.getElementById(anchor).getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  const list = typeof rows === "string" ? `<span class="grey wrap">${rows}</span>`
+    : rows.map(([name, world, on]) => `<span class="row tight" style="min-height:0" id="who-${name}">${check(name, on)}<span class="dim">${world}</span></span>`).join("");
+  pop.innerHTML = `<span>Visibility on pfsear.ch</span>${radio("Everyone", false)}${radio("Only the characters I pick", true)}
+    <span class="input" style="width:330px">${search ? esc(search) : `<span class="dim">Find a character by name</span>`}</span>
+    <div style="width:330px;height:150px;box-sizing:border-box;border:1px solid var(--border);background:rgba(255,255,255,.035);padding:8px;display:flex;flex-direction:column;gap:4px">${list}</div>
+    ${check("Anyone with the link can open it too", link)}
+    <div class="row" style="margin-top:4px">${btn(button, "primary")}${btn("Cancel")}</div>`;
+  document.body.appendChild(pop);
+  pop.style.left = r.left + "px";
+  pop.style.top = (r.bottom + 2) + "px";
+  if (pointAt) {
+    const p = document.getElementById(`who-${pointAt}`).getBoundingClientRect();
+    cursorAt(p.left + 8, p.top + 8);
+  }
+}
+
 function unblacklistPopup() {
   const r = document.getElementById("remove-1").getBoundingClientRect();
   const pop = document.createElement("div");
@@ -562,7 +585,7 @@ function openPreview(answer, party = false, needsJob = false) {
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
     : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
-  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 800 : 710) : 580, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 830 : 740) : 610, `
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
@@ -571,6 +594,7 @@ function openPreview(answer, party = false, needsJob = false) {
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
       ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>`)}
       ${formRow("Start", `${check("Not before", false)}<span class="dim">any time</span>`)}
+      ${formRow("Visible by", `<span id="open-seen-by">${menuBtn("Everyone")}</span>`)}
       ${formRow("Notes", `<span class="input grow" style="height:64px;align-items:flex-start;padding-top:4px">Static night: one melee short.</span>`)}
       ${section("Slots", "", "positions are optional")}
       <span ${needsJob ? "hidden" : ""} class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
@@ -976,6 +1000,28 @@ switch (shot) {
     break;
   case "none":
     stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="body" style="display:flex">${noRecruitment()}</div>`, true, true);
+    break;
+  case "audience":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => audiencePopup("seen-by", { pointAt: "Isolde Wren",
+      rows: [["Avis Nim", "Shiva", true], ["Corin Hale", "Lich", true], ["Bram Ashford", "Odin", false], ["Isolde Wren", "Twintania", false], ["Solanène Dray", "Moogle", false]] }));
+    break;
+  case "audience-search":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => audiencePopup("seen-by", { search: "Mirra", link: true, rows: `Nobody who can use recruitments on pfsear.ch has "Mirra" in their name.` }));
+    break;
+  case "audience-unsupported":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => tipBelow("seen-by", "pfsear.ch doesn't support this from the plugin yet. Change the visibility on the website."));
+    break;
+  case "outdated":
+    stage.innerHTML = mainWindow();
+    document.querySelector(".body").insertAdjacentHTML("afterbegin", `<span class="orange wrap">This version of the plugin is too old for pfsear.ch, so parts of it won't work. Update it in the plugin installer (/xlplugins).</span>`);
+    break;
+  case "open-audience":
+    stage.innerHTML = openPreview(true);
+    document.fonts.ready.then(() => audiencePopup("open-seen-by", { button: "OK", pointAt: "Avis Nim",
+      rows: [["Avis Nim", "Shiva", false], ["Bram Ashford", "Odin", false], ["Corin Hale", "Lich", false], ["Isolde Wren", "Twintania", false], ["Solanène Dray", "Moogle", false]] }));
     break;
   case "open-ask":
     stage.innerHTML = openPreview(null);

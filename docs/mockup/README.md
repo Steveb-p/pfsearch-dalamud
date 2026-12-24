@@ -11,6 +11,11 @@ Screenshots of the plugin's windows drawn outside the game:
 - `either-way.png`: the same while only the listing and the recruitment differ, to change either one.
 - `sync-confirm.png`: Update pfsear.ch pressed while that would take open slots away, asked first.
 - `waiting.png`: the main window with an applicant whose slot a sync removed, to accept into another.
+- `audience.png`: changing who sees the recruitment on pfsear.ch, from the button by the password: those picked, then the
+  friends to pick from.
+- `audience-search.png`: the same, searched for a name nobody has.
+- `audience-unsupported.png`: that button while the server doesn't support it yet, with its tooltip.
+- `outdated.png`: the main window of a plugin too old for the server.
 - `quick-hold.png`: the main window with a slot held by job alone, and the saved parties' members to hold it and the open
   slots for in one click (one's tooltip shown).
 - `hold.png`: holding an open slot from the slots table, for a friend picked from the list, the saved parties' members
@@ -33,6 +38,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `none.png`: the main window with no recruitment open.
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
+- `open-audience.png`: picking who sees it before it's opened.
 - `open-done.png`: the same once it's open, with its link.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
 - `open-party.png`: the same, holding them for a saved party picked from pfsear.ch: three of its members coming, each

@@ -8,6 +8,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
+using Tenebris.Core.Api;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
 using Tenebris.Core.Model;
@@ -28,6 +29,7 @@ internal sealed class OpenRecruitmentWindow : Window
     private readonly TenebrisSession session;
     private readonly JobIconRenderer icons;
     private readonly DraftFactory draftFactory;
+    private readonly AudiencePicker audiencePicker;
 
     private readonly JobPicks picks = new();
     private RecruitmentDraft? draft;
@@ -36,13 +38,14 @@ internal sealed class OpenRecruitmentWindow : Window
     private string earliestStartText = "";
     private bool openAnother;
 
-    public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory)
+    public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable)
         : base("Open a pfsear.ch recruitment from your listing###TenebrisOpenRecruitment")
     {
         this.config = config;
         this.session = session;
         this.icons = icons;
         this.draftFactory = draftFactory;
+        this.audiencePicker = new AudiencePicker(shareable);
         this.SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(480, 380),
@@ -66,6 +69,7 @@ internal sealed class OpenRecruitmentWindow : Window
         this.session.ResetCreateStatus();
         this.session.ResetListingLookup();
         this.session.EnsureMe();
+        this.session.RecheckSupport(ApiVersions.Audience);
         this.session.LoadParties();
         this.LookUp(newDraft);
         this.IsOpen = true;
@@ -103,6 +107,11 @@ internal sealed class OpenRecruitmentWindow : Window
 
         if (snapshot.Create.Succeeded)
         {
+            if (snapshot.Create.Error is { } warning)
+            {
+                UiText.Error(warning);
+            }
+
             ImGui.TextColored(ImGuiColors.HealerGreen, "Recruitment opened. Share its link:");
             if (snapshot.Recruitment is { } opened)
             {
@@ -423,6 +432,17 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.TextDisabled("any time");
         }
 
+        Label("Visible by");
+        var visibleBy = d.Audience.Describe();
+        var unsupported = snapshot.Me.Supports(ApiVersions.Audience) ? null
+            : snapshot.MeBusy ? "Checking what pfsear.ch supports…"
+            : snapshot.Me == null ? "Couldn't check whether pfsear.ch supports this. Test the connection in Settings."
+            : "pfsear.ch doesn't support changing this from the plugin yet. Once it's open, change its visibility on the website.";
+        if (this.audiencePicker.Draw(char.ToUpperInvariant(visibleBy[0]) + visibleBy[1..], d.Audience, unsupported, busy: false, "OK") is { } audience)
+        {
+            d.Audience = audience;
+        }
+
         Label("Notes");
         var notes = d.Notes;
         if (ImGui.InputTextMultiline("##notes", ref notes, 8000, new Vector2(-1, 64 * UiKit.Scale)))
@@ -725,6 +745,7 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.Title = current.Title;
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
+        redrafted.Audience = current.Audience;
         redrafted.HoldRest = current.HoldRest;
         redrafted.HoldFor(current.SavedParty, current.SavedParty != null ? current.Coming : null, current.Guests);
         redrafted.KeepPositions(current);

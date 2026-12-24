@@ -216,6 +216,9 @@ public sealed record Recruitment
     /// <summary><see cref="RecruitmentRole.Leader"/> or <see cref="RecruitmentRole.CoLeader"/>: the token owner's part in it.</summary>
     public string YourRole { get; init; } = RecruitmentRole.Leader;
 
+    /// <summary>Who sees it on tenebris, or null when the server doesn't say.</summary>
+    public Audience? Audience { get; init; }
+
     public IReadOnlyList<Slot> Slots { get; init; } = [];
     public IReadOnlyList<Registration> Registrations { get; init; } = [];
 
@@ -286,6 +289,12 @@ public sealed record Me
 {
     public User User { get; init; } = new();
     public IReadOnlyList<Character> Characters { get; init; } = [];
+
+    /// <summary>What the server's API has (see <c>ApiVersions</c>); 0 from one that doesn't say.</summary>
+    public int ApiVersion { get; init; }
+
+    /// <summary>The lowest version a plugin has to be built for.</summary>
+    public int OldestApiVersion { get; init; }
 }
 
 /// <summary>The body of every non-2xx response other than 204 and 304.</summary>
@@ -311,6 +320,10 @@ public sealed record CreateRecruitmentRequest
     public string? Notes { get; init; }
 
     public DateTimeOffset? EarliestStart { get; init; }
+
+    /// <summary>Who sees it; left out for everyone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AudienceRequest? Audience { get; init; }
 
     /// <summary>One of the token owner's characters, who leads it; null when <see cref="LeaderCharacter"/> names the party's leader instead.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
