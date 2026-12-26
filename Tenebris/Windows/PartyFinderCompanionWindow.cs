@@ -624,10 +624,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         ImGui.SameLine(0, 4 * UiKit.Scale);
         this.panels.DrawRefreshButton();
         ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false).Replace("checked ", ""));
-        UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true)
-                      + (this.config.BackgroundChecks ? "" : "\nAuto-refresh is off (in Settings)."));
+        this.panels.DrawChecked(snapshot);
         if (recruitment == null)
         {
             return;

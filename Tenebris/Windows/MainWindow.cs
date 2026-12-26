@@ -147,6 +147,7 @@ internal sealed class MainWindow : Window
             : snapshot.TokenRejected ? (UiKit.Red, snapshot.MeError ?? "pfsear.ch didn't accept the plugin token.")
             : snapshot.Error != null ? (UiKit.Red, snapshot.Error)
             : snapshot.MeError != null ? (UiKit.Red, snapshot.MeError)
+            : this.Panels.Checked(snapshot) == CheckState.Old ? (UiKit.Orange, "Connected to pfsear.ch, but last checked a while ago.")
             : snapshot.Me != null || snapshot.LastPollAt != null ? (UiKit.Green, "Connected to pfsear.ch.")
             : (UiKit.Muted, "Not checked yet.");
         UiKit.Dot(color, tooltip);
@@ -169,9 +170,7 @@ internal sealed class MainWindow : Window
 
         UiKit.RightAligned("##checking", () =>
         {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled(RecruitmentPanels.CheckedText(snapshot, withNext: false));
-            UiKit.Tooltip(RecruitmentPanels.CheckedText(snapshot, withNext: true));
+            this.Panels.DrawChecked(snapshot);
             ImGui.SameLine();
             this.Panels.DrawRefreshButton();
             ImGui.SameLine();
@@ -255,7 +254,17 @@ internal sealed class MainWindow : Window
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled("Log in to a character to compare it with your party.");
         }
-        else if (view != null && !listing && !tenebris)
+        else if (view != null && (listing || tenebris))
+        {
+            // The block that says what stands below the applicants, maybe scrolled out of sight.
+            ImGui.SameLine();
+            UiKit.Dot(UiKit.Orange);
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(UiKit.Orange, "Not in line with the party yet");
+            UiKit.Tooltip("What to change is in the orange block, below the pending registrations.");
+        }
+        else if (view != null && this.Panels.Checked(snapshot) == CheckState.Fresh)
         {
             ImGui.SameLine();
             UiKit.Dot(UiKit.Green);
@@ -275,7 +284,7 @@ internal sealed class MainWindow : Window
         {
             var line = message.Text.Split('\n')[0];
             ImGui.TextColored(message.Color, line);
-            UiKit.Tooltip(line != message.Text ? message.Text : null);
+            UiKit.Tooltip(line != message.Text || ImGui.GetItemRectSize().X > ImGui.GetContentRegionAvail().X ? message.Text : null);
         }
     }
 
@@ -303,7 +312,7 @@ internal sealed class MainWindow : Window
             return (callIn, snapshot.CallIn.Failed ? UiKit.Red : UiKit.Green);
         }
 
-        return null;
+        return snapshot.Error != null ? (snapshot.Error, UiKit.Red) : null;
     }
 
     /// <summary>A menu with Apply and Update for when they aren't shown above, as nothing looks out of date.</summary>
@@ -638,17 +647,8 @@ internal sealed class MainWindow : Window
 
     private void DrawRecruitment(Recruitment recruitment, ListingView? view, SessionSnapshot snapshot)
     {
-        if (snapshot.Error != null)
-        {
-            UiText.Error(snapshot.Error);
-        }
-
         this.DrawRecruitmentHeader(recruitment, view, snapshot);
-        if (view != null)
-        {
-            this.DrawAttention(recruitment, view, snapshot);
-        }
-        else if (this.session.OtherCharacter(recruitment) is { } characters)
+        if (view == null && this.session.OtherCharacter(recruitment) is { } characters)
         {
             AttentionTable(() =>
             {
@@ -663,8 +663,18 @@ internal sealed class MainWindow : Window
         UiKit.SectionStart("Pending registrations");
         ImGui.SameLine();
         UiKit.Chip(pending.ToString(), pending > 0 ? UiKit.Violet : UiKit.Grey);
-        UiKit.SectionEnd();
+        if (!this.Panels.DrawAutoRefreshOff(recruitment))
+        {
+            UiKit.SectionEnd();
+        }
+
         this.Panels.DrawRegistrations(recruitment, snapshot);
+
+        // Below the applicants: it comes and goes with the party, and would move their buttons under the pointer.
+        if (view != null)
+        {
+            this.DrawAttention(recruitment, view, snapshot);
+        }
 
         UiKit.SectionStart("Party");
         ImGui.SameLine();

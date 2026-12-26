@@ -50,7 +50,8 @@ without direct interaction from the user") and submitting things "that would not
 version of this plugin that re-posted your listing by itself whenever pfsear.ch changed would break both. So the
 design is:
 
-- **Checking pfsear.ch only ever talks to pfsear.ch**, over HTTP, and only runs in the background if you turned that on.
+- **Checking pfsear.ch only ever talks to pfsear.ch**, over HTTP, and only runs in the background if you turned that on,
+  in Settings or when opening a recruitment.
   It never touches the game. Neither does closing the recruitment once the party is full: that's a pfsear.ch call too.
 - **Every game-affecting action happens only because you pressed a button**: "Apply to Party Finder" drives the game's
   own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members), and
@@ -84,7 +85,9 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
    **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** under
    **Behaviour** in the settings to have it check every 30 s (configurable, never more often than every 15 s) for
    as long as you're logged in: new registrations then notify you, and each check is a sign of life that keeps the
-   recruitment open (pfsear.ch closes one by itself an hour after its start without one). It doesn't check by itself
+   recruitment open (pfsear.ch closes one by itself an hour after its start without one). While it's off, the pending
+   registrations say so, with **Turn on**, and the preview offers it with **Check for new registrations** (ticked), which
+   turns it on once the recruitment is open. It doesn't check by itself
    while you're logged out, or on another of your characters than the recruitment is for, so one left behind closes.
    It sends `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
@@ -768,8 +771,8 @@ Check, roughly in this order:
     should make the slot SGE only (on the website too) and the change go. Also for an accepted member, not just you.
 45. **No background checks**: with **Auto-refresh** off, `/xllog` (or the server's access log)
     should show no `GET /api/plugin/recruitment` while no pfsear.ch window is open; opening the main window or the
-    panel should check once ("checked … ago", no "next in"). Tick **Auto-refresh**: it should check straight away and
-    then every interval; untick it: "next in" should go and the checks stop.
+    panel should check once ("… s ago", no "Next check in" on hover). Tick **Auto-refresh**: it should check straight away and
+    then every interval; untick it: "Next check in" should go and the checks stop.
 46. **Close**: **Close recruitment…**, then Cancel: nothing changes; then **Close it**: the website should show it
     closed and the plugin "… is closed on pfsear.ch." With a pfsear.ch server that doesn't have the endpoint yet, it should say
     to close it on the website.
@@ -806,6 +809,15 @@ Check, roughly in this order:
     one that's private from the start, from the preview.
 57. **A server without it**: against a pfsear.ch that doesn't have it yet, both buttons should be greyed out, with a tooltip
     saying so, and never say "everyone" for an open recruitment.
+58. **Auto-refresh offered**: with **Auto-refresh** off, open a recruitment with **Check for new registrations** ticked:
+    Settings should show Auto-refresh on. Again with it unticked: it should stay off, and both windows should say so by
+    the pending registrations, until **Turn on**.
+59. **Old and failed checks**: with **Auto-refresh** off, leave the main window open for over 5 minutes: "… min ago" and
+    the dot should turn orange, and "match the party" should go. Then go offline and press **Refresh**: both windows
+    should say "couldn't check" in red, with the reason on hover.
+60. **Buttons that stay put**: with two or more registrations, accept the first in each window without moving the pointer:
+    its row should say "Accepting…", then "Accepted", and the next one shouldn't move up until a moment after the
+    pointer leaves the list. Meanwhile change the listing: the orange block should appear below the registrations.
 
 ## Troubleshooting
 

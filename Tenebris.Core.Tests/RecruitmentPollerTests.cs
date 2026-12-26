@@ -136,6 +136,7 @@ public class RecruitmentPollerTests
         // An accept answered with the full recruitment; the poller should ask for that revision next.
         var accepted = await client.AcceptRegistrationAsync(Connection, 42, CancellationToken.None);
         poller.Seed(accepted);
+        Assert.NotNull(poller.LastSuccessAt); // The answer is as good as a check.
         await poller.PollOnceAsync(CancellationToken.None);
 
         Assert.Equal(TestData.ETag(18), IfNoneMatch(handler.Requests[1]));

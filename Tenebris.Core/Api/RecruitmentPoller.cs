@@ -48,6 +48,7 @@ public sealed class RecruitmentPoller : IDisposable
 
     private Task? loop;
     private bool pollRequested;
+    private bool answering;
     private string? etag;
     private bool hasResult;
     private Guid? recruitmentId;
@@ -89,6 +90,12 @@ public sealed class RecruitmentPoller : IDisposable
     public DateTimeOffset? NextPollAt
     {
         get { lock (this.gate) { return this.nextPollAt; } }
+    }
+
+    /// <summary>A poll somebody asked for (<see cref="Poke"/>) is due or under way; not one of the background's own.</summary>
+    public bool IsRefreshing
+    {
+        get { lock (this.gate) { return this.pollRequested || this.answering; } }
     }
 
     public TenebrisApiException? LastError
@@ -206,6 +213,7 @@ public sealed class RecruitmentPoller : IDisposable
             this.etag = fresh.ETag;
             this.recruitmentId = fresh.Recruitment.Id;
             this.hasResult = true;
+            this.lastSuccessAt = DateTimeOffset.UtcNow;
         }
     }
 
@@ -219,6 +227,7 @@ public sealed class RecruitmentPoller : IDisposable
             this.selected = null;
             this.selection++;
             this.hasResult = true;
+            this.lastSuccessAt = DateTimeOffset.UtcNow;
         }
     }
 
@@ -365,6 +374,7 @@ public sealed class RecruitmentPoller : IDisposable
                 {
                     requested = this.pollRequested;
                     this.pollRequested = false;
+                    this.answering = requested;
                 }
 
                 var update = target != null && (target.Background || requested)
@@ -406,6 +416,7 @@ public sealed class RecruitmentPoller : IDisposable
             lock (this.gate)
             {
                 this.nextPollAt = next;
+                this.answering = false;
             }
 
             try

@@ -56,6 +56,8 @@ internal sealed class RecruitmentPanels(
     private const float SlotPickerWidth = 190;
 
     private readonly Dictionary<int, int> pickedSlots = [];
+    private readonly PendingList pendingInFull = new();
+    private readonly PendingList pendingCompact = new();
     private readonly Dictionary<int, HoldDraft> holdDrafts = [];
     // Why the last press of Update sent nothing; let go after a while, as the party and the listing move on.
     private static readonly TimeSpan SyncErrorShown = TimeSpan.FromSeconds(30);
@@ -609,18 +611,13 @@ internal sealed class RecruitmentPanels(
     public void DrawRegistrations(Recruitment recruitment, SessionSnapshot snapshot)
     {
         var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
-        var pending = recruitment.Registrations.Where(r => r.IsPending).OrderBy(r => r.CreatedAt).ToList();
-        var waiting = pending.Where(r => r.IsWaitingWithoutSlot).ToList();
-        var withSlot = pending.Where(r => !r.IsWaitingWithoutSlot).ToList();
-        if (snapshot.ActionError != null)
-        {
-            UiText.Error(snapshot.ActionError);
-        }
-
-        if (pending.Count == 0)
+        var rows = this.pendingInFull.Update(recruitment);
+        var waiting = rows.Where(r => r.Registration.IsWaitingWithoutSlot).ToList();
+        var withSlot = rows.Where(r => !r.Registration.IsWaitingWithoutSlot).ToList();
+        ImGui.BeginGroup();
+        if (rows.Count == 0)
         {
             ImGui.TextDisabled("Nobody is waiting.");
-            return;
         }
 
         if (withSlot.Count > 0)
@@ -636,6 +633,41 @@ internal sealed class RecruitmentPanels(
             ImGui.TextDisabled("· a sync removed the slot they asked for");
             this.DrawPendingTable("##waiting", recruitment, waiting, snapshot, closed);
         }
+
+        ImGui.EndGroup();
+        this.pendingInFull.Drawn();
+
+        // Below the rows: above, it would push their buttons down.
+        if (snapshot.ActionError != null)
+        {
+            UiText.Error(snapshot.ActionError);
+        }
+    }
+
+    /// <summary>At the right end of the registrations' heading while auto-refresh is off: that new ones don't show by themselves, and a way to have them do.</summary>
+    /// <returns>Whether there was anything to draw.</returns>
+    public bool DrawAutoRefreshOff(Recruitment recruitment)
+    {
+        // On another character auto-refresh pauses, so turning it on wouldn't check this one.
+        if (config.BackgroundChecks || recruitment.IsClosedAt(DateTimeOffset.UtcNow) || session.OtherCharacter(recruitment) != null)
+        {
+            return false;
+        }
+
+        UiKit.RightAligned("##autoRefreshOff", () =>
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(UiKit.Orange, "Auto-refresh is off");
+            UiKit.Tooltip("You only see new registrations when you open a pfsear.ch window or press Refresh,\nand nothing tells you about them.");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Turn on"))
+            {
+                this.SetBackgroundChecks(true);
+            }
+
+            UiKit.Tooltip(this.BackgroundChecksExplained());
+        });
+        return true;
     }
 
     /// <summary>
@@ -651,17 +683,11 @@ internal sealed class RecruitmentPanels(
         ImGui.TextUnformatted("Pending");
         ImGui.SameLine();
         UiKit.Chip(pending.Count.ToString(), pending.Count > 0 ? UiKit.Violet : UiKit.Grey);
-        if (snapshot.ActionError != null)
-        {
-            UiText.Error(snapshot.ActionError);
-        }
+        this.DrawAutoRefreshOff(recruitment);
 
-        if (pending.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var registration in pending.Where(r => !r.IsWaitingWithoutSlot).Take(MaxRows))
+        var rows = this.pendingCompact.Update(recruitment).Where(r => !r.Registration.IsWaitingWithoutSlot).Take(MaxRows).ToList();
+        ImGui.BeginGroup();
+        foreach (var (registration, outcome) in rows)
         {
             using var id = ImRaii.PushId(registration.Id);
             icons.DrawJob(registration.Job, 18);
@@ -678,10 +704,17 @@ internal sealed class RecruitmentPanels(
                 ImGui.SameLine(0, 4 * UiKit.Scale);
                 ImGui.TextDisabled($"· {label}");
             }
-            UiKit.RightAligned("##decide", () => this.DrawDecisionButtons(recruitment, registration, snapshot, closed, compact: true));
+            UiKit.RightAligned("##decide", () => this.DrawDecision(recruitment, registration, outcome, snapshot, closed, compact: true));
         }
 
-        var more = pending.Count - Math.Min(MaxRows, pending.Count(r => !r.IsWaitingWithoutSlot));
+        ImGui.EndGroup();
+        this.pendingCompact.Drawn();
+        if (snapshot.ActionError != null)
+        {
+            UiText.Error(snapshot.ActionError);
+        }
+
+        var more = pending.Count - rows.Count(r => r.Outcome == null);
         if (more <= 0)
         {
             return;
@@ -697,7 +730,7 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    private void DrawPendingTable(string id, Recruitment recruitment, IReadOnlyList<Registration> registrations, SessionSnapshot snapshot, bool closed)
+    private void DrawPendingTable(string id, Recruitment recruitment, IReadOnlyList<PendingRow> rows, SessionSnapshot snapshot, bool closed)
     {
         using var table = ImRaii.Table(id, 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
@@ -708,9 +741,9 @@ internal sealed class RecruitmentPanels(
         ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
         ImGui.TableSetupColumn("Asked", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
-        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, DecisionWidth(registrations.Any(r => r.IsWaitingWithoutSlot)));
+        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, DecisionWidth(rows.Any(r => r.Registration.IsWaitingWithoutSlot)));
 
-        foreach (var registration in registrations)
+        foreach (var (registration, outcome) in rows)
         {
             using var rowId = ImRaii.PushId(registration.Id);
             ImGui.TableNextRow();
@@ -736,7 +769,7 @@ internal sealed class RecruitmentPanels(
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled(UiText.Ago(registration.CreatedAt));
             ImGui.TableNextColumn();
-            this.DrawDecisionButtons(recruitment, registration, snapshot, closed, compact: false);
+            this.DrawDecision(recruitment, registration, outcome, snapshot, closed, compact: false);
         }
     }
 
@@ -748,17 +781,33 @@ internal sealed class RecruitmentPanels(
         return withSlotPicker ? (SlotPickerWidth * UiKit.Scale) + spacing + buttons : buttons;
     }
 
-    private void DrawDecisionButtons(Recruitment recruitment, Registration registration, SessionSnapshot snapshot, bool closed, bool compact)
+    /// <summary>Accept and Decline, or in their place how it's being answered or was.</summary>
+    private void DrawDecision(Recruitment recruitment, Registration registration, string? outcome, SessionSnapshot snapshot, bool closed, bool compact)
     {
-        var busy = snapshot.BusyRegistrations.Contains(registration.Id);
+        if (outcome != null)
+        {
+            UiKit.RowText(outcome == "Accepted" ? UiKit.Green : UiKit.Grey, outcome);
+        }
+        else if (snapshot.Deciding.TryGetValue(registration.Id, out var accepting))
+        {
+            UiKit.RowText(UiKit.Grey, accepting ? "Accepting…" : "Declining…");
+        }
+        else
+        {
+            this.DrawDecisionButtons(recruitment, registration, closed, compact);
+        }
+    }
+
+    private void DrawDecisionButtons(Recruitment recruitment, Registration registration, bool closed, bool compact)
+    {
         if (registration.IsWaitingWithoutSlot)
         {
-            this.DrawAcceptIntoSlot(recruitment, registration, busy || closed);
+            this.DrawAcceptIntoSlot(recruitment, registration, closed);
         }
         else
         {
             var slotTaken = recruitment.Slots.FirstOrDefault(s => s.Position == registration.Position)?.IsTaken == true;
-            using (ImRaii.Disabled(busy || closed || slotTaken))
+            using (ImRaii.Disabled(closed || slotTaken))
             {
                 var accepted = compact
                     ? UiKit.IconButton("##accept", FontAwesomeIcon.Check, slotTaken ? "That slot is taken." : $"Accept {registration.Character.NameWithWorld}", UiKit.AcceptButton)
@@ -776,7 +825,7 @@ internal sealed class RecruitmentPanels(
         }
 
         ImGui.SameLine();
-        this.DrawDecline(recruitment, registration, busy || closed, compact);
+        this.DrawDecline(recruitment, registration, closed, compact);
     }
 
     /// <summary>
@@ -1333,21 +1382,38 @@ internal sealed class RecruitmentPanels(
 
     public bool DrawRefreshButton()
     {
-        if (!UiKit.IconButton("##refresh", FontAwesomeIcon.Sync, "Fetch the recruitment from pfsear.ch now."))
+        var refreshing = session.GetSnapshot().Refreshing;
+        using (ImRaii.Disabled(refreshing))
         {
-            return false;
+            if (!UiKit.IconButton("##refresh", FontAwesomeIcon.Sync, refreshing ? "Checking pfsear.ch…" : "Fetch the recruitment from pfsear.ch now."))
+            {
+                return false;
+            }
         }
 
         session.RefreshNow();
         return true;
     }
 
-    /// <summary>"checked 12 s ago", and when the next background check is due.</summary>
-    public static string CheckedText(SessionSnapshot snapshot, bool withNext)
+    /// <summary>Whether what's shown can still be taken as what pfsear.ch has.</summary>
+    public CheckState Checked(SessionSnapshot snapshot)
+        => CheckAge.Of(snapshot.LastPollAt, snapshot.Error != null, TimeSpan.FromSeconds(config.GetPollIntervalSeconds()), DateTimeOffset.UtcNow);
+
+    /// <summary>"12 s ago", in orange once that's too long ago to go by, or in red that the last check failed. On hover, when the next one is due.</summary>
+    public void DrawChecked(SessionSnapshot snapshot)
     {
-        var checkedAt = snapshot.LastPollAt is { } at ? $"checked {UiText.Ago(at)}" : "not checked yet";
-        var next = withNext && snapshot.NextPollAt is { } n && n > DateTimeOffset.UtcNow ? $", next in {(int)(n - DateTimeOffset.UtcNow).TotalSeconds} s" : "";
-        return checkedAt + next;
+        var ago = snapshot.LastPollAt is { } at ? UiText.Ago(at) : null;
+        var next = snapshot.NextPollAt is { } n && n > DateTimeOffset.UtcNow ? $"\nNext check in {(int)(n - DateTimeOffset.UtcNow).TotalSeconds} s." : "";
+        var age = ago ?? "not checked yet";
+        var (text, color, tooltip) = this.Checked(snapshot) switch
+        {
+            CheckState.Failed => ("couldn't check", UiKit.Red, $"{snapshot.Error}\n{(ago == null ? "Not checked yet." : $"What's shown is from {ago}.")}"),
+            CheckState.Old => (age, UiKit.Orange, "Last checked a while ago: what's shown may have changed since. Press Refresh."),
+            _ => (age, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], ago == null ? "Not checked yet." : $"Checked {ago}."),
+        };
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(color, text);
+        UiKit.Tooltip(tooltip + next);
     }
 
     /// <summary>The <see cref="Configuration.BackgroundChecks"/> checkbox, saved and applied on change.</summary>
@@ -1356,18 +1422,23 @@ internal sealed class RecruitmentPanels(
         var background = config.BackgroundChecks;
         if (ImGui.Checkbox(label, ref background))
         {
-            config.BackgroundChecks = background;
-            saveConfig();
-            session.OnBackgroundChecksChanged();
+            this.SetBackgroundChecks(background);
         }
 
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip($"On: fetch the recruitment from pfsear.ch every {config.GetPollIntervalSeconds()} s while the game runs, even with\n"
-                             + "no pfsear.ch window open. New registrations notify you, and each fetch keeps your recruitment from closing early.\n"
-                             + "Off: fetch only when a pfsear.ch window opens, when you press Refresh, and after your own actions here.");
-        }
+        UiKit.Tooltip(this.BackgroundChecksExplained());
     }
+
+    public void SetBackgroundChecks(bool on)
+    {
+        config.BackgroundChecks = on;
+        saveConfig();
+        session.OnBackgroundChecksChanged();
+    }
+
+    public string BackgroundChecksExplained()
+        => $"On: fetch the recruitment from pfsear.ch every {config.GetPollIntervalSeconds()} s while the game runs, even with\n"
+           + "no pfsear.ch window open. New registrations notify you, and each fetch keeps your recruitment from closing early.\n"
+           + "Off: fetch only when a pfsear.ch window opens, when you press Refresh, and after your own actions here.";
 
     /// <summary>Where to create a plugin token, while there's none or tenebris turned it down.</summary>
     public void DrawTokenLink(SessionSnapshot snapshot)
@@ -1938,5 +2009,19 @@ internal sealed class RecruitmentPanels(
             ImGui.SameLine(0, 4 * UiKit.Scale);
             ImGui.TextDisabled(suffix);
         }
+    }
+
+    /// <summary>The rows of one window's list, which stay put while the pointer is over it.</summary>
+    private sealed class PendingList
+    {
+        private readonly PendingRows rows = new();
+        private bool pointedAt;
+
+        public IReadOnlyList<PendingRow> Update(Recruitment recruitment) => this.rows.Update(recruitment, this.pointedAt, DateTimeOffset.UtcNow);
+
+        /// <summary>Call right after the group the rows were drawn in: a menu opened from a row counts as being over them.</summary>
+        public void Drawn()
+            => this.pointedAt = ImGui.IsMouseHoveringRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax())
+                                && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByPopup | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
     }
 }

@@ -37,6 +37,8 @@ internal sealed class OpenRecruitmentWindow : Window
     private bool hasEarliestStart;
     private string earliestStartText = "";
     private bool openAnother;
+    // Whether opening it turns auto-refresh on, asked while that's off.
+    private bool keepChecking;
 
     public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable)
         : base("Open a pfsear.ch recruitment from your listing###TenebrisOpenRecruitment")
@@ -55,6 +57,8 @@ internal sealed class OpenRecruitmentWindow : Window
 
     public Action? OpenMainWindow { get; set; }
 
+    public Action<bool>? SetBackgroundChecks { get; set; }
+
     /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
     public Action<int?>? OpenSavedParties { get; set; }
 
@@ -66,6 +70,7 @@ internal sealed class OpenRecruitmentWindow : Window
         this.hasEarliestStart = false;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
         this.openAnother = false;
+        this.keepChecking = true;
         this.session.ResetCreateStatus();
         this.session.ResetListingLookup();
         this.session.EnsureMe();
@@ -84,6 +89,21 @@ internal sealed class OpenRecruitmentWindow : Window
     }
 
     private static CharacterName ListingOwnerOf(RecruitmentDraft d) => new(d.ListingOwner.Name, d.ListingOwner.World);
+
+    /// <summary>Once it's open on tenebris, also when this window was closed before the answer came: the checks asked for with it.</summary>
+    public override void PreOpenCheck()
+    {
+        if (!this.keepChecking || !this.session.GetSnapshot().Create.Succeeded)
+        {
+            return;
+        }
+
+        this.keepChecking = false;
+        if (!this.config.BackgroundChecks)
+        {
+            this.SetBackgroundChecks?.Invoke(true);
+        }
+    }
 
     public override void Draw()
     {
@@ -153,7 +173,8 @@ internal sealed class OpenRecruitmentWindow : Window
             footer.Insert(0, ($"Only a draft so far. Opening it closes {old.Owner.Name}'s \"{old.Recruitment.Title}\": you can have one recruitment on at a time.", UiKit.Orange));
         }
 
-        using (var body = ImRaii.Child("##body", new Vector2(0, -FooterHeight(footer)), false))
+        var asksToKeepChecking = drafting && !this.config.BackgroundChecks;
+        using (var body = ImRaii.Child("##body", new Vector2(0, -FooterHeight(footer) - (asksToKeepChecking ? ImGui.GetFrameHeightWithSpacing() : 0)), false))
         {
             if (body.Success)
             {
@@ -187,6 +208,13 @@ internal sealed class OpenRecruitmentWindow : Window
             }
 
             return;
+        }
+
+        if (asksToKeepChecking)
+        {
+            ImGui.Checkbox($"Check for new registrations every {this.config.GetPollIntervalSeconds()} s", ref this.keepChecking);
+            UiKit.Tooltip("Turns on Auto-refresh once it's open: you're told about new registrations, and the recruitment doesn't close early.\n"
+                          + "Without it, you only see them when you open a pfsear.ch window or press Refresh. You can change it in Settings.");
         }
 
         using (ImRaii.Disabled(problems.Count > 0 || snapshot.Create.Busy || snapshot.Close.Busy || (characters == null && !d.LedByPartyLeader)))

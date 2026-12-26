@@ -80,6 +80,8 @@ internal sealed record JoinStatus(Guid? RecruitmentId, bool Busy, bool Succeeded
 }
 
 /// <summary>Everything the window shows about tenebris, captured at one moment.</summary>
+/// <param name="Refreshing">A check somebody asked for is under way.</param>
+/// <param name="Deciding">The registrations being answered: true for accepting, false for declining.</param>
 internal sealed record SessionSnapshot(
     Me? Me,
     string? MeError,
@@ -90,7 +92,8 @@ internal sealed record SessionSnapshot(
     string? Error,
     DateTimeOffset? LastPollAt,
     DateTimeOffset? NextPollAt,
-    IReadOnlySet<int> BusyRegistrations,
+    bool Refreshing,
+    IReadOnlyDictionary<int, bool> Deciding,
     string? ActionError,
     CreateStatus Create,
     CreateStatus Sync,
@@ -109,7 +112,7 @@ internal sealed record SessionSnapshot(
     PartyManagementStatus PartyManagement)
 {
     /// <summary>Something is being sent about the recruitment shown.</summary>
-    public bool Acting => this.BusyRegistrations.Count > 0 || this.Sync.Busy || this.Password.Busy || this.Audience.Busy || this.CallIn.Busy || this.Labels.Busy
+    public bool Acting => this.Deciding.Count > 0 || this.Sync.Busy || this.Password.Busy || this.Audience.Busy || this.CallIn.Busy || this.Labels.Busy
                           || this.Job.Busy || this.Held.Busy || this.Slots.Busy || this.Close.Busy;
 }
 
@@ -132,7 +135,7 @@ internal sealed class TenebrisSession : IDisposable
     private readonly RecruitmentPoller poller;
     private readonly CancellationTokenSource cts = new();
     private readonly object gate = new();
-    private readonly HashSet<int> busyRegistrations = [];
+    private readonly Dictionary<int, bool> deciding = [];
 
     private Me? me;
     private string? meError;
@@ -240,7 +243,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.recruitments, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt,
-                this.busyRegistrations.ToHashSet(), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
+                this.poller.IsRefreshing, new Dictionary<int, bool>(this.deciding), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
                 this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
@@ -576,7 +579,9 @@ internal sealed class TenebrisSession : IDisposable
     }
 
     /// <summary>Call after <see cref="Configuration.BackgroundChecks"/> changed: on, check now and keep checking; off, drop the next check.</summary>
-    public void OnBackgroundChecksChanged()
+    public void OnBackgroundChecksChanged() => (this.party ?? this).ApplyBackgroundChecks();
+
+    private void ApplyBackgroundChecks()
     {
         if (this.config.BackgroundChecks)
         {
@@ -587,7 +592,7 @@ internal sealed class TenebrisSession : IDisposable
             this.poller.Reschedule();
         }
 
-        this.Picked?.OnBackgroundChecksChanged();
+        this.Picked?.ApplyBackgroundChecks();
     }
 
     /// <summary>A Tenebris window came into view: without background checks, check once unless that was just done.</summary>
@@ -1764,7 +1769,7 @@ internal sealed class TenebrisSession : IDisposable
     {
         lock (this.gate)
         {
-            if (!this.busyRegistrations.Add(registration.Id))
+            if (!this.deciding.TryAdd(registration.Id, accept))
             {
                 return;
             }
@@ -1819,7 +1824,7 @@ internal sealed class TenebrisSession : IDisposable
             {
                 lock (this.gate)
                 {
-                    this.busyRegistrations.Remove(registration.Id);
+                    this.deciding.Remove(registration.Id);
                 }
             }
         });

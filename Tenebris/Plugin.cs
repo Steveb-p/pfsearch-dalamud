@@ -128,6 +128,7 @@ public sealed class Plugin : IDalamudPlugin
         var friendPicker = new FriendPicker(this.config, this.SaveConfig, this.session, this.listImport, friendListReader, icons);
         var quickHolds = new QuickHolds(this.session, icons);
         var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, friendPicker, quickHolds, this.shareable, this.titleFont);
+        this.openRecruitmentWindow.SetBackgroundChecks = panels.SetBackgroundChecks;
         var picked = this.session.Picked!;
         var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, friendPicker, new QuickHolds(picked, icons), this.shareable, this.titleFont);
         this.mainWindow = new MainWindow(

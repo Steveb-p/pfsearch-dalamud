@@ -10,6 +10,10 @@ Screenshots of the plugin's windows drawn outside the game:
   the buttons that fix it.
 - `either-way.png`: the same while only the listing and the recruitment differ, to change either one.
 - `sync-confirm.png`: Update pfsear.ch pressed while that would take open slots away, asked first.
+- `answered.png`: the main window just after accepting someone: the row stays where it was for a moment, and what the
+  listing needs shows below the registrations.
+- `stale.png`: the main window with auto-refresh off and an old check (the tooltip of "Auto-refresh is off" shown).
+- `failed.png`, `compact-failed.png`: the last check didn't get through, in the main window and in the compact panel.
 - `waiting.png`: the main window with an applicant whose slot a sync removed, to accept into another.
 - `audience.png`: changing who sees the recruitment on pfsear.ch, from the button by the password: those picked, then the
   friends to pick from.
@@ -35,6 +39,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `open-job.png`: the same as the first before opening a recruitment, in its preview.
 - `pf-list.png`: the game's Party Finder list with the listings recruiting on pfsear.ch marked, one with spots open
   (hovered, its tooltip listing them) and one full.
+- `settings-refresh-off.png`: the Behaviour tab with auto-refresh off.
 - `settings.png`: the Settings window's three tabs.
 - `debug.png`: the debug window.
 - `none.png`: the main window with no recruitment open.

@@ -234,13 +234,20 @@ function win(title, width, height, inner, closable = true, cog = false) {
 /** Opens a recruitment's page, or copies its link. */
 const linkButtons = () => `<span class="row" style="gap:4px">${btn("pfsear.ch", "", "up-right-from-square")}${iconBtn("copy")}</span>`;
 
-const statusStrip = () => `<div class="strip">${dot("green")}<span>${esc(R.leader)}</span><span class="grow"></span>
-  <span class="dim">checked 12 s ago</span>${iconBtn("rotate")}${shot === "none" ? "" : btn(`Recruitments (${LED.length})`, "", "list")}${btn("Friends and parties", "", "users")}</div>`;
+// How the last check went, by shot.
+const OLD = shot === "stale", FAILED = shot.endsWith("failed"), REFRESH_OFF = OLD || shot === "compact-failed";
+const statusStrip = () => `<div class="strip">${dot(FAILED ? "red" : OLD ? "orange" : "green")}<span>${esc(R.leader)}</span><span class="grow"></span>
+  <span id="checked" class="${FAILED ? "red" : OLD ? "orange" : "dim"}">${FAILED ? "couldn't check" : OLD ? "24 min ago" : "12 s ago"}</span>${iconBtn("rotate")}${shot === "none" ? "" : btn(`Recruitments (${LED.length})`, "", "list")}${btn("Friends and parties", "", "users")}</div>`;
 
 const tabRow = (names, active) => `<div class="tabs">${names.map(n => `<div class="tab ${n === active ? "on" : ""}">${n}</div>`).join("")}</div>`;
 
-const footer = matches => `<div class="sep"></div><div class="row">${btn("Call in (1)", "", "bullhorn")}${matches ? `${dot("green")}<span class="grey">Listing and pfsear.ch match the party</span>` : ""}
-  <span class="grow"></span>${matches ? iconBtn("ellipsis") : ""}${btn("Close recruitment…")}</div>`;
+const footer = (matches, another = false) => `<div class="sep"></div><div class="row">${btn("Call in (1)", "", "bullhorn")}${another || OLD || FAILED ? "" : matches ? `${dot("green")}<span class="grey">Listing and pfsear.ch match the party</span>` : `${dot("orange")}<span class="orange">Not in line with the party yet</span>`}
+  <span class="grow"></span>${matches ? iconBtn("ellipsis") : ""}${btn("Close recruitment…")}</div>${FAILED ? `<span class="red">${UNREACHABLE}</span>` : ""}`;
+const UNREACHABLE = "Couldn't reach pfsear.ch: the request timed out.";
+// By the pending registrations while auto-refresh is off.
+const refreshOff = () => `<span class="grow"></span><span class="orange" id="refresh-off">Auto-refresh is off</span>${btn("Turn on", "small")}`;
+/** Accept and Decline, or how the answer is going. */
+const answer = (p, buttons) => p.outcome ? `<span class="row tight" style="color:${colour(p.outcome === "Accepted" ? "green" : "grey")}">${p.outcome}</span>` : buttons;
 
 /** What's out of date, each with the buttons that fix it. */
 const attention = items => `<div class="attn">${items.map(({ title, changes, buttons }) => `<div class="item"><div class="grow"><span class="orange">${title}</span>
@@ -301,24 +308,25 @@ const waitingRows = () => `<div class="row"><span>Waiting without a slot (${WAIT
     <table>${WAITING.map(p => `<tr><td>${member(p.job, p.name, null, 22)}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
       <td style="width:360px"><span class="row tight" style="flex-wrap:nowrap">${combo(p.slot, 190)}${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>`;
 
-function recruitmentBody(hold, unnamed = false, needs = null) {
+function recruitmentBody(hold, unnamed = false, needs = null, another = false) {
   return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${linkButtons()}</div>
     <div class="grey wrap">${esc(R.details)}</div>
     ${passwordRow(true)}
-    ${needs ? attention(needs) : ""}
-    ${section("Pending registrations", chip(String(R.pending.length), "violet"))}
+    ${needs && another ? attention(needs) : ""}
+    ${REFRESH_OFF ? `<div class="section"><span>Pending registrations</span>${chip(String(R.pending.length), "violet")}${refreshOff()}</div>` : section("Pending registrations", chip(String(R.pending.filter(p => !p.outcome).length), "violet"))}
     <table>${R.pending.map((p, i) => `<tr class="${i % 2 ? "alt" : ""}">
       <td>${member(p.job, p.name, null, 22)}</td><td style="width:70px" class="violet">${p.label}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
-      <td style="width:190px"><span class="row tight">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>
+      <td style="width:190px">${answer(p, `<span class="row tight" id="answer-${i}">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span>`)}</td></tr>`).join("")}</table>
     ${shot === "waiting" ? waitingRows() : ""}
+    ${needs && !another ? attention(needs) : ""}
     ${section("Party", chip(`${counts.in} in`, "green") + chip(`${counts.reserved} reserved`, "yellow") + chip(`${counts.open} open`, "grey"))}
     ${slotTable("Taken by", taken, hold, unnamed)}
     <div style="height:4px"></div>
     ${slotTable("Open for", open, hold)}`;
 }
 
-function mainWindow({ hold = null, unnamed = false, needs = null } = {}) {
-  return win("pfsear.ch", 720, null, `${statusStrip()}<div class="body">${recruitmentBody(hold, unnamed, needs)}</div>${footer(!needs)}`, true, true);
+function mainWindow({ hold = null, unnamed = false, needs = null, another = false } = {}) {
+  return win("pfsear.ch", 720, null, `${statusStrip()}<div class="body">${recruitmentBody(hold, unnamed, needs, another)}</div>${footer(!needs, another)}`, true, true);
 }
 
 const APPLY = btn("Apply to Party Finder", "primary"), UPDATE = btn("Update pfsear.ch", "primary");
@@ -358,11 +366,11 @@ function compactPanel(needs = "") {
       <td style="width:58px">${combo(s.label, 54)}</td>
       <td style="width:56px">${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap">${iconBtn("user-pen")}${iconBtn("user-minus")}</span>` : "") : `<span id="chold-${s.label}">${iconBtn("user-plus")}</span>`}</td></tr>`).join("")}</table>
     <div class="sep"></div>
-    <div class="row"><span>Pending</span>${chip("2", "violet")}</div>
+    <div class="row"><span>Pending</span>${chip("2", "violet")}${REFRESH_OFF ? refreshOff() : ""}</div>
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
     ${needs}
     <div class="sep"></div>
-    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("copy")}${iconBtn("rotate")}<span class="dim">8 s ago</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
+    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("copy")}${iconBtn("rotate")}<span id="checked" class="${FAILED ? "red" : "dim"}">${FAILED ? "couldn't check" : "8 s ago"}</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
 }
 
 const DIFFERS = `<div class="sep"></div><div class="row tight">${dot("orange")}<span>Listing and recruitment differ (2)</span></div>
@@ -588,7 +596,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
     : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
-  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 830 : 740) : 610, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 862 : 772) : 642, `
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
@@ -607,6 +615,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
     </div>
     <div class="sep"></div>
     ${replaces ? `<span class="orange wrap">Only a draft so far. Opening it closes Tessa Ulmo's "FRU prog, P3 onwards": you can have one recruitment on at a time.</span>` : ""}${problems}
+    <div class="row">${check("Check for new registrations every 30 s", true)}</div>
     <div class="row">${btn(replaces ? "Close Tenebris's and open this" : "Open recruitment", answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
 }
 
@@ -869,10 +878,11 @@ const SETTINGS = {
     <div class="row" style="gap:16px">${radio("Edit the listing in place", true)}${radio("End it, then post again", false)}</div>
     <div class="row">${check("Press Recruit Members for me", true)}</div>
     ${section("Recruitment")}
-    <div class="row">${check("Auto-refresh every", true)}<span class="input" style="width:160px;justify-content:center">30 s</span></div>
+    <div class="row">${check("Auto-refresh every", shot !== "settings-refresh-off")}<span class="input" style="${shot === "settings-refresh-off" ? "opacity:.5;" : ""}width:160px;justify-content:center">30 s</span></div>
     <div class="row">${check("Close it once my party is full", true)}</div>
     ${section("Tell me about registrations and needed changes")}
-    <div class="row" style="gap:16px">${check("With a toast", true)}${check("In my chat log", true)}</div>`,
+    <div class="row" style="gap:16px">${check("With a toast", true)}${check("In my chat log", true)}</div>
+    ${shot === "settings-refresh-off" ? `<span class="orange wrap">Auto-refresh is off, so you only hear about registrations when you open a pfsear.ch window or press Refresh.</span>` : ""}`,
   "In game": () => `${section("Marks in the game's lists")}
     <div class="row">${check("Party Finder: listings recruiting on pfsear.ch", true)}</div>
     <div class="grey wrap" style="padding-left:26px">Sends the listings you browse to pfsear.ch: their IDs, recruiters and home worlds. Off, it sends none.</div>
@@ -881,7 +891,7 @@ const SETTINGS = {
     <div class="row">${check("Show it next to my party's Party Finder windows", true)}</div>
     <div class="row">${check("Detach it, and keep it open wherever I drag it", false)}</div>`,
 };
-const settingsWindow = tab => win("pfsear.ch settings", 500, 330, `${tabRow(Object.keys(SETTINGS), tab)}<div class="body">${SETTINGS[tab]()}</div>`);
+const settingsWindow = tab => win("pfsear.ch settings", 500, 370, `${tabRow(Object.keys(SETTINGS), tab)}<div class="body">${SETTINGS[tab]()}</div>`);
 
 function debugWindow() {
   const url = (hint, label) => `<div class="row"><span class="input hint" style="width:300px">${hint}</span>${label}</div>`;
@@ -976,6 +986,9 @@ switch (shot) {
   case "settings":
     stage.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${Object.keys(SETTINGS).map(settingsWindow).join("")}</div>`;
     break;
+  case "settings-refresh-off":
+    stage.innerHTML = settingsWindow("Behaviour");
+    break;
   case "debug":
     stage.innerHTML = debugWindow();
     break;
@@ -983,7 +996,7 @@ switch (shot) {
     stage.innerHTML = mainWindow({ needs: BEHIND });
     break;
   case "other-character":
-    stage.innerHTML = mainWindow({ needs: [{ title: ANOTHERS, buttons: OPEN_INSTEAD, changes: [] }] });
+    stage.innerHTML = mainWindow({ another: true, needs: [{ title: ANOTHERS, buttons: OPEN_INSTEAD, changes: [] }] });
     break;
   case "compact-other-character":
     stage.innerHTML = listingWindow("Vesna Lux") + win("pfsear.ch", 330, null, `<span class="h1">${esc(R.title)}</span><span class="orange wrap">${ANOTHERS}</span>
@@ -992,6 +1005,26 @@ switch (shot) {
     break;
   case "open-replace":
     stage.innerHTML = openPreview(false, false, false, true).replaceAll("Tessa Ulmo@", "Vesna Lux@");
+    break;
+  case "stale":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => tipBelow("refresh-off", "You only see new registrations when you open a pfsear.ch window or press Refresh,\nand nothing tells you about them."));
+    break;
+  case "failed":
+    stage.innerHTML = mainWindow();
+    break;
+  case "compact-failed":
+    stage.innerHTML = listingWindow() + compactPanel();
+    document.fonts.ready.then(() => tipBelow("checked", UNREACHABLE + "\nWhat's shown is from 6 min ago."));
+    break;
+  case "answered":
+    R.pending[0].outcome = "Accepted";
+    R.slots[3] = { label: "H2", jobs: ["SGE"], job: "SGE", name: "Luna Starfall@Phoenix", status: "Reserved", color: "yellow" };
+    taken.splice(3, 0, R.slots[3]);
+    open.shift();
+    counts.reserved++;
+    counts.open--;
+    stage.innerHTML = mainWindow({ needs: [{ title: "Your listing differs from the recruitment", buttons: APPLY + btn("Update pfsear.ch instead", "primary"), changes: ["H2: omit the seat reserved for Luna Starfall@Phoenix (SGE), who isn't in the party yet"] }] });
     break;
   case "waiting":
     R.pending.splice(1, 1);

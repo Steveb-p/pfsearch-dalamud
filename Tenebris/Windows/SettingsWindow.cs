@@ -28,7 +28,7 @@ internal sealed class SettingsWindow : Window
         this.session = session;
         this.panels = panels;
         this.listingBrowser = listingBrowser;
-        this.Size = new Vector2(500, 330);
+        this.Size = new Vector2(500, 370);
         this.SizeCondition = ImGuiCond.FirstUseEver;
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -213,6 +213,11 @@ internal sealed class SettingsWindow : Window
         {
             this.config.NotifyChat = chat;
             this.saveConfig();
+        }
+
+        if (!this.config.BackgroundChecks && (toast || chat))
+        {
+            UiText.Wrapped(UiKit.Orange, "Auto-refresh is off, so you only hear about registrations when you open a pfsear.ch window or press Refresh.");
         }
     }
 

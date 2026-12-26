@@ -58,6 +58,15 @@ internal static class UiKit
         Tooltip(tooltip);
     }
 
+    /// <summary>Text as tall as a button, so a row keeps its height when it takes the place of one.</summary>
+    public static void RowText(Vector4 color, string text)
+    {
+        ImGui.Dummy(new Vector2(0, ImGui.GetFrameHeight()));
+        ImGui.SameLine(0, 0);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(color, text);
+    }
+
     /// <summary>A FontAwesome icon as text.</summary>
     public static void Icon(FontAwesomeIcon icon, Vector4 color)
     {
