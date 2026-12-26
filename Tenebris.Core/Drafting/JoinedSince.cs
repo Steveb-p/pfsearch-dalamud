@@ -122,7 +122,7 @@ public static class JoinedSince
 
             if (newcomer == newcomers.Count)
             {
-                var stillOpen = string.Join(",", left.Select(s => s.Mask).Order().Select(m => m.ToString("X", CultureInfo.InvariantCulture)));
+                var stillOpen = string.Join(",", left.Select(s => PartyFinderSlotMask.WithoutBaseClasses(s.Mask)).Order().Select(m => m.ToString("X", CultureInfo.InvariantCulture)));
                 ambiguous = foundOpen != null && foundOpen != stillOpen;
                 foundOpen ??= stillOpen;
                 found ??= [.. placed];
@@ -136,7 +136,7 @@ public static class JoinedSince
             }
 
             // Seats open for the same jobs are the same choice.
-            foreach (var seat in left.Where(s => s.Mask != PartyFinderSlotMask.Omitted && PartyFinderSlotMask.Accepts(s.Mask, job.Code)).DistinctBy(s => s.Mask).ToList())
+            foreach (var seat in left.Where(s => s.Mask != PartyFinderSlotMask.Omitted && PartyFinderSlotMask.Accepts(s.Mask, job.Code)).DistinctBy(s => PartyFinderSlotMask.WithoutBaseClasses(s.Mask)).ToList())
             {
                 Next(newcomer + 1, left.Where(s => s.Index != seat.Index).ToList(), [.. placed, (seat.Index, member, job)]);
             }

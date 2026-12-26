@@ -203,8 +203,9 @@ title bar), and a debug window opened from there.
 - **Party Finder listing**: how the party's listing compares with the recruitment, read live, never from a record of
   what was applied. Seats the game has given to party members are theirs and aren't compared. The free seats are
   compared as a set of masks (the game reorders open seats and moves omitted ones last), and omitted seats are
-  counted. It says "The listing matches", or lists only the seats that differ (a seat open for other jobs, a seat to
-  open, a seat to omit, with whom it's reserved for).
+  counted. Base classes and limited jobs in a seat are ignored: picking a whole role in the game adds them. It says
+  "The listing matches", or lists only the seats that differ (a seat open for other jobs, a seat to open, a seat to
+  omit, with whom it's reserved for).
   - **As the party leader** (you own the listing), it reads your listing (`StoredRecruitmentInfo`) every second while
     it's up. With none up, it lists what posting one sets. While Recruitment Criteria is open it compares what's in
     that window, which isn't posted until you press Recruit Members, so it says so and doesn't notify. A "Your
@@ -667,7 +668,7 @@ Check, roughly in this order:
 14. **Occupied seats**: with a party member in, their seat should show their job's mask and a non-zero `member=`, and be
     left out of the draft; the leader's seat should show your content id.
 15. **The comment**: a comment with an auto-translate phrase should come through readable in the notes.
-16. **The whole flow**: Open from my listing → check the preview (slots, dropped jobs, duty, your character) → Open
+16. **The whole flow**: Open from my listing → check the preview (slots, duty, your character) → Open
     recruitment → the main window follows it and says the listing matches.
 17. **Co-leading, with the leader away**: as a co-leader with no slot, the Party line should list you as "in the party
     without a pfsear.ch slot", the leader's slot as omitted, and an Apply should leave your seat 1 alone and put the
@@ -735,6 +736,7 @@ Check, roughly in this order:
 34. **The live comparison, as a member**: no apply controls at all; the leader named; the source and its age; with
     Recruitment Criteria open, then the details, then only the list page. Then ask the leader to change a seat: one
     notification, worded to pass on.
+    Once with a listing whose seats were picked by whole role, so they take base classes too: it should still match.
 35. **Names**: "Led by", co-leaders, and "Connected as" show characters (or "a member"), never a Discord name.
 36. **The password field** (`StoredRecruitmentInfo.Password`, see `PartyFinderUi`): post a public listing and press
     **Dump recruitment state** (expected `raw=10000 -> not private`). Then tick Private in Recruitment Criteria with no

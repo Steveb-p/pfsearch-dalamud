@@ -23,6 +23,14 @@ public static class PartyFinderSlotMask
     /// </summary>
     public const ulong UiSelectableBits = 0xFFFF_FFFEUL;
 
+    private static readonly ulong TenebrisJobs = JobCatalog.All.Where(j => j.IsTenebrisJob).Aggregate(0UL, (mask, job) => mask | (1UL << job.SlotBit));
+
+    /// <summary>
+    /// The mask without the base classes and limited jobs that picking a whole role in the game adds. A seat that takes
+    /// nothing else keeps them: it's still open.
+    /// </summary>
+    public static ulong WithoutBaseClasses(ulong mask) => (mask & TenebrisJobs) is var jobs and not Omitted ? jobs : mask;
+
     public static ulong ForJob(string code)
     {
         if (!JobCatalog.TryGetByCode(code, out var job))

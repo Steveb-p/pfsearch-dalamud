@@ -532,13 +532,6 @@ internal sealed class OpenRecruitmentWindow : Window
                 this.icons.DrawJobs(slot.Jobs, 22);
             }
 
-            if (slot.DroppedJobs.Count > 0)
-            {
-                ImGui.SameLine();
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextDisabled("· dropped " + string.Join("/", slot.DroppedJobs));
-            }
-
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled(slot.IsLeader ? (d.LedByPartyLeader ? d.Leader.NameWithWorld : "you") : "open");

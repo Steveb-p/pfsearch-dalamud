@@ -81,6 +81,42 @@ public class ListingDiffTests
     }
 
     [Fact]
+    public void BaseClassesAndLimitedJobsInASeatAreIgnored()
+    {
+        IReadOnlyList<LiveSeat> wholeRoles =
+        [
+            Taken("SGE"), Taken("SAM"),
+            Open(["GLA", "MRD", .. Tanks]), Open(Tanks), Open(["CNJ", .. PureHealers]),
+            Open(["PGL", "LNC", "ROG", "BST", .. Melee]), Open(["ARC", .. Ranged]), Open(["THM", "ACN", "BLU", .. Casters]),
+        ];
+
+        Assert.Empty(ListingDiff.Compare(Desired(), wholeRoles, 2).ForOwner());
+    }
+
+    [Fact]
+    public void ADifferenceIsWordedWithoutTheBaseClasses()
+    {
+        var seats = OwnersListing().ToList();
+        seats[4] = Open("CNJ", "WHM");
+
+        var change = Assert.Single(ListingDiff.Compare(Desired(), seats, 2).ForMember());
+
+        Assert.Equal("Ask the party leader to change a seat open for WHM to take WHM/AST", change.Description);
+    }
+
+    [Fact]
+    public void ASeatOpenForBaseClassesOnlyIsStillOpen()
+    {
+        var seats = OwnersListing().ToList();
+        seats[2] = Open("GLA");
+
+        var change = Assert.Single(ListingDiff.Compare(Desired(), seats, 2).ForOwner());
+
+        Assert.Equal(ChangeKind.JobsDiffer, change.Kind);
+        Assert.Contains("GLA", change.Description);
+    }
+
+    [Fact]
     public void OccupiedSeatsAreNotCompared()
     {
         // Clarissa's seat says WHM (she switched), Corinna sits in what was a melee seat, and they're not first.

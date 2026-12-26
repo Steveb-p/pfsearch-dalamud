@@ -122,6 +122,7 @@ public sealed record ListingComparison(
 /// <remarks>
 /// Occupied seats are the game's (locked to their member) and aren't compared. The game reorders open seats and moves
 /// omitted ones last, so the free seats are compared as a multiset of masks, with omitted seats counted separately.
+/// Base classes and limited jobs are ignored: a tenebris slot can't take them.
 /// </remarks>
 public static class ListingDiff
 {
@@ -149,7 +150,7 @@ public static class ListingDiff
         var unusedOmitted = plannedFree.Count(s => s.Mask == PartyFinderSlotMask.Omitted && s.Position == null);
 
         var free = seats.Where(s => !s.Occupied).ToList();
-        var extra = free.Where(s => s.Mask != PartyFinderSlotMask.Omitted).Select(s => s.Mask).ToList();
+        var extra = free.Where(s => s.Mask != PartyFinderSlotMask.Omitted).Select(s => PartyFinderSlotMask.WithoutBaseClasses(s.Mask)).ToList();
 
         // Same masks match, whatever seat they're in. A reserved member's seat in a private listing may take more than
         // their job: only those with the password join, so a tank seat does for a DRK.
