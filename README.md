@@ -567,9 +567,9 @@ Projects:
 
 ## Releasing
 
-Members install the plugin from a pfsear.ch server's custom plugin repository, whose address its `/plugin/downloads`
-page gives to those with recruitment access: added under `/xlsettings` → Experimental → Custom Plugin Repositories,
-Dalamud installs pfsear.ch from `/xlplugins` and keeps it up to date.
+Players install the plugin from a pfsear.ch server's custom plugin repository, at `/plugin/repository/pluginmaster.json`
+on that server. Its `/plugin/downloads` page shows the full address to anyone signed in. Added under `/xlsettings` →
+Experimental → Custom Plugin Repositories, it lets Dalamud install pfsear.ch from `/xlplugins` and keep it up to date.
 
 To put a version there, publish a GitHub release from `main` with a new tag, `v0.2.0`, and notes (members see them on
 the downloads page and as Dalamud's changelog), on GitHub or from a terminal:
@@ -825,5 +825,4 @@ Check, roughly in this order:
 
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
 - "Token invalid or revoked": create a new token in pfsear.ch (**Create one on pfsear.ch** in the settings opens the page).
-- "Not allowed …": a `403`. Either the recruitment isn't the token owner's, or the owner is no longer a member of the
-  pfsear.ch Discord server.
+- "Not allowed …": a `403`. The token's owner doesn't lead or co-lead the recruitment.
