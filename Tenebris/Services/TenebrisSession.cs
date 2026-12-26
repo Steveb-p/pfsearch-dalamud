@@ -142,6 +142,9 @@ internal sealed class TenebrisSession : IDisposable
     private IReadOnlyList<LedRecruitment> recruitments = [];
     // The recruitment the leader said their party is for, before its start or listing says so.
     private Guid? chosenForParty;
+    private bool loggedIn;
+    // The character logged in, or the last one that was.
+    private CharacterName? character;
     private string? error;
     private string? actionError;
     private CreateStatus create = CreateStatus.Idle;
@@ -256,9 +259,67 @@ internal sealed class TenebrisSession : IDisposable
     {
         lock (this.gate)
         {
-            return this.recruitment?.Id == candidate.Id && (this.chosenForParty == candidate.Id || candidate.IsOn(DateTimeOffset.UtcNow));
+            return this.IsFollowedForParty(candidate) && this.OtherCharacterOf(candidate) == null;
         }
     }
+
+    /// <summary>Whether a character is logged in: the plugin doesn't check by itself while none is.</summary>
+    public bool LoggedIn
+    {
+        get { lock (this.gate) { return this.party?.LoggedIn ?? this.loggedIn; } }
+    }
+
+    /// <summary>Who's logged in, about once a second. What the leader said their party is for doesn't go for another character.</summary>
+    /// <param name="current">The character, or null while none is, or the game hasn't said who yet.</param>
+    public void SetCharacter(bool isLoggedIn, CharacterName? current)
+    {
+        bool returned;
+        lock (this.gate)
+        {
+            var known = isLoggedIn && current != null;
+            returned = known && !this.loggedIn;
+            this.loggedIn = known || (isLoggedIn && this.loggedIn);
+            if (current != null && this.character?.IsSameAs(current) != true)
+            {
+                if (this.character != null)
+                {
+                    this.chosenForParty = null;
+                }
+
+                this.character = current;
+            }
+        }
+
+        if (returned)
+        {
+            this.poller.Reschedule();
+            this.Picked?.poller.Reschedule();
+        }
+    }
+
+    /// <summary>
+    /// The other of the player's characters the followed recruitment is for, and the one they're on; null when it's for
+    /// this one. That character's slot in it keeps it from fitting this one's party.
+    /// </summary>
+    public (CharacterName Owner, CharacterName Current)? OtherCharacter(Recruitment candidate)
+    {
+        lock (this.gate)
+        {
+            return this.IsFollowedForParty(candidate) && this.OtherCharacterOf(candidate) is { } owner
+                ? (owner, this.character!)
+                : null;
+        }
+    }
+
+    /// <summary>Caller holds the lock.</summary>
+    private bool IsFollowedForParty(Recruitment candidate)
+        => this.recruitment?.Id == candidate.Id && (this.chosenForParty == candidate.Id || candidate.IsOn(DateTimeOffset.UtcNow));
+
+    /// <summary>Caller holds the lock.</summary>
+    private CharacterName? OtherCharacterOf(Recruitment candidate)
+        => this.loggedIn && this.character is { } self && PartyRecruitment.IsForAnotherCharacter(candidate, self, this.me?.Characters ?? [])
+            ? candidate.Recruiter
+            : null;
 
     public void Dispose()
     {
@@ -533,7 +594,7 @@ internal sealed class TenebrisSession : IDisposable
     public void CheckIfStale()
     {
         this.Picked?.CheckIfStale();
-        if (this.config.BackgroundChecks
+        if (!this.LoggedIn || this.ChecksInBackground()
             || (this.poller.LastSuccessAt is { } at && DateTimeOffset.UtcNow - at < RecruitmentPoller.MinimumInterval))
         {
             return;
@@ -872,7 +933,8 @@ internal sealed class TenebrisSession : IDisposable
     /// <c>POST /api/plugin/recruitments</c>, only ever from the preview window's "Open recruitment" button. On 201 the
     /// new recruitment is followed straight away (the poller is seeded with it and its ETag).
     /// </summary>
-    public void CreateRecruitment(CreateRecruitmentRequest request)
+    /// <param name="replaces">The recruitment to close first: a member leads or co-leads one started one at a time.</param>
+    public void CreateRecruitment(CreateRecruitmentRequest request, Recruitment? replaces = null)
     {
         lock (this.gate)
         {
@@ -885,10 +947,19 @@ internal sealed class TenebrisSession : IDisposable
         }
 
         var connection = this.config.GetConnection();
+        var closed = false;
         _ = Task.Run(async () =>
         {
             try
             {
+                if (replaces != null)
+                {
+                    await this.api.CloseRecruitmentAsync(connection, replaces.Id, this.cts.Token).ConfigureAwait(false);
+                    closed = true;
+                    this.MoveOn(replaces.Id);
+                    this.log.Information($"Closed recruitment \"{replaces.Title}\" (to open another).");
+                }
+
                 var result = await this.api.CreateRecruitmentAsync(connection, request, this.cts.Token).ConfigureAwait(false);
                 this.Follow(result);
                 // A server that doesn't know the audience ignores it.
@@ -907,6 +978,13 @@ internal sealed class TenebrisSession : IDisposable
                     TenebrisErrorKind.Invalid when e.Violations.Count > 0 => "pfsear.ch didn't take it:",
                     _ => e.Message,
                 };
+                if (replaces != null)
+                {
+                    message = closed
+                        ? $"\"{replaces.Title}\" is closed, but opening this one failed; try again. {message}"
+                        : $"Couldn't close \"{replaces.Title}\", so nothing was opened: {message}";
+                }
+
                 lock (this.gate)
                 {
                     this.create = new CreateStatus(false, false, message, e.Violations);
@@ -1751,8 +1829,25 @@ internal sealed class TenebrisSession : IDisposable
     {
         var connection = this.config.GetConnection();
         return connection.IsComplete && (this.party == null || this.poller.Selected != null)
-            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.config.BackgroundChecks)
+            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.ChecksInBackground())
             : null;
+    }
+
+    /// <summary>
+    /// Each check keeps the recruitment open, so none while its leader isn't there: logged out, or on another character
+    /// than it's for (until it should have closed by itself, to learn that it did).
+    /// </summary>
+    private bool ChecksInBackground()
+    {
+        if (!this.config.BackgroundChecks || !this.LoggedIn)
+        {
+            return false;
+        }
+
+        lock (this.gate)
+        {
+            return this.recruitment is not { } followed || this.OtherCharacter(followed) == null || followed.IsClosedAt(DateTimeOffset.UtcNow);
+        }
     }
 
     private void OnPollUpdated(PollUpdate update)

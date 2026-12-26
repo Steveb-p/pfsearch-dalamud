@@ -231,7 +231,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         switch (snapshot.State)
         {
             case RecruitmentState.Unknown:
-                ImGui.TextDisabled(snapshot.Error ?? "Checking pfsear.ch…");
+                ImGui.TextDisabled(snapshot.Error ?? (this.session.LoggedIn ? "Checking pfsear.ch…" : "Log in to a character to check pfsear.ch."));
                 ImGui.Separator();
                 this.DrawFooter(null, snapshot);
                 return;
@@ -241,6 +241,12 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         }
 
         var recruitment = snapshot.Recruitment!;
+        if (this.session.OtherCharacter(recruitment) is { } characters)
+        {
+            this.DrawOtherCharacters(recruitment, characters, snapshot);
+            return;
+        }
+
         if (!this.session.IsForParty(recruitment))
         {
             this.DrawNoRecruitment(snapshot);
@@ -305,6 +311,33 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         }
 
         this.panels.DrawSyncConfirmation();
+
+        this.panels.DrawOpenPartyFinder();
+        ImGui.Separator();
+        if (this.panels.CloseRequested(recruitment))
+        {
+            this.panels.DrawCloseConfirmation(recruitment);
+            return;
+        }
+
+        this.DrawFooter(recruitment, snapshot);
+    }
+
+    /// <summary>The recruitment is for another of the player's characters: to open one for this character instead, or close it.</summary>
+    private void DrawOtherCharacters(Recruitment recruitment, (CharacterName Owner, CharacterName Current) characters, SessionSnapshot snapshot)
+    {
+        this.panels.DrawTitle(recruitment.Title);
+        RecruitmentPanels.DrawOtherCharacter(recruitment, characters);
+        this.panels.DrawOpenForCharacter(characters.Current);
+        if (this.panels.OpenFromListingError is { } draftError)
+        {
+            UiText.Error(draftError);
+        }
+
+        if (snapshot.Close is { Failed: true, Message: { } error })
+        {
+            UiText.Error(error);
+        }
 
         this.panels.DrawOpenPartyFinder();
         ImGui.Separator();

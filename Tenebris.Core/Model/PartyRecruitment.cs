@@ -28,6 +28,29 @@ public static class PartyRecruitment
         return wanted == null || wanted.Id == current ? null : wanted.Id;
     }
 
+    /// <summary>
+    /// The recruitment was for another of the token owner's characters than the one they're on, who has no part in it.
+    /// Never for someone else's listing, as when they co-lead it.
+    /// </summary>
+    /// <param name="self">The character they're on.</param>
+    /// <param name="mine">The token owner's characters, as far as known.</param>
+    public static bool IsForAnotherCharacter(Recruitment recruitment, CharacterName self, IReadOnlyList<Character> mine)
+    {
+        var recruiter = recruitment.Recruiter;
+        if (recruiter.IsSameAs(self))
+        {
+            return false;
+        }
+
+        var ownsListing = mine.Any(c => recruiter.IsSameAs(new CharacterName(c.Name, c.World)))
+                          || (!recruitment.IsCoLeader && recruiter.IsSameAs(new CharacterName(recruitment.Leader.Character.Name, recruitment.Leader.Character.World)));
+        return ownsListing && !recruitment.Slots.Any(s => HasSlot(s, self));
+    }
+
+    private static bool HasSlot(Slot slot, CharacterName self)
+        => (slot.Accepted is { IsAccepted: true } accepted && self.IsSameAs(new CharacterName(accepted.Character.Name, accepted.Character.World)))
+           || (slot.Occupant is { Name: { } name, World: { } world } && self.IsSameAs(new CharacterName(name, world)));
+
     /// <summary>Those whose title or duty has every word of the search, in the order given.</summary>
     public static IReadOnlyList<LedRecruitment> Search(IReadOnlyList<LedRecruitment> led, string search)
     {

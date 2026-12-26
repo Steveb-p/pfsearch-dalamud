@@ -82,9 +82,10 @@ internal sealed class ListingTracker(
 
         this.nextUpdate = utcNow + UpdateInterval;
 
+        var party = partyProvider.Capture();
+        session.SetCharacter(party.IsLoggedIn, party.LocalCharacter);
         session.FollowParty(ListingIds.Format(this.PartyListingId()));
         var (state, recruitment) = session.GetPartyRecruitment();
-        var party = partyProvider.Capture();
         if (state != RecruitmentState.Open || recruitment == null || !party.IsLoggedIn)
         {
             // Nothing open: nothing to keep the listing in line with, so no "change needed" notifications either.

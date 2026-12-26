@@ -16,6 +16,8 @@ Screenshots of the plugin's windows drawn outside the game:
 - `audience-search.png`: the same, searched for a name nobody has.
 - `audience-unsupported.png`: that button while the server doesn't support it yet, with its tooltip.
 - `outdated.png`: the main window of a plugin too old for the server.
+- `other-character.png`, `compact-other-character.png`: the recruitment left from another of your characters, to open
+  one for this character instead, in the main window and in the compact panel.
 - `quick-hold.png`: the main window with a slot held by job alone, and the saved parties' members to hold it and the open
   slots for in one click (one's tooltip shown).
 - `hold.png`: holding an open slot from the slots table, for a friend picked from the list, the saved parties' members
@@ -40,6 +42,7 @@ Screenshots of the plugin's windows drawn outside the game:
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.
 - `open-done.png`: the same once it's open, with its link.
+- `open-replace.png`: the same on another character than your recruitment is for, which opening this one closes.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
 - `open-party.png`: the same, holding them for a saved party picked from pfsear.ch: three of its members coming, each
   held their seat by name with the jobs of theirs it takes, and one not, whose seat is

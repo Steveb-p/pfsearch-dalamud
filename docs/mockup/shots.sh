@@ -31,6 +31,8 @@ audience 760,720
 audience-search 760,720
 audience-unsupported 760,720
 outdated 760,760
+other-character 760,820
+compact-other-character 1340,640
 none 760,460
 settings 540,1060
 debug 900,540
@@ -45,6 +47,7 @@ pf-list 720,520
 friend-list 520,440
 open-ask 760,650
 open-audience 760,780
+open-replace 760,650
 open-done 680,170
 open-job 760,850
 open-hold 1060,780

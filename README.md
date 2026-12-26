@@ -83,9 +83,10 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
    pick in **Your recruitments** (`?recruitment=<id>`; `/api/plugin/recruitments` lists them). It checks by default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
    **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** under
    **Behaviour** in the settings to have it check every 30 s (configurable, never more often than every 15 s) for
-   as long as the game runs: new registrations then notify you, and each check is a sign of life that keeps the
-   recruitment open (pfsear.ch closes one by itself an hour after its start without one). It sends `If-None-Match`, so
-   an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
+   as long as you're logged in: new registrations then notify you, and each check is a sign of life that keeps the
+   recruitment open (pfsear.ch closes one by itself an hour after its start without one). It doesn't check by itself
+   while you're logged out, or on another of your characters than the recruitment is for, so one left behind closes.
+   It sends `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
 The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/PfSearchCompanion.json` on
 XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
@@ -141,6 +142,10 @@ title bar), and a debug window opened from there.
   recruitment is open, and stays full for 10 s, the plugin closes it on pfsear.ch and notifies you. Only a party with
   an accepted member (the leader included) or an occupant in it counts, so a co-leader's own unrelated party doesn't;
   a party that was already full when the recruitment was opened doesn't either, and it happens once per recruitment.
+- **On another of your characters**: a recruitment for one of them isn't compared with the party of the one you're on.
+  With your listing up, **Open one for …** drafts one for this character; opening that draft closes the other, and
+  nothing happens until then. One with an earliest start leaves the other open. A recruitment where the character you're
+  on has a slot is compared as usual.
 - **Password**: the recruitment's password for a private listing (a number from 1000 to 9999), which you and your
   co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has pfsear.ch pick one; or
   type your own and **Set** (anything outside 1000-9999, leading zeros included, is refused right there, in
@@ -771,31 +776,35 @@ Check, roughly in this order:
 47. **Full party closes it**: with a recruitment open and 7 in the party, have the 8th join: after about 10 s the
     plugin should notify "Recruitment closed" and show none open. Have someone leave and rejoin within 10 s first: the
     wait should start over.
+48. **Another character's recruitment**: open a recruitment, then log in to another character: the main window and the
+    panel should say who it's for, with no comparison, and without a listing why one can't be opened yet. With a listing
+    up, **Open one for …** should show the draft. Cancel: the first should still be open. Again, and open it: the first
+    should close and the new one open. With **Not before** ticked, the first should stay open.
 
-48. **Rows and listings**: open the Party Finder's list and press **Dump Party Finder rows** in the debug window: every
+49. **Rows and listings**: open the Party Finder's list and press **Dump Party Finder rows** in the debug window: every
     row should say `match`, and its texts should be those on screen. Again scrolled halfway and to the end, on the
     second page, after **Refresh**, sorted the other way, in another category, and in the compact view. `NAME DIFFERS`
     on every row means the row shows the recruiter another way (send the dump); on some, that the ids aren't in the
     rows' order. If a plugin of yours shows more than 50 per page, dump with it on too: `Displayed` and how many ids are
     set say whether the rows past 50 can be marked.
-49. **Badges**: with a recruitment open for a listing you can find, its row should have a badge within a second or two,
+50. **Badges**: with a recruitment open for a listing you can find, its row should have a badge within a second or two,
     in both views and at another UI scale. It should follow the row as the list scrolls and the window moves, go when
     the row leaves the list, and not show over a game window covering it.
-50. **Off means off**: untick **Party Finder: listings recruiting on pfsear.ch**: the badges should go, and browsing should send
+51. **Off means off**: untick **Party Finder: listings recruiting on pfsear.ch**: the badges should go, and browsing should send
     nothing (`by-listings` in the server's access log).
-51. **Posting for another duty**: with no listing up, a recruitment for one duty and another duty last selected in
+52. **Posting for another duty**: with no listing up, a recruitment for one duty and another duty last selected in
     Recruitment Criteria, press **Post to Party Finder**: it should set the slots, then stop with the window open and name
     both duties. With the right duty selected it should post. **End it, then post again** should still post by itself.
-52. **Update that takes slots away**: narrow an open seat in game that someone asked for, then **Update pfsear.ch**, in both
+53. **Update that takes slots away**: narrow an open seat in game that someone asked for, then **Update pfsear.ch**, in both
     windows and with `/pfsearch sync`: it should name the slot and who asked for it, and send nothing on Cancel.
-53. **Private with open slots**: make the listing private with the recruitment's password while slots are open on
+54. **Private with open slots**: make the listing private with the recruitment's password while slots are open on
     pfsear.ch. Nothing should be flagged, **Update pfsear.ch** should leave the slots open, and Apply should keep it private.
-54. **Fixing the recruitment**: record yourself on a job of another role than you opened it with. The orange block should
+55. **Fixing the recruitment**: record yourself on a job of another role than you opened it with. The orange block should
     offer both ways, and **Update pfsear.ch instead** should ask, then make the recruitment match the listing.
-55. **Visibility**: in the main window, make a recruitment private for one friend and one character found by name, and
+56. **Visibility**: in the main window, make a recruitment private for one friend and one character found by name, and
     **Save**. The website should agree, and the Party Finder listing should be unchanged. Set it back to **Everyone**. Then open
     one that's private from the start, from the preview.
-56. **A server without it**: against a pfsear.ch that doesn't have it yet, both buttons should be greyed out, with a tooltip
+57. **A server without it**: against a pfsear.ch that doesn't have it yet, both buttons should be greyed out, with a tooltip
     saying so, and never say "everyone" for an open recruitment.
 
 ## Troubleshooting

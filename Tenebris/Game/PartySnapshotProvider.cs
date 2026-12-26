@@ -5,6 +5,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using Lumina.Excel.Sheets;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Jobs;
+using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Game;
@@ -22,6 +23,10 @@ internal sealed record PartySnapshot(
     int LeaderIndex = -1)
 {
     public static PartySnapshot LoggedOut { get; } = new(false, [], [], false, false, 0);
+
+    /// <summary>The character logged in, or null when nobody is or the game hasn't said yet.</summary>
+    public CharacterName? LocalCharacter
+        => this.Members.FirstOrDefault(m => m.IsLocalPlayer) is { Name.Length: > 0, World.Length: > 0 } self ? new CharacterName(self.Name, self.World) : null;
 
     /// <summary>In a party with someone else (not solo).</summary>
     public bool IsInParty => this.Members.Count > 1;

@@ -210,6 +210,10 @@ public sealed record Recruitment
     /// <summary>Whose Party Finder listing it fills, as it was opened with or the last sync saw it; null when neither said.</summary>
     public CharacterName? ListingOwner { get; init; }
 
+    /// <summary>Whose listing it's taken to fill: <see cref="ListingOwner"/>, else its leader's character.</summary>
+    [JsonIgnore]
+    public CharacterName Recruiter => this.ListingOwner ?? new CharacterName(this.Leader.Character.Name, this.Leader.Character.World);
+
     /// <summary>The game's id of the listing it fills, as the plugin last recorded it, or null.</summary>
     public string? ListingId { get; init; }
 
@@ -361,7 +365,14 @@ public static class ListingIds
 }
 
 /// <summary>A character in the game, by name and home world.</summary>
-public sealed record CharacterName(string Name, string World);
+public sealed record CharacterName(string Name, string World)
+{
+    [JsonIgnore]
+    public string FirstName => this.Name.Split(' ')[0];
+
+    public bool IsSameAs(CharacterName other)
+        => string.Equals(this.Name, other.Name, StringComparison.OrdinalIgnoreCase) && string.Equals(this.World, other.World, StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>
 /// A slot to open: the jobs it takes, its position (or null), and whether it's held, for whoever plays its jobs or, by

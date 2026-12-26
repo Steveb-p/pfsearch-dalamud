@@ -1248,12 +1248,12 @@ internal sealed class RecruitmentPanels(
     public SyncSource DraftSource() => draftFactory.Source();
 
     /// <summary>"Open from my listing": reads the listing and the party (locally, nothing is sent) and opens the preview.</summary>
-    public void DrawOpenFromListing(SyncSource source, bool primary)
+    public void DrawOpenFromListing(SyncSource source, bool primary, string label = "Open from my listing", float width = 0)
     {
         var available = source.Kind != SyncSourceKind.None;
         using (ImRaii.Disabled(!available))
         {
-            var pressed = primary ? UiKit.ColoredButton("Open from my listing", UiKit.PrimaryButton) : ImGui.Button("Open from my listing");
+            var pressed = primary ? UiKit.ColoredButton(label, UiKit.PrimaryButton, width: width) : ImGui.Button(label);
             if (pressed)
             {
                 if (draftFactory.Build(out var error) is { } draft)
@@ -1443,6 +1443,24 @@ internal sealed class RecruitmentPanels(
         if (ImGui.Button("Cancel"))
         {
             this.closeRequestedFor = null;
+        }
+    }
+
+    // ---- Another character's recruitment ---------------------------------------------------------------------------
+
+    /// <summary>"This recruitment is for Adriana Fenwood, and you're on Clarissa Fenwood. Opening one for Clarissa closes it."</summary>
+    public static void DrawOtherCharacter(Recruitment recruitment, (CharacterName Owner, CharacterName Current) characters)
+        => UiText.Warning($"This recruitment is for {characters.Owner.Name}, and you're on {characters.Current.Name}."
+                          + (recruitment.IsOn(DateTimeOffset.UtcNow) ? $" Opening one for {characters.Current.FirstName} closes it." : ""));
+
+    /// <summary>Open one for the character they're on, from their listing; its draft closes the other.</summary>
+    public void DrawOpenForCharacter(CharacterName current)
+    {
+        var source = this.DraftSource();
+        this.DrawOpenFromListing(source, primary: true, $"Open one for {current.FirstName}…", width: -1);
+        if (source.Kind == SyncSourceKind.None)
+        {
+            UiText.Wrapped(UiKit.Grey, source.Reason);
         }
     }
 

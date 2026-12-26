@@ -236,7 +236,7 @@ internal sealed class MainWindow : Window
 
         var (listing, tenebris) = this.Attention(view, snapshot);
         this.DrawCallInButton(recruitment, plan, snapshot);
-        if (!this.session.IsForParty(recruitment))
+        if (this.session.OtherCharacter(recruitment) == null && !this.session.IsForParty(recruitment))
         {
             ImGui.SameLine();
             using (ImRaii.Disabled(snapshot.Acting || this.session.GetSnapshot().Acting))
@@ -249,13 +249,13 @@ internal sealed class MainWindow : Window
 
             UiKit.Tooltip("Your party now is for this recruitment: compare the two, and show it beside the Party Finder.");
         }
-        else if (view == null)
+        else if (view == null && !this.session.LoggedIn)
         {
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled("Log in to a character to compare it with your party.");
         }
-        else if (!listing && !tenebris)
+        else if (view != null && !listing && !tenebris)
         {
             ImGui.SameLine();
             UiKit.Dot(UiKit.Green);
@@ -355,6 +355,11 @@ internal sealed class MainWindow : Window
             return;
         }
 
+        AttentionTable(() => this.DrawAttentionRows(recruitment, view, snapshot, listing, tenebris));
+    }
+
+    private static void AttentionTable(Action rows)
+    {
         ImGui.Spacing();
         using var border = ImRaii.PushColor(ImGuiCol.TableBorderStrong, UiKit.Orange with { W = 0.35f })
             .Push(ImGuiCol.TableBorderLight, UiKit.Orange with { W = 0.2f });
@@ -367,6 +372,11 @@ internal sealed class MainWindow : Window
 
         ImGui.TableSetupColumn("##what", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, ActionsWidth);
+        rows();
+    }
+
+    private void DrawAttentionRows(Recruitment recruitment, ListingView view, SessionSnapshot snapshot, bool listing, bool tenebris)
+    {
         if (listing)
         {
             AttentionRow();
@@ -618,7 +628,8 @@ internal sealed class MainWindow : Window
 
         if (snapshot.State == RecruitmentState.Unknown)
         {
-            ImGui.TextDisabled(snapshot.Error == null ? "Checking pfsear.ch…" : "Couldn't check pfsear.ch yet.");
+            ImGui.TextDisabled(snapshot.Error != null ? "Couldn't check pfsear.ch yet."
+                : this.session.LoggedIn ? "Checking pfsear.ch…" : "Log in to a character to check pfsear.ch.");
             return;
         }
 
@@ -636,6 +647,16 @@ internal sealed class MainWindow : Window
         if (view != null)
         {
             this.DrawAttention(recruitment, view, snapshot);
+        }
+        else if (this.session.OtherCharacter(recruitment) is { } characters)
+        {
+            AttentionTable(() =>
+            {
+                AttentionRow();
+                RecruitmentPanels.DrawOtherCharacter(recruitment, characters);
+                ImGui.TableNextColumn();
+                this.Panels.DrawOpenForCharacter(characters.Current);
+            });
         }
 
         var pending = recruitment.Registrations.Count(r => r.IsPending);

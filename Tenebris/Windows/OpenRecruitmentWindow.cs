@@ -145,7 +145,14 @@ internal sealed class OpenRecruitmentWindow : Window
         var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
         var existing = lookup.Found?.Recruitments ?? [];
         var drafting = existing.Count == 0 || this.openAnother;
+        var replaced = this.Replaced(d, snapshot);
+        var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : "Open recruitment";
         var footer = drafting ? FooterMessages(d, problems, snapshot) : [];
+        if (drafting && replaced is { } old)
+        {
+            footer.Insert(0, ($"Only a draft so far. Opening it closes {old.Owner.Name}'s \"{old.Recruitment.Title}\": you can have one recruitment on at a time.", UiKit.Orange));
+        }
+
         using (var body = ImRaii.Child("##body", new Vector2(0, -FooterHeight(footer)), false))
         {
             if (body.Success)
@@ -160,7 +167,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
                 if (drafting)
                 {
-                    this.DrawForm(d, snapshot);
+                    this.DrawForm(d, snapshot, openLabel);
                     this.DrawSlots(d);
                 }
             }
@@ -182,11 +189,11 @@ internal sealed class OpenRecruitmentWindow : Window
             return;
         }
 
-        using (ImRaii.Disabled(problems.Count > 0 || snapshot.Create.Busy || (characters == null && !d.LedByPartyLeader)))
+        using (ImRaii.Disabled(problems.Count > 0 || snapshot.Create.Busy || snapshot.Close.Busy || (characters == null && !d.LedByPartyLeader)))
         {
-            if (UiKit.ColoredButton(snapshot.Create.Busy ? "Opening…" : "Open recruitment", UiKit.PrimaryButton))
+            if (UiKit.ColoredButton(snapshot.Create.Busy ? "Opening…" : openLabel, UiKit.PrimaryButton))
             {
-                this.session.CreateRecruitment(d.ToRequest(now, characters));
+                this.session.CreateRecruitment(d.ToRequest(now, characters), replaced?.Recruitment);
             }
         }
 
@@ -196,6 +203,12 @@ internal sealed class OpenRecruitmentWindow : Window
             this.IsOpen = false;
         }
     }
+
+    /// <summary>The recruitment left from another of the player's characters, which opening this one closes; not when this one is planned for later.</summary>
+    private (Recruitment Recruitment, CharacterName Owner)? Replaced(RecruitmentDraft d, SessionSnapshot snapshot)
+        => d.EarliestStart == null && snapshot.Recruitment is { } open && open.IsOn(DateTimeOffset.UtcNow) && !open.IsClosedAt(DateTimeOffset.UtcNow) && this.session.OtherCharacter(open) is { } characters
+            ? (open, characters.Owner)
+            : null;
 
     /// <summary>The recruitments already open for the listing, or where looking them up stands.</summary>
     private void DrawExisting(RecruitmentDraft d, ListingLookup lookup, SessionSnapshot snapshot)
@@ -345,9 +358,9 @@ internal sealed class OpenRecruitmentWindow : Window
     }
 
     /// <summary>Title, duty, you, the earliest start and the notes, each with where it came from.</summary>
-    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot)
+    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel)
     {
-        UiText.Wrapped(UiKit.Grey, $"Read from {d.Source}. Nothing is sent until you press Open recruitment.");
+        UiText.Wrapped(UiKit.Grey, $"Read from {d.Source}. Nothing is sent until you press {openLabel}.");
         ImGui.Spacing();
 
         Label("Title");
