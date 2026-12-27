@@ -422,10 +422,10 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   isn't claimed, the preview says so and links to pfsear.ch instead of sending.
 
 - **The listing**: the draft names whose listing it fills (the party's leader in the game) and, when the game gives
-  it, the listing's own id: your listing's from `AgentLookingForGroup.OwnListingId`, a received listing's from the
-  list or its details; Recruitment Criteria have none. Syncs send the id too, so pfsear.ch keeps up with the listing
-  the party is in. When the party leader ends their listing and posts it again, their plugin sees the new id and
-  records it on the open recruitment (`POST /api/plugin/recruitment/listing`, body `{listingId, listingOwner}`).
+  it, the listing's own id, read from the list or the listing's details once you've had either open; Recruitment
+  Criteria have none. Syncs send the id too, so pfsear.ch keeps up with the listing the party is in. When the party
+  leader ends their listing and posts it again, their plugin records the new id on the open recruitment the next time
+  they see the listing in the list or open its details (`POST /api/plugin/recruitment/listing`, body `{listingId, listingOwner}`).
 
 **Already on pfsear.ch**: as the preview opens, it asks pfsear.ch which open recruitments fill that listing
 (`GET /api/plugin/recruitments/by-listing?name=&world=&listingId=`): those with the listing's id ("this listing"),

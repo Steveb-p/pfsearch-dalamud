@@ -18,7 +18,7 @@ internal sealed record ListingRead(ListingSnapshot Listing, byte DutyType, ushor
 /// such, e.g. its slot adjuster). It's also what the Recruitment Criteria window edits, so if it ever turns out to hold
 /// something else outside that window, open your listing's Edit window first.
 /// </remarks>
-internal sealed unsafe class ListingReader(GameLookups gameData)
+internal sealed unsafe class ListingReader(GameLookups gameData, OwnListingWatcher ownListing)
 {
     public ListingRead? Read(out string error)
     {
@@ -33,12 +33,8 @@ internal sealed unsafe class ListingReader(GameLookups gameData)
         return new ListingRead(listing, dutyType, dutyId, gameData.Duty(dutyType, dutyId));
     }
 
-    /// <summary>The game's id of the local player's own listing while it's up (<c>AgentLookingForGroup.OwnListingId</c>), or null.</summary>
-    public ulong? ReadListingId()
-    {
-        var agent = AgentLookingForGroup.Instance();
-        return agent == null || agent->OwnListingId == 0 ? null : agent->OwnListingId;
-    }
+    /// <summary>The game's id of the local player's own listing while it's up, or null when it hasn't been seen yet.</summary>
+    public ulong? ReadListingId() => ownListing.Current;
 
     /// <summary>The listing's privacy: <c>StoredRecruitmentInfo.Password</c>, decoded (see <see cref="PartyFinderUi.DecodePassword"/>).</summary>
     public ListingPrivacy? ReadPrivacy()

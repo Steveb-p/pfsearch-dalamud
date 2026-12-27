@@ -52,6 +52,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderOpener partyFinderOpener;
     private readonly ListingCapture listingCapture;
     private readonly CriteriaWatcher criteriaWatcher;
+    private readonly OwnListingWatcher ownListing;
     private readonly ListingBrowser listingBrowser;
     private readonly ListingIndicator listingIndicator;
     private readonly FullPartyCloser fullPartyCloser;
@@ -92,7 +93,8 @@ public sealed class Plugin : IDalamudPlugin
 
         var partyProvider = new PartySnapshotProvider(partyList, playerState, dataManager);
         var gameData = new GameLookups(dataManager);
-        var listingReader = new ListingReader(gameData);
+        this.ownListing = new OwnListingWatcher(partyFinderGui, addonLifecycle, playerState, log);
+        var listingReader = new ListingReader(gameData, this.ownListing);
         this.listingCapture = new ListingCapture(partyFinderGui, partyProvider, addonLifecycle, gameGui, gameData, log);
         this.criteriaWatcher = new CriteriaWatcher(addonLifecycle, gameGui, listingReader, log);
         var jobPicks = new JobPicks();
@@ -224,6 +226,7 @@ public sealed class Plugin : IDalamudPlugin
         this.partyFinderOpener.Dispose();
         this.listingBrowser.Dispose();
         this.listingCapture.Dispose();
+        this.ownListing.Dispose();
         this.criteriaWatcher.Dispose();
         this.applier.Dispose();
         this.listImport.Dispose();
@@ -339,6 +342,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnFrameworkUpdate(IFramework framework)
     {
+        this.ownListing.Update();
         this.tracker.Update();
         this.fullPartyCloser.Update();
         this.listingBrowser.Update();
