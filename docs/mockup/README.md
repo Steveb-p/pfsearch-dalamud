@@ -44,7 +44,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `settings-refresh-off.png`: the Behaviour tab with auto-refresh off.
 - `settings.png`: the Settings window's three tabs.
 - `debug.png`: the debug window.
-- `none.png`: the main window with no recruitment open.
+- `none.png`: the main window with no recruitment open, and `none-no-listing.png` without a listing to open one from.
 - `reopen.png`: the same just after closing one, with the button that opens it again (its tooltip shown).
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.

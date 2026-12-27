@@ -81,7 +81,6 @@ public class SavedPartyTests
         Assert.False(seat.Held);
         Assert.Null(seat.Name);
         Assert.Equal(TestData.Casters, seat.Jobs);
-        Assert.False(draft.ToPrefill().Slots[^1].Held);
         Assert.Null(draft.HeldFor(5));
         Assert.Equal((Bob, SeatUse.Open), (draft.SeatOf(5)!.Member, draft.SeatOf(5)!.Use));
     }

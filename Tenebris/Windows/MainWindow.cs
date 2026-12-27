@@ -779,11 +779,17 @@ internal sealed class MainWindow : Window
         ImGui.Spacing();
         const string fromListing = "Open from my listing";
         const string onWebsite = "Open on pfsear.ch";
-        UiKit.Center(UiKit.ButtonWidth(fromListing) + ImGui.GetStyle().ItemSpacing.X + UiKit.IconButtonWidth(FontAwesomeIcon.ExternalLinkAlt)
-                     + ImGui.CalcTextSize(onWebsite).X + ImGui.GetStyle().ItemInnerSpacing.X);
+        var withWebsite = source.Kind == SyncSourceKind.None;
+        UiKit.Center(UiKit.ButtonWidth(fromListing) + (withWebsite
+            ? ImGui.GetStyle().ItemSpacing.X + UiKit.IconButtonWidth(FontAwesomeIcon.ExternalLinkAlt)
+              + ImGui.CalcTextSize(onWebsite).X + ImGui.GetStyle().ItemInnerSpacing.X
+            : 0));
         this.Panels.DrawOpenFromListing(source, primary: true);
-        ImGui.SameLine();
-        this.Panels.DrawOpenOnWebsite(source, onWebsite);
+        if (withWebsite)
+        {
+            ImGui.SameLine();
+            this.Panels.DrawOpenOnWebsite(onWebsite);
+        }
 
         UiKit.Center(MathF.Min(ImGui.CalcTextSize(source.Reason).X, ImGui.GetContentRegionAvail().X));
         UiText.Wrapped(source.Kind == SyncSourceKind.None ? UiKit.Orange : UiKit.Grey, source.Reason);

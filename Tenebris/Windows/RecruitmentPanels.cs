@@ -1270,24 +1270,15 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>The website's form, prefilled from the game when a draft can be made.</summary>
-    public void DrawOpenOnWebsite(SyncSource source, string label)
+    /// <summary>The website's form, for when there's no listing to open one from.</summary>
+    public void DrawOpenOnWebsite(string label)
     {
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, label))
         {
-            // On the web, whoever opens it leads it.
-            var draft = source.Kind != SyncSourceKind.None ? draftFactory.Build(out _, leadYourself: true) : null;
-            Util.OpenLink(draft is { Blockers.Count: 0 }
-                ? PrefillLink.Build(config.GetWebsiteUrl(), draft.ToPrefill())
-                : WebsiteLinks.NewRecruitment(config.GetWebsiteUrl()));
+            Util.OpenLink(WebsiteLinks.NewRecruitment(config.GetWebsiteUrl()));
         }
 
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip(source.Kind != SyncSourceKind.None
-                ? "Opens the form on the website, filled in from the game: " + source.Reason
-                : "Opens the form on the website. (Filled in from the game when your party's listing is readable: " + source.Reason + ")");
-        }
+        UiKit.Tooltip("Opens the form on the website, to fill in yourself.");
     }
 
     /// <summary>

@@ -413,10 +413,10 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
 
         var source = this.panels.DraftSource();
         this.panels.DrawOpenFromListing(source, primary: true);
-        ImGui.SameLine();
-        this.panels.DrawOpenOnWebsite(source, "On pfsear.ch");
         if (source.Kind == SyncSourceKind.None)
         {
+            ImGui.SameLine();
+            this.panels.DrawOpenOnWebsite("On pfsear.ch");
             UiText.Wrapped(UiKit.Grey, source.Reason);
         }
 

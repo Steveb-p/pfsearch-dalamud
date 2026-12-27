@@ -80,7 +80,6 @@ public class RecruitmentDraftTests
         Assert.Equal("H1", draft.SlotLabel(1));
         Assert.Equal("registered SGE, now on WHM", draft.LeaderSeatJob!.Describe());
         Assert.Empty(draft.Blockers);
-        Assert.Equal("SGE", draft.ToPrefill().LeaderJob);
     }
 
     [Theory]

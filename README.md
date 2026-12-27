@@ -121,9 +121,8 @@ title bar), and a debug window opened from there.
   they're always about the recruitment **your party is for**. That's the one your party's listing fills, else the one
   that's on now. When yours are all planned for later, the panel lists the next three, each with **Use for this party**,
   for a party you set up before the start; **Use for my party** in the main window does the same.
-  With none open, it says so and offers two ways to open one, both filled in from the game when your party's listing
-  is readable: **Open a recruitment on pfsear.ch** (the website's form, prefilled; see below) and **Open from my
-  listing** (a preview here).
+  With none open, it says so and offers **Open from my listing** (a preview here, filled in from the game; see below).
+  While your party's listing can't be read, it says why and offers **Open on pfsear.ch** too: the website's empty form.
 - **Visibility**: the button by the password says who sees the recruitment on pfsear.ch, and changes it
   (`POST /api/plugin/recruitment/audience`), for the leader and co-leaders: everyone, or only the characters you pick from
   your pfsear.ch friends or find by name, and optionally anyone with the link. Its leaders and those registered always see
@@ -308,7 +307,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   pfsear.ch, its co-leaders add and remove co-leaders, and the last one can't step down (close it instead). The main
   window then says the leader is **not on pfsear.ch**. Tick **Lead it yourself instead** in the preview to lead it, with
   the party leader as an occupant: for when they lead or co-lead another recruitment that's on now, or would rather not lead
-  it. The website's form (**Open a recruitment on pfsear.ch**) always has you lead it.
+  it.
 - **Slots**: the leader's seat first, then every open seat in order. Every other member already in the party (you
   included, when the party leader leads it) is sent as an **occupant**: pfsear.ch gives each a slot of its own, taken by
   them. Omitted seats are left out. Each seat's jobs are mapped to pfsear.ch job codes; base classes, Blue Mage and
@@ -453,11 +452,6 @@ The preview's **Open recruitment** button is the only thing that opens one (`POS
 the preview closes and the main window shows the new recruitment, with its link to copy; joining one as a co-leader does
 the same. The plugin follows it straight away and records your listing as already matching it. If you already
 have one on now (`409`) it says so and shows that one; if pfsear.ch refuses the body (`422`) it lists why.
-
-**Open a recruitment on pfsear.ch** opens the website's form instead, prefilled with the same draft:
-`/recruitments/new?draft=<base64url of the JSON>`, with your character as name and home world (the form picks it
-when it's one of yours). You check and submit it there. When no draft can be made, it opens the empty form. Very
-long notes are shortened to keep the link under 2000 characters; nothing else is cut.
 
 ### Updating pfsear.ch from the game (sync)
 
@@ -755,8 +749,9 @@ Check, roughly in this order:
     with each source in turn: Recruitment Criteria open; the party's listing's details open; only the list page
     seen. Note for each whether the title (duty) and notes (comment) come through, and whether the details' inferred
     duty type matches what the list said (a raid should be `ContentFinderCondition`, a roulette none).
-30. **The prefilled form**: **Open a recruitment on pfsear.ch** should open the website (the picked server's) with the
-    title, duty, notes, slots and positions filled in and your character picked; the dump also logs the link.
+30. **Without a listing**: with no recruitment open, the main window and the panel should show **Open from my listing**
+    alone while your listing is readable. Without one it should be greyed out, with why, next to **Open on pfsear.ch**,
+    which should open the empty form on the picked server's website.
 31. **Seat jobs**: as the party leader, post as SGE, then switch to WHM and press **Open from my listing**: your slot
     should be SGE at H2, with "registered SGE, now on WHM" in the preview. Same as a member via Recruitment Criteria.
     With only a received listing (no details) and someone who switched job, the draft and sync should refuse, naming

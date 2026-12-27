@@ -99,16 +99,6 @@ public class StandardHoldsTests
         Assert.True(draft.TrySetSlotLabel(1, Positions.MT));
         Assert.Empty(draft.Problems(Now, Claimed));
     }
-
-    [Fact]
-    public void TheWebsitesFormGetsThemHeldUnlessTheLeaderDeclined()
-    {
-        var draft = OneMeleeShort();
-        Assert.Equal(8, draft.ToPrefill().Slots.Count);
-
-        draft.HoldRest = false;
-        Assert.Equal(2, draft.ToPrefill().Slots.Count);
-    }
 }
 
 /// <summary>Syncing a private listing: private is about who can join in game, so its open seats are open slots.</summary>

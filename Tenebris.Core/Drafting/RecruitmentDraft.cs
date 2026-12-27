@@ -486,27 +486,4 @@ public sealed class RecruitmentDraft
         => this.HolderOf(index) is { } holder
             ? new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index), true, holder.Name, holder.World, holder.Jobs.Count < slot.Jobs.Count ? holder.Jobs : null)
             : new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index));
-
-    /// <summary>
-    /// What the website's <c>/recruitments/new?draft=</c> form is prefilled with: the request body, but with the
-    /// leader's character by name and home world (the form picks it when it's one of the signed-in member's). Sent even
-    /// with problems: the form leaves out what doesn't hold up, and validates what's submitted. The seats to hold are
-    /// held there unless the leader said not to: the form lets them free any.
-    /// </summary>
-    public RecruitmentPrefill ToPrefill()
-    {
-        var notes = this.Notes.Trim();
-        return new RecruitmentPrefill
-        {
-            Title = this.Title.Trim(),
-            DutyExternalId = this.Duty.ContentFinderConditionId,
-            Notes = notes.Length == 0 ? null : notes,
-            EarliestStart = this.EarliestStart,
-            LeaderCharacter = new PrefillCharacter(this.Leader.Name, this.Leader.World),
-            Slots = this.SlotRequests(this.HoldRest != false && this.HeldSlots.Count > 0),
-            LeaderPosition = this.LeaderPosition,
-            LeaderJob = this.LeaderJob,
-            Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),
-        };
-    }
 }

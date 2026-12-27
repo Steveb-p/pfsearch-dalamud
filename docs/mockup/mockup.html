@@ -237,7 +237,7 @@ const linkButtons = () => `<span class="row" style="gap:4px">${btn("pfsear.ch", 
 // How the last check went, by shot.
 const OLD = shot === "stale", FAILED = shot.endsWith("failed"), REFRESH_OFF = OLD || shot === "compact-failed", LIVE = ["recruitment", "live", "compact"].includes(shot);
 const statusStrip = () => `<div class="strip">${dot(FAILED ? "red" : OLD ? "orange" : "green")}<span>${esc(R.leader)}</span><span class="grow"></span>
-  <span id="checked" class="${FAILED ? "red" : OLD ? "orange" : "dim"}">${FAILED ? "couldn't check" : OLD ? "24 min ago" : LIVE ? "live" : "12 s ago"}</span>${iconBtn("rotate")}${shot === "none" ? "" : btn(`Recruitments (${LED.length})`, "", "list")}${btn("Friends and parties", "", "users")}</div>`;
+  <span id="checked" class="${FAILED ? "red" : OLD ? "orange" : "dim"}">${FAILED ? "couldn't check" : OLD ? "24 min ago" : LIVE ? "live" : "12 s ago"}</span>${iconBtn("rotate")}${shot.startsWith("none") ? "" : btn(`Recruitments (${LED.length})`, "", "list")}${btn("Friends and parties", "", "users")}</div>`;
 
 const tabRow = (names, active) => `<div class="tabs">${names.map(n => `<div class="tab ${n === active ? "on" : ""}">${n}</div>`).join("")}</div>`;
 
@@ -343,12 +343,12 @@ const OPEN_INSTEAD = `<div style="display:grid">${btn("Open one for Vesna…", "
 const CRAFTER = [{ title: "pfsear.ch is behind the game", buttons: UPDATE, changes: [`Rowan Quill@Ragnarok (non-combat job) is in the party, but pfsear.ch has no slot for them
     </li></ul><div class="row" style="gap:6px;margin-top:4px">${jobDrop(null, 18, "job-needed")}<span class="orange">Rowan Quill</span><span class="dim">needs a job</span></div><ul hidden><li>`] }];
 
-function noRecruitment() {
+function noRecruitment(listing = true) {
   return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
     <span class="h1">No open recruitment</span>
     <span class="grey" style="max-width:440px">Put your Party Finder listing up, then open a recruitment for it on pfsear.ch. The plugin can draft one from the listing for you to check first.</span>
-    <span class="row">${btn("Open from my listing", "primary")}${btn("Open on pfsear.ch", "", "up-right-from-square")}</span>
-    <span class="grey">Uses your own listing, read from the game.</span></div>`;
+    <span class="row">${listing ? btn("Open from my listing", "primary") : btn("Open from my listing", "primary disabled") + btn("Open on pfsear.ch", "", "up-right-from-square")}</span>
+    <span class="${listing ? "grey" : "orange"}">${listing ? "Uses your own listing, read from the game." : "Put your Party Finder listing up first."}</span></div>`;
 }
 
 function compactPanel(needs = "") {
@@ -916,7 +916,7 @@ switch (shot) {
     stage.innerHTML = listingWindow() + win("pfsear.ch", 370, null, `<span>None of your recruitments is on now.</span><span class="dim">Is this party for one of them?</span>
       <table>${LED.slice(1, 4).map(([title, , when], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap">${esc(title)}<br><span class="dim">${when}</span></td><td style="width:140px">${btn("Use for this party")}</td></tr>`).join("")}</table>
       <span class="dim">1 more in the pfsear.ch window.</span><div class="sep"></div>
-      <div class="row tight">${btn("Open from my listing", "primary")}${btn("On pfsear.ch", "", "up-right-from-square")}</div>
+      <div class="row tight">${btn("Open from my listing", "primary")}</div>
       <div class="sep"></div><div class="row tight">${iconBtn("window-maximize")}${iconBtn("rotate")}<span class="dim">8 s ago</span></div>`, false);
     break;
   case "recruitments":
@@ -1067,6 +1067,9 @@ switch (shot) {
     break;
   case "none":
     stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="body" style="display:flex">${noRecruitment()}</div>`, true, true);
+    break;
+  case "none-no-listing":
+    stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="body" style="display:flex">${noRecruitment(false)}</div>`, true, true);
     break;
   case "audience":
     stage.innerHTML = mainWindow();

@@ -220,8 +220,6 @@ internal sealed class DebugWindow : Window
         {
             this.callbackLogger.Add("  " + line);
         }
-
-        this.callbackLogger.Add("Prefilled link: " + PrefillLink.Build(this.config.GetWebsiteUrl(), draft.ToPrefill()));
     }
 
     /// <summary>The debug overrides of the server's URLs.</summary>
