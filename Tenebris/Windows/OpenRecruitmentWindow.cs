@@ -212,7 +212,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
         if (asksToKeepChecking)
         {
-            ImGui.Checkbox($"Check for new registrations every {this.config.GetPollIntervalSeconds()} s", ref this.keepChecking);
+            ImGui.Checkbox("Check for new registrations automatically", ref this.keepChecking);
             UiKit.Tooltip("Turns on Auto-refresh once it's open: you're told about new registrations, and the recruitment doesn't close early.\n"
                           + "Without it, you only see them when you open a pfsear.ch window or press Refresh. You can change it in Settings.");
         }

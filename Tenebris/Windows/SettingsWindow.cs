@@ -173,7 +173,7 @@ internal sealed class SettingsWindow : Window
         UiKit.Tooltip("On: Apply submits the listing for you.\nOff: it sets the seats and stops with the Recruitment Criteria window open, for you to check and press Recruit Members.");
 
         UiKit.Section("Recruitment");
-        this.panels.DrawBackgroundChecksToggle("Auto-refresh every");
+        this.panels.DrawBackgroundChecksToggle("Auto-refresh within");
         using (ImRaii.Disabled(!this.config.BackgroundChecks))
         {
             ImGui.SameLine();

@@ -11,7 +11,7 @@ after opening (or after its earliest start, if later).
 This plugin runs on the leader's game client and:
 
 - fetches the leader's open recruitment from pfsear.ch (HTTP only) and shows it, slot by slot: when one of its windows
-  opens or you press **Refresh**, and every 30 s in the background only if you turn that on;
+  opens or you press **Refresh**, and in the background, as changes happen, only if you turn that on;
 - lists pending registrations with **Accept** / **Decline** buttons (pfsear.ch API calls, nothing in-game);
 - compares the recruitment with your current in-game party and works out what your listing should look like:
   - a slot with no accepted member: **open** for its accepted jobs;
@@ -83,11 +83,13 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
    plugin shows the open recruitment you lead or co-lead that starts first (`/api/plugin/recruitment`), or the one you
    pick in **Your recruitments** (`?recruitment=<id>`; `/api/plugin/recruitments` lists them). It checks by default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
    **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** under
-   **Behaviour** in the settings to have it check every 30 s (configurable, never more often than every 15 s) for
-   as long as you're logged in: new registrations then notify you, and each check is a sign of life that keeps the
+   **Behaviour** in the settings to have it check by itself for as long as you're logged in. It then stays connected to
+   pfsear.ch, which tells it at once when a recruitment you lead or co-lead changes ("live" in place of how long ago it
+   checked), and checks every 5 minutes besides; while it can't connect, it checks every 30 s (configurable, never
+   more often than every 15 s). New registrations then notify you, and each check is a sign of life that keeps the
    recruitment open (pfsear.ch closes one by itself an hour after its start without one). While it's off, the pending
-   registrations say so, with **Turn on**, and the preview offers it with **Check for new registrations** (ticked), which
-   turns it on once the recruitment is open. It doesn't check by itself
+   registrations say so, with **Turn on**, and the preview offers it with **Check for new registrations
+   automatically** (ticked), which turns it on once the recruitment is open. It doesn't check by itself
    while you're logged out, or on another of your characters than the recruitment is for, so one left behind closes.
    It sends `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
@@ -562,7 +564,7 @@ Projects:
 | Project | What |
 |---|---|
 | `Tenebris` | The plugin (`PfSearchCompanion.dll`): window, party reading, Party Finder applier, debug logger. |
-| `Tenebris.Core` | No Dalamud dependency: API client and recruitment poll loop, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
+| `Tenebris.Core` | No Dalamud dependency: API client, recruitment poll loop and live updates, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
 | `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
 
 ## Releasing
@@ -774,7 +776,8 @@ Check, roughly in this order:
 45. **No background checks**: with **Auto-refresh** off, `/xllog` (or the server's access log)
     should show no `GET /api/plugin/recruitment` while no pfsear.ch window is open; opening the main window or the
     panel should check once ("… s ago", no "Next check in" on hover). Tick **Auto-refresh**: it should check straight away and
-    then every interval; untick it: "Next check in" should go and the checks stop.
+    then every interval, or every 5 minutes once it says "live"; untick it: "live" or "Next check in" should go and the
+    checks stop.
 46. **Close**: **Close recruitment…**, then Cancel: nothing changes; then **Close it**: the website should show it
     closed and the plugin "… is closed on pfsear.ch." With a pfsear.ch server that doesn't have the endpoint yet, it should say
     to close it on the website.
@@ -811,7 +814,7 @@ Check, roughly in this order:
     one that's private from the start, from the preview.
 57. **A server without it**: against a pfsear.ch that doesn't have it yet, both buttons should be greyed out, with a tooltip
     saying so, and never say "everyone" for an open recruitment.
-58. **Auto-refresh offered**: with **Auto-refresh** off, open a recruitment with **Check for new registrations** ticked:
+58. **Auto-refresh offered**: with **Auto-refresh** off, open a recruitment with **Check for new registrations automatically** ticked:
     Settings should show Auto-refresh on. Again with it unticked: it should stay off, and both windows should say so by
     the pending registrations, until **Turn on**.
 59. **Old and failed checks**: with **Auto-refresh** off, leave the main window open for over 5 minutes: "… min ago" and
@@ -820,6 +823,15 @@ Check, roughly in this order:
 60. **Buttons that stay put**: with two or more registrations, accept the first in each window without moving the pointer:
     its row should say "Accepting…", then "Accepted", and the next one shouldn't move up until a moment after the
     pointer leaves the list. Meanwhile change the listing: the orange block should appear below the registrations.
+61. **Live**: with **Auto-refresh** on, both windows should say "live" within a few seconds of logging in. Register for a
+    slot from the website: it should show, and notify, within a second or two, also with every pfsear.ch window closed.
+    Open a recruitment on the website: it should show up as quickly. Leave it for over 15 minutes: "live" should stay, and
+    never turn orange.
+62. **Not live**: "live" should turn into "… s ago" when you untick **Auto-refresh**, log in to a character the recruitment
+    isn't for, or, within about two minutes, lose the connection; and come back by itself once that's over.
+    Against a pfsear.ch that doesn't have it yet, it should never say "live" and check every interval.
+63. **Reloading**: while "live", disable the plugin and enable it again in `/xlplugins`: neither should hang the game or
+    leave an error in `/xllog`, and it should be "live" again.
 
 ## Troubleshooting
 

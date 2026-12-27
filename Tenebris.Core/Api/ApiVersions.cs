@@ -11,8 +11,11 @@ public static class ApiVersions
     /// <summary>Changing who sees a recruitment.</summary>
     public const int Audience = 1;
 
+    /// <summary>Hearing of changes as they happen (<see cref="LiveUpdates"/>).</summary>
+    public const int LiveUpdates = 2;
+
     /// <summary>The version this plugin was built for.</summary>
-    public const int Plugin = Audience;
+    public const int Plugin = LiveUpdates;
 
     /// <summary>Whether the server said it knows a feature: one that doesn't would ignore it without an error.</summary>
     public static bool Supports(this Me? me, int version) => me != null && me.ApiVersion >= version;

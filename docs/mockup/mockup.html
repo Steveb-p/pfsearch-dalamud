@@ -235,9 +235,9 @@ function win(title, width, height, inner, closable = true, cog = false) {
 const linkButtons = () => `<span class="row" style="gap:4px">${btn("pfsear.ch", "", "up-right-from-square")}${iconBtn("copy")}</span>`;
 
 // How the last check went, by shot.
-const OLD = shot === "stale", FAILED = shot.endsWith("failed"), REFRESH_OFF = OLD || shot === "compact-failed";
+const OLD = shot === "stale", FAILED = shot.endsWith("failed"), REFRESH_OFF = OLD || shot === "compact-failed", LIVE = ["recruitment", "live", "compact"].includes(shot);
 const statusStrip = () => `<div class="strip">${dot(FAILED ? "red" : OLD ? "orange" : "green")}<span>${esc(R.leader)}</span><span class="grow"></span>
-  <span id="checked" class="${FAILED ? "red" : OLD ? "orange" : "dim"}">${FAILED ? "couldn't check" : OLD ? "24 min ago" : "12 s ago"}</span>${iconBtn("rotate")}${shot === "none" ? "" : btn(`Recruitments (${LED.length})`, "", "list")}${btn("Friends and parties", "", "users")}</div>`;
+  <span id="checked" class="${FAILED ? "red" : OLD ? "orange" : "dim"}">${FAILED ? "couldn't check" : OLD ? "24 min ago" : LIVE ? "live" : "12 s ago"}</span>${iconBtn("rotate")}${shot === "none" ? "" : btn(`Recruitments (${LED.length})`, "", "list")}${btn("Friends and parties", "", "users")}</div>`;
 
 const tabRow = (names, active) => `<div class="tabs">${names.map(n => `<div class="tab ${n === active ? "on" : ""}">${n}</div>`).join("")}</div>`;
 
@@ -370,7 +370,7 @@ function compactPanel(needs = "") {
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
     ${needs}
     <div class="sep"></div>
-    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("copy")}${iconBtn("rotate")}<span id="checked" class="${FAILED ? "red" : "dim"}">${FAILED ? "couldn't check" : "8 s ago"}</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
+    <div class="row tight">${iconBtn("window-maximize")}${iconBtn("up-right-from-square")}${iconBtn("copy")}${iconBtn("rotate")}<span id="checked" class="${FAILED ? "red" : "dim"}">${FAILED ? "couldn't check" : LIVE ? "live" : "8 s ago"}</span><span class="grow"></span>${btn("Close…", "flat")}</div>`, false);
 }
 
 const DIFFERS = `<div class="sep"></div><div class="row tight">${dot("orange")}<span>Listing and recruitment differ (2)</span></div>
@@ -615,7 +615,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
     </div>
     <div class="sep"></div>
     ${replaces ? `<span class="orange wrap">Only a draft so far. Opening it closes Tessa Ulmo's "FRU prog, P3 onwards": you can have one recruitment on at a time.</span>` : ""}${problems}
-    <div class="row">${check("Check for new registrations every 30 s", true)}</div>
+    <div class="row">${check("Check for new registrations automatically", true)}</div>
     <div class="row">${btn(replaces ? "Close Tenebris's and open this" : "Open recruitment", answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
 }
 
@@ -878,7 +878,7 @@ const SETTINGS = {
     <div class="row" style="gap:16px">${radio("Edit the listing in place", true)}${radio("End it, then post again", false)}</div>
     <div class="row">${check("Press Recruit Members for me", true)}</div>
     ${section("Recruitment")}
-    <div class="row">${check("Auto-refresh every", shot !== "settings-refresh-off")}<span class="input" style="${shot === "settings-refresh-off" ? "opacity:.5;" : ""}width:160px;justify-content:center">30 s</span></div>
+    <div class="row">${check("Auto-refresh within", shot !== "settings-refresh-off")}<span class="input" style="${shot === "settings-refresh-off" ? "opacity:.5;" : ""}width:160px;justify-content:center">30 s</span></div>
     <div class="row">${check("Close it once my party is full", true)}</div>
     ${section("Tell me about registrations and needed changes")}
     <div class="row" style="gap:16px">${check("With a toast", true)}${check("In my chat log", true)}</div>
@@ -1005,6 +1005,10 @@ switch (shot) {
     break;
   case "open-replace":
     stage.innerHTML = openPreview(false, false, false, true).replaceAll("Tessa Ulmo@", "Vesna Lux@");
+    break;
+  case "live":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => tipBelow("checked", "New registrations show here at once."));
     break;
   case "stale":
     stage.innerHTML = mainWindow();

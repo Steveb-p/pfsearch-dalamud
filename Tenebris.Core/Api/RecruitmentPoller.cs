@@ -8,7 +8,8 @@ namespace Tenebris.Core.Api;
 /// <param name="Background">
 /// Poll every <paramref name="Interval"/> on its own. When false, the loop only polls when asked to (<see cref="RecruitmentPoller.Poke"/>).
 /// </param>
-public sealed record PollTarget(TenebrisConnection Connection, TimeSpan Interval, bool Background = true);
+/// <param name="Live">Changes are heard of as they happen (<see cref="LiveUpdates"/>), so the background only polls every <see cref="RecruitmentPoller.LiveInterval"/>.</param>
+public sealed record PollTarget(TenebrisConnection Connection, TimeSpan Interval, bool Background = true, bool Live = false);
 
 /// <summary>
 /// One poll's outcome: <see cref="Fresh"/> (200), <see cref="NotModified"/> (304), <see cref="NoneOpen"/> (204), or
@@ -37,6 +38,10 @@ public sealed class RecruitmentPoller : IDisposable
 {
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan MaximumBackoff = TimeSpan.FromMinutes(10);
+
+    /// <summary>Often enough to be the sign of life that keeps a recruitment open.</summary>
+    public static readonly TimeSpan LiveInterval = TimeSpan.FromMinutes(5);
+
     private static readonly TimeSpan IdleRecheck = TimeSpan.FromSeconds(2);
 
     private readonly TenebrisApiClient client;
@@ -58,6 +63,7 @@ public sealed class RecruitmentPoller : IDisposable
     private DateTimeOffset? lastSuccessAt;
     private DateTimeOffset? nextPollAt;
     private TenebrisApiException? lastError;
+    private bool disposed;
 
     /// <param name="fallsBack">Once the picked recruitment isn't open any more, go on with the one that starts first; else there's none.</param>
     public RecruitmentPoller(TenebrisApiClient client, Func<PollTarget?> targetProvider, bool fallsBack = true)
@@ -131,6 +137,10 @@ public sealed class RecruitmentPoller : IDisposable
         return backoff < baseInterval ? baseInterval : backoff;
     }
 
+    /// <summary>The wait before the background's next poll. A failed one is retried as soon as without live updates.</summary>
+    public static TimeSpan ComputeDelay(PollTarget target, int consecutiveFailures, bool permanentError)
+        => ComputeDelay(target.Live && consecutiveFailures == 0 && target.Interval < LiveInterval ? LiveInterval : target.Interval, consecutiveFailures, permanentError);
+
     public void Start()
     {
         lock (this.gate)
@@ -151,7 +161,7 @@ public sealed class RecruitmentPoller : IDisposable
         }
     }
 
-    /// <summary>Read the target again without asking for a poll: background polling was turned off, so the next one is dropped.</summary>
+    /// <summary>Read the target again: poll now if it polls in the background, once more if one is under way; otherwise drop the next one.</summary>
     public void Reschedule()
     {
         lock (this.gate)
@@ -162,7 +172,7 @@ public sealed class RecruitmentPoller : IDisposable
 
     private void WakeLocked()
     {
-        if (this.wake.CurrentCount == 0)
+        if (!this.disposed && this.wake.CurrentCount == 0)
         {
             this.wake.Release();
         }
@@ -266,7 +276,11 @@ public sealed class RecruitmentPoller : IDisposable
         }
 
         this.cts.Dispose();
-        this.wake.Dispose();
+        lock (this.gate)
+        {
+            this.disposed = true;
+            this.wake.Dispose();
+        }
     }
 
     /// <summary>One poll, or null when there's nothing to poll or another recruitment was picked meanwhile. Public so tests can drive it without the loop.</summary>
@@ -392,7 +406,7 @@ public sealed class RecruitmentPoller : IDisposable
                         failures = this.consecutiveFailures;
                     }
 
-                    delay = ComputeDelay(target.Interval, failures, update.Error?.IsPermanent == true);
+                    delay = ComputeDelay(target, failures, update.Error?.IsPermanent == true);
                     next = DateTimeOffset.UtcNow + delay;
                 }
             }

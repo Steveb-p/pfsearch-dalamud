@@ -167,6 +167,13 @@ public sealed partial class TenebrisApiClient : IDisposable
         return await ReadBodyAsync<LedRecruitments>(response, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary><c>GET /api/plugin/updates</c>: where to hear of changes to the recruitments the token owner leads or co-leads.</summary>
+    public async Task<UpdatesSubscription> GetUpdatesAsync(TenebrisConnection connection, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Get, "/api/plugin/updates", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<UpdatesSubscription>(response, cancellationToken).ConfigureAwait(false);
+    }
+
     private static string RecruitmentPath(string action, Guid recruitmentId) => $"/api/plugin/recruitment{action}?recruitment={recruitmentId:D}";
 
     /// <param name="position">

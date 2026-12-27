@@ -301,6 +301,17 @@ public sealed record Me
     public int OldestApiVersion { get; init; }
 }
 
+/// <summary><c>GET /api/plugin/updates</c>: a stream of events, and the token for it (not the plugin's own).</summary>
+public sealed record UpdatesSubscription
+{
+    public string Url { get; init; } = "";
+    public string Token { get; init; } = "";
+    public DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>Without the token, to keep it out of logs.</summary>
+    public override string ToString() => nameof(UpdatesSubscription);
+}
+
 /// <summary>The body of every non-2xx response other than 204 and 304.</summary>
 public sealed record ApiError
 {

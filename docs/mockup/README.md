@@ -12,6 +12,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `sync-confirm.png`: Update pfsear.ch pressed while that would take open slots away, asked first.
 - `answered.png`: the main window just after accepting someone: the row stays where it was for a moment, and what the
   listing needs shows below the registrations.
+- `live.png`: the main window while changes show as they happen, with its tooltip.
 - `stale.png`: the main window with auto-refresh off and an old check (the tooltip of "Auto-refresh is off" shown).
 - `failed.png`, `compact-failed.png`: the last check didn't get through, in the main window and in the compact panel.
 - `waiting.png`: the main window with an applicant whose slot a sync removed, to accept into another.

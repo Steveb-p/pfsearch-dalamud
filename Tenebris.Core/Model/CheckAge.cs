@@ -22,7 +22,8 @@ public static class CheckAge
     /// <param name="last">When the last check that worked was.</param>
     /// <param name="failed">Whether one failed since.</param>
     /// <param name="interval">How far apart background checks are: one that's due isn't old yet.</param>
-    public static CheckState Of(DateTimeOffset? last, bool failed, TimeSpan interval, DateTimeOffset now)
+    /// <param name="live">Changes are heard of as they happen, so a check doesn't get old.</param>
+    public static CheckState Of(DateTimeOffset? last, bool failed, TimeSpan interval, bool live, DateTimeOffset now)
     {
         if (failed)
         {
@@ -35,6 +36,6 @@ public static class CheckAge
         }
 
         var oldAfter = interval * 2 > OldAfter ? interval * 2 : OldAfter;
-        return now - at > oldAfter ? CheckState.Old : CheckState.Fresh;
+        return !live && now - at > oldAfter ? CheckState.Old : CheckState.Fresh;
     }
 }

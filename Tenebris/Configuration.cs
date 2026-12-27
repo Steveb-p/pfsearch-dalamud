@@ -45,9 +45,10 @@ public sealed class Configuration : IPluginConfiguration
     public string WebsiteUrl { get; set; } = "";
 
     /// <summary>
-    /// Check tenebris every <see cref="PollIntervalSeconds"/> on its own: new registrations notify, and each check keeps
-    /// the recruitment open; not while logged out, or on another character than it's for. Off (the default), the plugin
-    /// only checks when one of its windows opens, on Refresh, and after the leader's own actions.
+    /// Check tenebris on its own, as changes happen, or every <see cref="PollIntervalSeconds"/> while it can't say when
+    /// they do: new registrations notify, and each check keeps the recruitment open; not while logged out, or on another
+    /// character than it's for. Off (the default), the plugin only checks when one of its windows opens, on Refresh, and
+    /// after the leader's own actions.
     /// </summary>
     public bool BackgroundChecks { get; set; }
 

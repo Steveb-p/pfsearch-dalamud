@@ -36,6 +36,80 @@ public class RecruitmentPollerTests
         => Assert.Equal(TimeSpan.FromMinutes(10), RecruitmentPoller.ComputeDelay(TimeSpan.FromSeconds(30), 1, true));
 
     [Fact]
+    public void LiveUpdatesMakeTheBackgroundPollEveryFiveMinutesUnlessTheLastOneFailed()
+    {
+        var target = new PollTarget(Connection, TimeSpan.FromSeconds(30));
+        Assert.Equal(TimeSpan.FromSeconds(30), RecruitmentPoller.ComputeDelay(target, 0, false));
+        Assert.Equal(TimeSpan.FromMinutes(5), RecruitmentPoller.ComputeDelay(target with { Live = true }, 0, false));
+        Assert.Equal(TimeSpan.FromSeconds(60), RecruitmentPoller.ComputeDelay(target with { Live = true }, 1, false));
+        Assert.Equal(TimeSpan.FromMinutes(10), RecruitmentPoller.ComputeDelay(target with { Live = true, Interval = TimeSpan.FromMinutes(10) }, 0, false));
+    }
+
+    [Fact]
+    public async Task TheNextPollFollowsWhetherUpdatesAreLive()
+    {
+        var handler = new StubHandler();
+        for (var i = 0; i < 3; i++)
+        {
+            handler.Respond(HttpStatusCode.NoContent);
+        }
+
+        using var client = new TenebrisApiClient(handler, "test");
+        var live = true;
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(30), Live: Volatile.Read(ref live)));
+
+        async Task<double> NextAsync(int polls)
+        {
+            for (var i = 0; i < 500 && (handler.Requests.Count < polls || !(poller.NextPollAt > DateTimeOffset.UtcNow)); i++)
+            {
+                await Task.Delay(10);
+            }
+
+            await Task.Delay(50);
+            Assert.Equal(polls, handler.Requests.Count);
+            return (poller.NextPollAt!.Value - DateTimeOffset.UtcNow).TotalSeconds;
+        }
+
+        poller.Start();
+        Assert.InRange(await NextAsync(1), 280, 300);
+
+        Volatile.Write(ref live, false);
+        poller.Reschedule(); // as LiveUpdates.OnCheckDue does
+        Assert.InRange(await NextAsync(2), 10, 30);
+    }
+
+    [Fact]
+    public async Task AnEventDuringAPollMeansOneMore()
+    {
+        var handler = new HeldHandler();
+        using var client = new TenebrisApiClient(handler, "test");
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(30), Live: true));
+        poller.Start();
+        await handler.UntilAsync(1);
+
+        poller.Reschedule();
+        poller.Reschedule();
+        poller.Reschedule();
+        handler.Release.Release();
+        await handler.UntilAsync(2);
+        handler.Release.Release();
+        await Task.Delay(200);
+
+        Assert.Equal(2, handler.Count);
+    }
+
+    [Fact]
+    public void AnEventAfterDisposingIsHarmless()
+    {
+        using var client = new TenebrisApiClient(new StubHandler(), "test");
+        var poller = new RecruitmentPoller(client, () => null);
+        poller.Start();
+        poller.Dispose();
+
+        poller.Reschedule();
+    }
+
+    [Fact]
     public async Task PollingSendsTheLastETagAndReportsNotModified()
     {
         var handler = new StubHandler()
@@ -364,6 +438,33 @@ public class RecruitmentPollerTests
         {
             pick();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ApiClientTests.RecruitmentJson) });
+        }
+    }
+
+    /// <summary>Answers "none open", each request once released.</summary>
+    private sealed class HeldHandler : HttpMessageHandler
+    {
+        private int count;
+
+        public SemaphoreSlim Release { get; } = new(0);
+
+        public int Count => Volatile.Read(ref this.count);
+
+        public async Task UntilAsync(int requests)
+        {
+            for (var i = 0; i < 500 && this.Count < requests; i++)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.Equal(requests, this.Count);
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref this.count);
+            await this.Release.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
     }
 }

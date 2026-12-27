@@ -80,6 +80,7 @@ internal sealed record JoinStatus(Guid? RecruitmentId, bool Busy, bool Succeeded
 }
 
 /// <summary>Everything the window shows about tenebris, captured at one moment.</summary>
+/// <param name="Live">Changes are heard of as they happen.</param>
 /// <param name="Refreshing">A check somebody asked for is under way.</param>
 /// <param name="Deciding">The registrations being answered: true for accepting, false for declining.</param>
 internal sealed record SessionSnapshot(
@@ -92,6 +93,7 @@ internal sealed record SessionSnapshot(
     string? Error,
     DateTimeOffset? LastPollAt,
     DateTimeOffset? NextPollAt,
+    bool Live,
     bool Refreshing,
     IReadOnlyDictionary<int, bool> Deciding,
     string? ActionError,
@@ -117,8 +119,8 @@ internal sealed record SessionSnapshot(
 }
 
 /// <summary>
-/// The plugin's connection to tenebris: the API client, the poll of the leader's open recruitment (in the background
-/// only while <see cref="Configuration.BackgroundChecks"/> is on), and the leader's actions. HTTP only; nothing here
+/// The plugin's connection to tenebris: the API client, the poll of the leader's open recruitment (in the background,
+/// with live updates, only while <see cref="Configuration.BackgroundChecks"/> is on), and the leader's actions. HTTP only; nothing here
 /// touches the game.
 /// </summary>
 internal sealed class TenebrisSession : IDisposable
@@ -133,6 +135,8 @@ internal sealed class TenebrisSession : IDisposable
     // For a recruitment picked in the window: the session of the party's own, which has everything not about one recruitment.
     private readonly TenebrisSession? party;
     private readonly RecruitmentPoller poller;
+    // The party's session has it, for both: it's about all of the token owner's recruitments.
+    private readonly LiveUpdates? live;
     private readonly CancellationTokenSource cts = new();
     private readonly object gate = new();
     private readonly Dictionary<int, bool> deciding = [];
@@ -186,11 +190,21 @@ internal sealed class TenebrisSession : IDisposable
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        this.api = new TenebrisApiClient(handler, $"PfSearchCompanion-Dalamud/{version}");
+        var userAgent = $"PfSearchCompanion-Dalamud/{version}";
+        this.api = new TenebrisApiClient(handler, userAgent);
+        var liveHandler = new SocketsHttpHandler
+        {
+            ConnectCallback = this.happyEyeballs.ConnectCallback,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        };
+        this.live = new LiveUpdates(this.api, liveHandler, userAgent, this.GetLiveTarget, message => log.Debug(message));
+        this.live.OnCheckDue += this.OnLiveCheckDue;
         this.poller = new RecruitmentPoller(this.api, this.GetPollTarget);
         this.poller.OnUpdated += this.OnPollUpdated;
         this.Picked = new TenebrisSession(this);
         this.poller.Start();
+        this.live.Start();
     }
 
     private TenebrisSession(TenebrisSession party)
@@ -237,12 +251,13 @@ internal sealed class TenebrisSession : IDisposable
 
     private SessionSnapshot GetOwnSnapshot()
     {
+        var isLive = this.IsLive();
         lock (this.gate)
         {
             return new SessionSnapshot(
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.recruitments, this.error,
-                this.poller.LastSuccessAt, this.poller.NextPollAt,
+                this.poller.LastSuccessAt, this.poller.NextPollAt, isLive,
                 this.poller.IsRefreshing, new Dictionary<int, bool>(this.deciding), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
                 this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
@@ -326,6 +341,12 @@ internal sealed class TenebrisSession : IDisposable
 
     public void Dispose()
     {
+        if (this.live != null)
+        {
+            this.live.OnCheckDue -= this.OnLiveCheckDue;
+            this.live.Dispose();
+        }
+
         this.Picked?.Dispose();
         this.cts.Cancel();
         this.poller.OnUpdated -= this.OnPollUpdated;
@@ -1834,8 +1855,22 @@ internal sealed class TenebrisSession : IDisposable
     {
         var connection = this.config.GetConnection();
         return connection.IsComplete && (this.party == null || this.poller.Selected != null)
-            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.ChecksInBackground())
+            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.ChecksInBackground(), this.IsLive())
             : null;
+    }
+
+    /// <summary>Whose changes to follow: the token owner's, while either session checks in the background.</summary>
+    private TenebrisConnection? GetLiveTarget()
+        => this.ChecksInBackground() || (this.Picked is { poller.Selected: not null } picked && picked.ChecksInBackground())
+            ? this.config.GetConnection()
+            : null;
+
+    private bool IsLive() => (this.party ?? this).live?.IsLive == true && this.ChecksInBackground();
+
+    private void OnLiveCheckDue()
+    {
+        this.poller.Reschedule();
+        this.Picked?.poller.Reschedule();
     }
 
     /// <summary>

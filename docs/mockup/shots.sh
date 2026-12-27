@@ -28,6 +28,7 @@ either-way 760,820
 sync-confirm 760,900
 waiting 760,760
 answered 760,860
+live 760,720
 stale 760,720
 failed 760,740
 compact-failed 1340,640

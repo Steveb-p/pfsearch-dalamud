@@ -1397,9 +1397,9 @@ internal sealed class RecruitmentPanels(
 
     /// <summary>Whether what's shown can still be taken as what pfsear.ch has.</summary>
     public CheckState Checked(SessionSnapshot snapshot)
-        => CheckAge.Of(snapshot.LastPollAt, snapshot.Error != null, TimeSpan.FromSeconds(config.GetPollIntervalSeconds()), DateTimeOffset.UtcNow);
+        => CheckAge.Of(snapshot.LastPollAt, snapshot.Error != null, TimeSpan.FromSeconds(config.GetPollIntervalSeconds()), snapshot.Live, DateTimeOffset.UtcNow);
 
-    /// <summary>"12 s ago", in orange once that's too long ago to go by, or in red that the last check failed. On hover, when the next one is due.</summary>
+    /// <summary>"live" while changes show as they happen; otherwise "12 s ago", in orange once that's too long ago to go by, or in red that the last check failed. On hover, when the next one is due.</summary>
     public void DrawChecked(SessionSnapshot snapshot)
     {
         var ago = snapshot.LastPollAt is { } at ? UiText.Ago(at) : null;
@@ -1409,11 +1409,12 @@ internal sealed class RecruitmentPanels(
         {
             CheckState.Failed => ("couldn't check", UiKit.Red, $"{snapshot.Error}\n{(ago == null ? "Not checked yet." : $"What's shown is from {ago}.")}"),
             CheckState.Old => (age, UiKit.Orange, "Last checked a while ago: what's shown may have changed since. Press Refresh."),
+            CheckState.Fresh when snapshot.Live => ("live", ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], "New registrations show here at once."),
             _ => (age, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], ago == null ? "Not checked yet." : $"Checked {ago}."),
         };
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(color, text);
-        UiKit.Tooltip(tooltip + next);
+        UiKit.Tooltip(snapshot.Live && snapshot.Error == null ? tooltip : tooltip + next);
     }
 
     /// <summary>The <see cref="Configuration.BackgroundChecks"/> checkbox, saved and applied on change.</summary>
@@ -1436,8 +1437,8 @@ internal sealed class RecruitmentPanels(
     }
 
     public string BackgroundChecksExplained()
-        => $"On: fetch the recruitment from pfsear.ch every {config.GetPollIntervalSeconds()} s while the game runs, even with\n"
-           + "no pfsear.ch window open. New registrations notify you, and each fetch keeps your recruitment from closing early.\n"
+        => $"On: new registrations show and notify you at most {config.GetPollIntervalSeconds()} s after they come in, usually at once, even with\n"
+           + "no pfsear.ch window open. It also keeps your recruitment from closing early.\n"
            + "Off: fetch only when a pfsear.ch window opens, when you press Refresh, and after your own actions here.";
 
     /// <summary>Where to create a plugin token, while there's none or tenebris turned it down.</summary>
