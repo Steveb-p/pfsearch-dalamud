@@ -592,7 +592,10 @@ public sealed record ListingRecruitments
     public bool OthersHidden { get; init; }
 }
 
-/// <summary><c>GET /api/plugin/recruitments/by-listings</c>: the browsed listings with open recruitments the token owner may see.</summary>
+/// <summary>The body of <c>POST /api/plugin/recruitments/by-listings</c>: browsed listings, each as "id:recruiter's name@home world".</summary>
+public sealed record BrowsedListingsRequest(IReadOnlyList<string> Listings);
+
+/// <summary><c>POST /api/plugin/recruitments/by-listings</c>: the browsed listings with open recruitments the token owner may see.</summary>
 public sealed record BrowsedListings
 {
     public IReadOnlyList<BrowsedListing> Listings { get; init; } = [];

@@ -83,7 +83,7 @@ public sealed class ListingLookups
         }
     }
 
-    /// <summary>As <see cref="Find"/>, for a listing on screen: it's kept, and asked about again once its answer is old.</summary>
+    /// <summary>As <see cref="Find"/>, for a listing on screen: it's kept, and asked about again once its answer is old or its request was refused.</summary>
     public MarkedListing? Show(ulong listingId, DateTimeOffset now)
     {
         lock (this.gate)
@@ -91,7 +91,7 @@ public sealed class ListingLookups
             if (this.entries.TryGetValue(listingId, out var entry))
             {
                 entry.SeenAt = now;
-                if (!entry.Asking && entry.AnsweredAt != DateTimeOffset.MinValue && now - entry.AnsweredAt >= KeptFor)
+                if (!entry.Waiting && !entry.Asking && now - entry.AnsweredAt >= KeptFor)
                 {
                     this.Queue(entry, now);
                 }
@@ -143,7 +143,7 @@ public sealed class ListingLookups
         });
     }
 
-    /// <summary>Asks about them again after a while; with <paramref name="permanent"/>, only once they're received again, after a longer one.</summary>
+    /// <summary>Asks about them again after a while; with <paramref name="permanent"/>, only once they're received again or on screen, after a longer one.</summary>
     public void Failed(LookupBatch batch, bool permanent, DateTimeOffset now)
     {
         if (this.Finish(batch, entry => entry.Waiting = !permanent))

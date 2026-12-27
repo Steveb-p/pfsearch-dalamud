@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Tenebris.Core.Api;
 using Tenebris.Core.Browsing;
 
@@ -24,10 +25,11 @@ public class BrowsedListingsApiTests
             CancellationToken.None);
 
         var request = Assert.Single(handler.Requests);
-        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal((HttpMethod.Post, "/api/plugin/recruitments/by-listings"), (request.Method, request.RequestUri!.PathAndQuery));
+        using var body = JsonDocument.Parse(Assert.Single(handler.Bodies).Body!);
         Assert.Equal(
-            "/api/plugin/recruitments/by-listings?listings[]=18446744073709551615:Kestrel Ca'nor@Twintania&listings[]=12:Some One@Omega",
-            Uri.UnescapeDataString(request.RequestUri!.PathAndQuery));
+            ["18446744073709551615:Kestrel Ca'nor@Twintania", "12:Some One@Omega"],
+            body.RootElement.GetProperty("listings").EnumerateArray().Select(l => l.GetString()));
 
         var listing = Assert.Single(found.Listings);
         Assert.Equal("18446744073709551615", listing.ListingId);
@@ -35,16 +37,5 @@ public class BrowsedListingsApiTests
         Assert.Equal((TestData.RecruitmentId, "FRU prog", 8, 6), (recruitment.Id, recruitment.Title, recruitment.Slots, recruitment.Taken));
         Assert.Equal(["H1", null], recruitment.OpenSpots.Select(s => s.Label));
         Assert.Equal(["WHM", "AST"], recruitment.OpenSpots[0].AcceptedJobs);
-    }
-
-    [Fact]
-    public async Task KeepsAFullRequestsUrlWithinWhatWebServersTake()
-    {
-        var handler = new StubHandler().Respond(HttpStatusCode.OK, """{ "listings": [] }""");
-        var longest = Enumerable.Range(0, ListingLookups.BatchSize).Select(_ => new ReceivedListing(ulong.MaxValue, "Abcdefghij'klm Nopqrs", "Halicarnassus")).ToList();
-
-        await new TenebrisApiClient(handler, "Tenebris-Tests/1.0").FindBrowsedListingsAsync(Connection, longest, CancellationToken.None);
-
-        Assert.InRange(Assert.Single(handler.Requests).RequestUri!.AbsoluteUri.Length, 1, 6000);
     }
 }

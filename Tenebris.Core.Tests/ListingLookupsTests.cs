@@ -172,6 +172,18 @@ public class ListingLookupsTests
     }
 
     [Fact]
+    public void AsksAgainAboutARefusedListingStillOnScreen()
+    {
+        this.lookups.Receive(Listing(1), Start);
+        this.lookups.Failed(this.lookups.Next(Settled)!, permanent: true, Settled);
+
+        Assert.Null(this.lookups.Show(1, Settled.AddMinutes(9.8)));
+        Assert.Null(this.lookups.Next(Settled.AddMinutes(9.8)));
+        this.lookups.Show(1, Settled + ListingLookups.RetryAfterPermanent);
+        Assert.Equal([1UL], Ids(this.lookups.Next(Settled + ListingLookups.RetryAfterPermanent)));
+    }
+
+    [Fact]
     public void IgnoresAnAnswerFromBeforeItWasCleared()
     {
         this.lookups.Receive(Listing(1), Start);

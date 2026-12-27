@@ -246,11 +246,12 @@ public sealed partial class TenebrisApiClient : IDisposable
         return await ReadBodyAsync<ListingRecruitments>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary><c>GET /api/plugin/recruitments/by-listings</c>: the open recruitments for up to <see cref="ListingLookups.BatchSize"/> browsed listings.</summary>
+    /// <summary><c>POST /api/plugin/recruitments/by-listings</c>: the open recruitments for up to <see cref="ListingLookups.BatchSize"/> browsed listings.</summary>
     public async Task<BrowsedListings> FindBrowsedListingsAsync(TenebrisConnection connection, IReadOnlyList<ReceivedListing> listings, CancellationToken cancellationToken)
     {
-        var query = string.Join("&", listings.Select(l => "listings[]=" + Uri.EscapeDataString($"{ListingIds.Format(l.Id)}:{l.Recruiter}@{l.World}")));
-        using var response = await this.SendAsync(connection, HttpMethod.Get, $"/api/plugin/recruitments/by-listings?{query}", null, null, cancellationToken).ConfigureAwait(false);
+        var body = new BrowsedListingsRequest(listings.Select(l => $"{ListingIds.Format(l.Id)}:{l.Recruiter}@{l.World}").ToList());
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitments/by-listings", null, json, cancellationToken).ConfigureAwait(false);
         return await ReadBodyAsync<BrowsedListings>(response, cancellationToken).ConfigureAwait(false);
     }
 

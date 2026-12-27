@@ -100,6 +100,11 @@ internal sealed class ListingBrowser : IDisposable
         catch (TenebrisApiException e)
         {
             this.Lookups.Failed(batch, e.IsPermanent || e.Kind is TenebrisErrorKind.Invalid or TenebrisErrorKind.BadRequest or TenebrisErrorKind.Unsupported, DateTimeOffset.UtcNow);
+            if (this.error != e.Message)
+            {
+                this.log.Warning("Looking up {Count} browsed listing(s) failed: {Error} (HTTP {Status})", batch.Listings.Count, e.Message, (int?)e.StatusCode ?? 0);
+            }
+
             this.error = e.Message;
         }
         catch (Exception e)
