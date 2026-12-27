@@ -46,8 +46,8 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
     }
 
     /// <summary>The search field, which takes any name too, and the friends below it.</summary>
-    /// <param name="position">The slot being held or changed.</param>
-    public void Draw(HoldDraft draft, Recruitment recruitment, int position, float width)
+    /// <param name="spotOf">Where a friend is in the recruitment already, other than in the slot being held or changed.</param>
+    public void Draw(HoldDraft draft, Func<HoldFriend, FriendSpot?> spotOf, float width)
     {
         var status = lists.Watch();
         var parties = session.GetSnapshot().Parties;
@@ -65,7 +65,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
             background.Dispose();
             if (child.Success)
             {
-                this.DrawList(draft, recruitment, position, loading: status.Lists == null || parties.Parties == null);
+                this.DrawList(draft, spotOf, loading: status.Lists == null || parties.Parties == null);
             }
         }
 
@@ -109,11 +109,11 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
         draft.Update(this.friends);
     }
 
-    private void DrawList(HoldDraft draft, Recruitment recruitment, int position, bool loading)
+    private void DrawList(HoldDraft draft, Func<HoldFriend, FriendSpot?> spotOf, bool loading)
     {
         var found = HoldFriends.Matching(this.friends, this.search);
         var offered = found.Where(f => config.OfferGameFriends || f.Source != HoldFriendSource.Game)
-            .ToLookup(f => HoldFriends.OtherSlotOf(f, recruitment, position) != null);
+            .ToLookup(f => spotOf(f) is { Movable: false });
         var typed = this.search.Trim();
         if (typed.Length > 0)
         {
@@ -143,7 +143,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
                     // The saved parties' members who play the slot's jobs before those who don't.
                     foreach (var friend in group.OrderBy(f => f.Jobs.Count > 0 && draft.JobsFor(f).Count == 0))
                     {
-                        this.DrawFriend(friend, draft, null);
+                        this.DrawFriend(friend, draft, spotOf(friend));
                     }
                 }
 
@@ -154,7 +154,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
 
                 foreach (var friend in offered[true])
                 {
-                    this.DrawFriend(friend, draft, HoldFriends.OtherSlotOf(friend, recruitment, position));
+                    this.DrawFriend(friend, draft, spotOf(friend));
                 }
             }
         }
@@ -209,14 +209,15 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
         ImGui.TextDisabled(text);
     }
 
-    private void DrawFriend(HoldFriend friend, HoldDraft draft, Slot? otherSlot)
+    private void DrawFriend(HoldFriend friend, HoldDraft draft, FriendSpot? spot)
     {
         using var id = ImRaii.PushId($"{friend.Name}@{friend.World}");
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         var picked = draft.IsFor(friend);
+        var taken = spot is { Movable: false };
         using (ImRaii.PushStyle(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f)))
-        using (ImRaii.Disabled(otherSlot != null))
+        using (ImRaii.Disabled(taken))
         {
             const ImGuiSelectableFlags flags = ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.DontClosePopups | ImGuiSelectableFlags.AllowItemOverlap;
             if (ImGui.Selectable(friend.Name, picked, flags, new Vector2(0, RowHeight - (ImGui.GetStyle().CellPadding.Y * 2))))
@@ -230,16 +231,17 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
             ImGui.SetScrollHereY();
         }
 
-        UiKit.Tooltip(otherSlot != null ? $"{friend.Name} has {otherSlot.Name} already."
+        UiKit.Tooltip(taken ? $"{friend.Name} has {spot!.Slot} already."
+            : spot != null ? $"{friend.Name} has {spot.Slot} now: picking them moves them here."
             : friend.Jobs.Count > 0 ? $"In {string.Join(", ", friend.Parties)}, on {string.Join(", then ", friend.Jobs)}."
             : null);
 
         ImGui.TableNextColumn();
         ImGui.TextDisabled(friend.World ?? "world unknown");
         ImGui.TableNextColumn();
-        if (otherSlot != null)
+        if (taken)
         {
-            ImGui.TextDisabled(otherSlot.Label ?? "has a slot");
+            ImGui.TextDisabled(spot!.Label ?? "has a slot");
         }
         else if (draft.JobsFor(friend) is { Count: > 0 } jobs)
         {

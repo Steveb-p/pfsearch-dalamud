@@ -44,6 +44,7 @@ settings-refresh-off 540,410
 debug 900,540
 compact 1340,640
 compact-hold 1340,760
+compact-stop-holding 1340,640
 compact-apply 1340,720
 swap 760,720
 compact-swap 1340,640
@@ -52,11 +53,11 @@ compact-job 1340,640
 pf-list 720,520
 friend-list 520,440
 open-ask 760,682
-open-audience 760,812
+open-audience 760,840
 open-replace 760,682
-open-done 680,170
 open-job 760,882
-open-hold 1060,812
+open-hold 1060,840
+open-pick 1060,840
 open-party 1060,902
 open-found 1060,520
 criteria-party 1060,700

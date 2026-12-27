@@ -733,6 +733,10 @@ internal sealed class MainWindow : Window
         }
 
         this.Panels.DrawAudience(recruitment, snapshot);
+        if (snapshot.Create is { Succeeded: true, Error: { } warning } && snapshot.Create.RecruitmentId == recruitment.Id && recruitment.Audience is not { Private: true })
+        {
+            UiText.Error(warning);
+        }
     }
 
     private static void DrawLeaders(Recruitment recruitment)

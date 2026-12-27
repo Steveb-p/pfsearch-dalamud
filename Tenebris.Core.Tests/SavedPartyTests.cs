@@ -63,10 +63,11 @@ public class SavedPartyTests
         var request = draft.ToRequest(Now, Claimed);
 
         Assert.Equal(
-            [(["PLD", "WAR", "DRK", "GNB"], null, null), (["GNB", "WAR"], "Avis Nim", "Shiva"), (["WHM"], null, null), (TestData.Melee, null, null), (["BRD"], "Ann Smith", "Odin"), (["PCT"], "Bob", null)],
-            request.Slots.Where(s => s.Held).Select(s => (s.Jobs.ToArray(), s.Name, s.World)));
+            [(null, null, null), (["GNB", "WAR"], "Avis Nim", "Shiva"), (["WHM"], null, null), (null, null, null), (["BRD"], "Ann Smith", "Odin"), (["PCT"], "Bob", null)],
+            request.Slots.Where(s => s.Held).Select(s => (s.HeldJobs?.ToArray(), s.Name, s.World)));
+        Assert.Equal(draft.HeldSlots.Select(h => h.Jobs), request.Slots.Where(s => s.Held).Select(s => s.Jobs));
         var json = JsonSerializer.Serialize(request.Slots.Where(s => s.Held).Skip(1).First(), TenebrisJson.Options);
-        Assert.Equal("""{"jobs":["GNB","WAR"],"label":null,"held":true,"name":"Avis Nim","world":"Shiva"}""", json);
+        Assert.Equal("""{"jobs":["PLD","WAR","DRK","GNB"],"label":null,"held":true,"name":"Avis Nim","world":"Shiva","heldJobs":["GNB","WAR"]}""", json);
     }
 
     [Fact]
@@ -202,4 +203,85 @@ public class SavedPartyTests
         Assert.Equal(Positions.OT, party.Members[1].Position);
         Assert.True(party.Members[0].You);
     }
+
+    [Fact]
+    public void ASeatIsHeldForWhoIsPickedWithoutASavedParty()
+    {
+        var draft = OneMeleeShort();
+
+        draft.PickHolder(2, " Myrtle Bexley ", "Twintania", ["WHM"]);
+
+        var seat = draft.ToRequest(Now, Claimed).Slots.Where(s => s.Held).ElementAt(2);
+        Assert.Equal(("Myrtle Bexley", "Twintania"), (seat.Name, seat.World));
+        Assert.Equal(["WHM", "AST"], seat.Jobs);
+        Assert.Equal(["WHM"], seat.HeldJobs);
+        Assert.Equal("Myrtle Bexley@Twintania", draft.HolderOf(2)?.NameWithWorld);
+        Assert.Null(draft.HolderOf(0)?.Name);
+    }
+
+    [Fact]
+    public void PickingSomeoneWhoHasAnotherSeatMovesThem()
+    {
+        var draft = OneMeleeShort();
+        draft.HoldFor(Static);
+        var avis = new HoldFriend("Avis Nim", "Shiva", ["GNB", "WAR"]);
+        Assert.True(draft.SpotOf(avis, 0)?.Movable);
+        Assert.False(draft.SpotOf(new HoldFriend("Clarissa Fenwood", "Twintania", []), 0)?.Movable);
+
+        draft.PickHolder(0, "Avis Nim", "Shiva", ["WAR"]);
+
+        Assert.Equal(["Avis Nim", null, null, null, "Ann Smith", "Bob"], Names(draft));
+        draft.PickHolder(1, "Avis Nim", "Shiva", ["WAR"]);
+        Assert.Equal([null, "Avis Nim", null, null, "Ann Smith", "Bob"], Names(draft));
+        Assert.Null(draft.SpotOf(avis, 1));
+    }
+
+    [Fact]
+    public void ASavedPartyMemberReplacedByHandTakesASeatLeftOrIsSaidToHaveNone()
+    {
+        var draft = OneMeleeShort();
+        draft.HoldFor(Static);
+
+        draft.PickHolder(1, "Myrtle Bexley", "Twintania", ["WAR"]);
+        draft.PickHolder(5, "Felicia Marlowe", "Shiva", ["BLM"]);
+
+        Assert.Equal(["Avis Nim", "Myrtle Bexley", null, null, "Ann Smith", "Felicia Marlowe"], Names(draft));
+        Assert.Equal([Bob], draft.Placement.Unplaced);
+    }
+
+    [Fact]
+    public void SomeonePickedByHandIsComingUntilUnticked()
+    {
+        var draft = OneMeleeShort();
+        draft.HoldFor(Static, [Ann.Id, Healer.Id, Bob.Id], guests: [Avis.Id]);
+
+        draft.PickHolder(0, "Avis Nim", "Shiva", ["GNB"]);
+
+        Assert.Contains(Avis.Id, draft.Coming);
+        Assert.DoesNotContain(Avis.Id, draft.Guests);
+
+        draft.HoldFor(Static, [Ann.Id, Healer.Id, Bob.Id]);
+
+        Assert.DoesNotContain("Avis Nim", Names(draft));
+    }
+
+    [Fact]
+    public void WhoWasPickedStaysWhenItsDraftedAgainAndGoesWithWhoeverPlaysTheirJobs()
+    {
+        var draft = OneMeleeShort();
+        draft.HoldFor(Static);
+        draft.PickHolder(3, "Myrtle Bexley", null, ["VPR"]);
+        var again = OneMeleeShort();
+
+        again.KeepHolders(draft);
+
+        Assert.Equal(Names(draft), Names(again));
+        Assert.Equal("Myrtle Bexley", again.HolderOf(3)?.Name);
+
+        again.HoldFor(null);
+
+        Assert.All(Names(again), Assert.Null);
+    }
+
+    private static IEnumerable<string?> Names(RecruitmentDraft draft) => draft.HeldSlots.Select((_, i) => draft.HolderOf(i)?.Name);
 }

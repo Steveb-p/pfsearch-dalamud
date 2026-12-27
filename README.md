@@ -350,10 +350,15 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   parties), instead of whoever plays the jobs. Its members already in the party are left out, and the rest are ticked as
   coming: untick who isn't, and pick what becomes of their seat: **Open to anyone**, or **Kept for a guest** (held for
   whoever plays its jobs). Each one
-  coming is held a seat by name and world, with the jobs of theirs it takes (`name`, `world` on the held slot): on
+  coming is held a seat by name and world, on the jobs of theirs it takes (`name`, `world`, `heldJobs` on the held slot): on
   their own position when it's among the seats, else for the job highest on their list, moving someone placed
   earlier when that lets both in. Someone no seat left takes is said so, with nothing held for them. The website's
   form gets the names too.
+- **Picking who a seat is held for**: once you say yes, each held seat has a **Pick who…** button (**Change…** once it's
+  held for someone by name), with or without a saved party. It opens the same popup as **Holding a slot for a friend**
+  below. Someone who had another held seat moves to this one, and the saved party's other members share the seats left.
+  Picking **whoever plays their jobs** under **Hold for** clears every name. The slot still takes all of the seat's jobs
+  (only `heldJobs` are theirs), so it can be changed to someone on another job once the recruitment is open.
 - **Saved parties** (**Friends and parties** at the top of the main window, the button beside the compact panel's party
   picker, or `/pfsearch parties`): the parties you play with, as on the website's My parties, changed from the game.
   **New party…** makes one, **Join with a link…** joins one with an invite link someone sent you. For each party:
@@ -397,7 +402,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   a name and home world (`POST /api/plugin/recruitment/slots/{position}/occupy`, body `{jobs, name, world}`). A slot
   held for someone has two: one to change who it's held for, in the same popup filled in with their jobs, name and
   world (`…/held`, same body; without a name and world it's held for whoever plays the jobs), and one to open it
-  again (`…/vacate`, no body). Each answers with the recruitment, 204 when none is open, 409 when the slot is taken
+  again (`…/vacate`, no body), which offers holding it for someone else too. Each answers with the recruitment, 204 when none is open, 409 when the slot is taken
   (or, for held and vacate, not held), 422 for jobs the slot doesn't take; a 404 says the pfsear.ch doesn't have them
   yet. Someone a sync found in the party stays so while their name and world don't change.
 - **Holding a slot for a friend**: that popup, for an open slot and a held one alike, lists your friends to click,
@@ -406,7 +411,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   friends who are only on the game's friend list, or opens it while the game hasn't loaded it. For anyone else, type
   their name, with `@World` if you know it, and click **Hold it for "…"**. Under the list is who it would be held for,
   with a × to hold it for whoever plays the jobs. A pick clicks on the jobs they play in your saved parties among the
-  slot's, unless you clicked jobs yourself. Opening the popup loads your lists (at most once a minute) and your saved
+  slot's, or on all of the slot's when theirs aren't known, unless you clicked jobs yourself. Opening the popup loads your lists (at most once a minute) and your saved
   parties from pfsear.ch; nothing about your friends is sent until you press **Hold it** or **Save**, and then only that
   name and world.
 - **Duty**: pfsear.ch keys duties by `ContentFinderCondition` row id, the Party Finder's own duty id, so the listing's
@@ -439,7 +444,8 @@ world. Otherwise, or when you lead another recruitment that's on now or its lead
 offering the button. A recruitment you can't see is mentioned without its details.
 
 The preview's **Open recruitment** button is the only thing that opens one (`POST /api/plugin/recruitments`). On success
-the plugin follows the new recruitment straight away and records your listing as already matching it. If you already
+the preview closes and the main window shows the new recruitment, with its link to copy; joining one as a co-leader does
+the same. The plugin follows it straight away and records your listing as already matching it. If you already
 have one on now (`409`) it says so and shows that one; if pfsear.ch refuses the body (`422`) it lists why.
 
 **Open a recruitment on pfsear.ch** opens the website's form instead, prefilled with the same draft:

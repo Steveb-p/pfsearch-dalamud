@@ -41,6 +41,12 @@ public sealed record HoldFriend(string Name, string? World, IReadOnlyList<string
     public IReadOnlyList<string> JobsAmong(IEnumerable<string> jobs) => jobs.Where(j => this.Jobs.Contains(j, StringComparer.OrdinalIgnoreCase)).ToList();
 }
 
+/// <summary>Where a friend is in a recruitment already.</summary>
+/// <param name="Slot">The slot in a sentence: "H2", "the melee slot".</param>
+/// <param name="Label">Its position, or null.</param>
+/// <param name="Movable">Holding another slot for them moves them there, instead of being refused.</param>
+public sealed record FriendSpot(string Slot, string? Label, bool Movable = false);
+
 /// <summary>The friends to pick from when holding a slot: the saved parties' members, then those on pfsear.ch, then those only in the game.</summary>
 public static class HoldFriends
 {
@@ -87,6 +93,10 @@ public static class HoldFriends
     public static Slot? OtherSlotOf(HoldFriend friend, Recruitment recruitment, int position)
         => recruitment.Slots.FirstOrDefault(s => s.Position != position
             && (friend.Is(s.Accepted?.Character.Name, s.Accepted?.Character.World) || friend.Is(s.Occupant?.Name, s.Occupant?.World)));
+
+    /// <summary>Where the friend is already, other than in the slot at <paramref name="position"/>.</summary>
+    public static FriendSpot? SpotOf(HoldFriend friend, Recruitment recruitment, int position)
+        => OtherSlotOf(friend, recruitment, position) is { } slot ? new FriendSpot(slot.Name, slot.Label) : null;
 
     /// <summary>
     /// The saved parties' members to offer a slot to in one click: they play one of its jobs, and have no slot, no

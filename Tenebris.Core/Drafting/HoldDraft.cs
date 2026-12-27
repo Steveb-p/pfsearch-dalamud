@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Tenebris.Core.Model;
+using Tenebris.Core.Reconciliation;
 
 namespace Tenebris.Core.Drafting;
 
@@ -18,6 +19,9 @@ public sealed class HoldDraft(IReadOnlyList<string> accepted, Occupant? held = n
     public bool IsTyped { get; private set; } = held is { Name: not null, World: null };
 
     public Occupant? Held => held;
+
+    /// <summary>The jobs the slot takes.</summary>
+    public IReadOnlyList<string> Accepted => accepted;
 
     public string Name { get; private set; } = held?.Name ?? "";
 
@@ -109,6 +113,12 @@ public sealed class HoldDraft(IReadOnlyList<string> accepted, Occupant? held = n
 
         var jobs = friend == null || (held != null && friend.Is(held.Name, held.World)) ? [] : this.JobsFor(friend);
         this.ticked.Clear();
-        this.ticked.UnionWith(jobs.Count > 0 ? jobs : held?.Jobs ?? accepted);
+        this.ticked.UnionWith(jobs.Count > 0 ? jobs : held == null || this.IsSomeoneElse(held) ? accepted : held.Jobs);
     }
+
+    /// <summary>Whether the name is of someone else than the slot is held for by name now, not theirs written out.</summary>
+    private bool IsSomeoneElse(Occupant now)
+        => now.Name != null && this.Name.Length > 0
+           && !(HeldNames.Fits(now.Name, this.Name)
+                && (now.World == null || this.World.Length == 0 || string.Equals(now.World, this.World, StringComparison.OrdinalIgnoreCase)));
 }

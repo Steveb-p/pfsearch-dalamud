@@ -387,14 +387,16 @@ public sealed record CharacterName(string Name, string World)
 
 /// <summary>
 /// A slot to open: the jobs it takes, its position (or null), and whether it's held, for whoever plays its jobs or, by
-/// name and world, for someone of a saved party.
+/// name and world, for someone the leader picked.
 /// </summary>
+/// <param name="HeldJobs">The ones of its jobs whoever it's held for would play; null for all of them. It takes the others too, once it's held for someone else or opened.</param>
 public sealed record SlotRequest(
     IReadOnlyList<string> Jobs,
     string? Label = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Held = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? World = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? World = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? HeldJobs = null);
 
 /// <summary>The body of <c>GET /api/plugin/parties</c>.</summary>
 public sealed record SavedParties

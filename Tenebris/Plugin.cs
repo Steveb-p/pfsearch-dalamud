@@ -123,16 +123,17 @@ public sealed class Plugin : IDalamudPlugin
         this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);
         var draftFactory = new DraftFactory(this.gameSync, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher);
         this.shareable = new ShareableCharacterSearch(this.config, log, this.session.Api);
-        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory, this.shareable);
         this.titleFont = pluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit => toolkit.AddDalamudDefaultFont(UiBuilder.DefaultFontSizePx * 1.3f, null)));
         this.listImport = new ListImportSession(this.config, log, this.session.Api);
         var friendListReader = new FriendListReader(playerState, gameData);
         var friendPicker = new FriendPicker(this.config, this.SaveConfig, this.session, this.listImport, friendListReader, icons);
+        var holdForm = new HoldForm(friendPicker, icons);
+        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory, this.shareable, holdForm, this.titleFont);
         var quickHolds = new QuickHolds(this.session, icons);
-        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, friendPicker, quickHolds, this.shareable, this.titleFont);
+        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, quickHolds, this.shareable, this.titleFont);
         this.openRecruitmentWindow.SetBackgroundChecks = panels.SetBackgroundChecks;
         var picked = this.session.Picked!;
-        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, friendPicker, new QuickHolds(picked, icons), this.shareable, this.titleFont);
+        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, new QuickHolds(picked, icons), this.shareable, this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,

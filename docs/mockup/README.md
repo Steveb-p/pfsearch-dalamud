@@ -32,6 +32,7 @@ Screenshots of the plugin's windows drawn outside the game:
   searched.
 - `compact.png`: the compact panel beside the listing's details, with an open slot's hold button hovered.
 - `compact-apply.png`: the same while the listing differs from the recruitment, with the button that changes it.
+- `compact-stop-holding.png`: the menu of a held slot's last button: holding it for someone else, or opening it.
 - `compact-hold.png`: holding an open slot for a friend from there.
 - `swap.png`, `compact-swap.png`: someone on another job than their slot has, asked whether they swapped, in the main
   window and in the compact panel.
@@ -47,9 +48,9 @@ Screenshots of the plugin's windows drawn outside the game:
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.
-- `open-done.png`: the same once it's open, with its link.
 - `open-replace.png`: the same on another character than your recruitment is for, which opening this one closes.
 - `open-hold.png`: the same, holding them, with the answer's tooltip.
+- `open-pick.png`: the same, picking who one of the seats is held for, from its **Pick who…** button.
 - `open-party.png`: the same, holding them for a saved party picked from pfsear.ch: three of its members coming, each
   held their seat by name with the jobs of theirs it takes, and one not, whose seat is
   open to anyone or kept for a guest.

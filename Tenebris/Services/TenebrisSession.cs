@@ -27,7 +27,8 @@ internal enum RecruitmentState
 
 /// <summary>Where opening a recruitment from the listing stands.</summary>
 /// <param name="Violations">On a 422: what tenebris didn't take, in body order.</param>
-internal sealed record CreateStatus(bool Busy, bool Succeeded, string? Error, IReadOnlyList<Violation> Violations)
+/// <param name="RecruitmentId">The one opened.</param>
+internal sealed record CreateStatus(bool Busy, bool Succeeded, string? Error, IReadOnlyList<Violation> Violations, Guid? RecruitmentId = null)
 {
     public static CreateStatus Idle { get; } = new(false, false, null, []);
 }
@@ -992,7 +993,7 @@ internal sealed class TenebrisSession : IDisposable
                 var seenByAll = request.Audience is { Private: true } && result.Recruitment.Audience is not { Private: true };
                 lock (this.gate)
                 {
-                    this.create = new CreateStatus(false, true, seenByAll ? "pfsear.ch opened it visible by everyone: it doesn't support opening a private one yet. Change its visibility on the website." : null, []);
+                    this.create = new CreateStatus(false, true, seenByAll ? "pfsear.ch opened it visible by everyone: it doesn't support opening a private one yet. Change its visibility on the website." : null, [], result.Recruitment.Id);
                 }
 
                 this.log.Information($"Opened recruitment {result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");

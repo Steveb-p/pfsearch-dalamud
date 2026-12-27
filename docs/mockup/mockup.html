@@ -364,7 +364,7 @@ function compactPanel(needs = "") {
         : `<span class="row tight">${jobsIcons(s.jobs, 18)}<span class="dim">open</span></span>`}</td>
       <td style="width:12px">${dot(s.status === "Open" ? "muted" : s.color)}</td>
       <td style="width:58px">${combo(s.label, 54)}</td>
-      <td style="width:56px">${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap">${iconBtn("user-pen")}${iconBtn("user-minus")}</span>` : "") : `<span id="chold-${s.label}">${iconBtn("user-plus")}</span>`}</td></tr>`).join("")}</table>
+      <td style="width:56px">${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap">${iconBtn("user-pen")}<span id="cvacate-${s.label}">${iconBtn("user-minus")}</span></span>` : "") : `<span id="chold-${s.label}">${iconBtn("user-plus")}</span>`}</td></tr>`).join("")}</table>
     <div class="sep"></div>
     <div class="row"><span>Pending</span>${chip("2", "violet")}${REFRESH_OFF ? refreshOff() : ""}</div>
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
@@ -413,8 +413,8 @@ const friendList = (search, rows, { picked, height = 208, scroll = true } = {}) 
 const jobTile = (job, on) => `<span style="width:30px;height:30px;display:grid;place-items:center;border-radius:3px;background:${on ? "var(--accept)" : "var(--frame-bg)"}"><span style="opacity:${on ? 1 : .4}">${jobIcon(job, 24)}</span></span>`;
 
 /** The popup that holds a slot, or changes who it's held for, kept on screen as ImGui does. */
-function holdPopup(anchor, label, { title, picker, name, world, typed = false, jobs, button }) {
-  const slot = R.slots.find(s => s.label === label);
+function holdPopup(anchor, label, { takes, title, picker, name, world, typed = false, jobs, button }) {
+  const slot = takes ? { jobs: takes } : R.slots.find(s => s.label === label);
   const r = document.getElementById(anchor).getBoundingClientRect();
   const pop = document.createElement("div");
   pop.className = "popup";
@@ -582,7 +582,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
   const label = t => `<span class="dim" style="width:96px;flex:none">${t}</span>`;
   const formRow = (t, inner) => `<div class="row">${label(t)}${inner}</div>`;
   const indent = inner => `<div style="padding-left:104px">${inner}</div>`;
-  const row = (pos, takes, who, i) => `<tr class="${i % 2 ? "alt" : ""} line"><td style="width:70px">${combo(pos, 56)}</td><td>${takes}</td><td>${who}</td></tr>`;
+  const row = (pos, takes, who, i, pick = "") => `<tr class="${i % 2 ? "alt" : ""} line"><td style="width:70px">${combo(pos, 56)}</td><td>${takes}</td><td>${who}</td>${answer === true ? `<td style="width:80px">${pick ? `<span id="pick-seat-${i}">${btn(pick)}</span>` : ""}</td>` : ""}</tr>`;
   const rows = [
     row("H2", jobIcon("SCH", 22), `<span class="dim">you</span>`, 0),
     row("-", jobsIcons(MELEE, 22), `<span class="dim">open</span>`, 1),
@@ -590,13 +590,13 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
       row("M1", `<span class="row" style="min-height:0">${jobDrop("SAM", 22)}<span class="dim">sits as SAM (listing)</span></span>`, "Kaito Rin@Odin", 0),
       `<tr class="alt line"><td></td><td><span class="row" style="min-height:0">${jobDrop(null, 22, "job-needed")}<span class="orange">pick their job</span></span></td><td>Rowan Quill@Ragnarok</td></tr>`] : []),
     ...(answer === true ? HELD.map((h, i) => party && HELD_FOR[i]
-      ? row(h.label, HELD_FOR[i].jobs.length === 1 ? jobIcon(HELD_FOR[i].jobs[0], 22) : jobsIcons(HELD_FOR[i].jobs, 22), `<span class="yellow">held for ${esc(HELD_FOR[i].who)}</span>`, i)
-      : row(h.label, jobsIcons(h.jobs, 22), party && h.label === "R2" ? `<span class="dim" id="away-row">open</span>` : `<span class="yellow">held</span>`, i)) : []),
+      ? row(h.label, HELD_FOR[i].jobs.length === 1 ? jobIcon(HELD_FOR[i].jobs[0], 22) : jobsIcons(HELD_FOR[i].jobs, 22), `<span class="yellow">${HELD_FOR[i].who.startsWith("someone") ? "held" : `held for ${esc(HELD_FOR[i].who)}`}</span>`, i, HELD_FOR[i].who.startsWith("someone") ? "Pick who…" : "Change…")
+      : row(h.label, jobsIcons(h.jobs, 22), party && h.label === "R2" ? `<span class="dim" id="away-row">open</span>` : `<span class="yellow">held</span>`, i, "Pick who…")) : []),
   ];
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
     : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
-  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 862 : 772) : 642, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 862 : 800) : 642, `
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
@@ -610,8 +610,8 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
       ${section("Slots", "", "positions are optional")}
       <span ${needsJob ? "hidden" : ""} class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
       <div class="row" style="gap:16px;${needsJob ? "display:none" : ""}"><span id="hold-yes" style="display:flex">${radio("Yes, hold them", answer === true)}</span><span style="display:flex">${radio("No, open it as it is", answer === false)}</span></div>
-      ${party ? holdFor() : ""}
-      <table><tr><th>Position</th><th>Takes</th><th>Who</th></tr>${rows.join("")}</table>
+      ${party ? holdFor() : answer === true ? formRow("Hold for", `${combo("whoever plays their jobs", 260)}${btn("Manage…", "small")}`) : ""}
+      <table><tr><th>Position</th><th>Takes</th><th>Who</th>${answer === true ? "<th></th>" : ""}</tr>${rows.join("")}</table>
     </div>
     <div class="sep"></div>
     ${replaces ? `<span class="orange wrap">Only a draft so far. Opening it closes Tessa Ulmo's "FRU prog, P3 onwards": you can have one recruitment on at a time.</span>` : ""}${problems}
@@ -953,6 +953,18 @@ switch (shot) {
     }));
     pointAtFriend("Solanène");
     break;
+  case "compact-stop-holding":
+    stage.innerHTML = listingWindow() + compactPanel();
+    document.fonts.ready.then(() => {
+      const r = document.getElementById("cvacate-M2").getBoundingClientRect();
+      const pop = document.createElement("div");
+      pop.className = "popup";
+      pop.innerHTML = `<span style="background:#4a4a4a">Hold M2 for someone else…</span><span>Stop holding M2 for Avis, and open it for anyone</span>`;
+      document.body.appendChild(pop);
+      pop.style.left = Math.min(r.left + 14, innerWidth - pop.getBoundingClientRect().width - 8) + "px";
+      pop.style.top = (r.bottom + 2) + "px";
+    });
+    break;
   case "compact-hold":
     stage.innerHTML = listingWindow() + compactPanel();
     document.fonts.ready.then(() => holdPopup("chold-H2", "H2", HOLD_PICKED));
@@ -1041,10 +1053,6 @@ switch (shot) {
   case "compact-apply":
     stage.innerHTML = listingWindow() + compactPanel(DIFFERS);
     break;
-  case "open-done":
-    stage.innerHTML = win("Open a pfsear.ch recruitment from your listing", 640, null, `<span class="green">Recruitment opened. Share its link:</span>
-      ${linkButtons()}<div class="row" style="margin-top:4px">${btn("Show recruitment", "primary")}${btn("Close")}</div>`);
-    break;
   case "blacklist-remove":
     stage.innerHTML = importWindow(420, importPicker(BLACKLISTED, { all: "Select all (3)", button: "Import 2", open: "Open Blacklist" }), "blacklist");
     document.fonts.ready.then(unblacklistPopup);
@@ -1079,7 +1087,16 @@ switch (shot) {
     break;
   case "open-hold":
     stage.innerHTML = openPreview(true);
-    document.fonts.ready.then(() => tipBelow("hold-yes", "Each is held for whoever plays its jobs, as the website's \"Hold it for someone\" does: nobody can register for it,\nyour listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password."));
+    document.fonts.ready.then(() => tipBelow("hold-yes", "Each is held for whoever plays its jobs, or for who you pick below: nobody can register for it,\nyour listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password."));
+    break;
+  case "open-pick":
+    stage.innerHTML = openPreview(true);
+    document.fonts.ready.then(() => holdPopup("pick-seat-2", "H1", {
+      takes: ["WHM", "AST"], title: "Hold H1 for", name: "Myrtle Bexley", world: "Twintania", jobs: ["WHM"], button: "OK",
+      picker: friendList("", ["Saved parties", { name: "Myrtle Bexley", world: "Twintania", jobs: ["WHM"] }, { name: "Avis Nim", world: "Shiva" }, { name: "Bob Stone", world: "Odin" },
+        "pfsear.ch friends", { name: "Bram Ashford", world: "Lich" }, { name: "Luna Starfall", world: "Phoenix" }], { picked: "Myrtle Bexley" }),
+    }));
+    pointAtFriend("Myrtle", "In Static, on WHM.");
     break;
   case "open-party":
     stage.innerHTML = openPreview(true, true);

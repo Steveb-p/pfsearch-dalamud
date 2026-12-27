@@ -245,7 +245,22 @@ public class HoldFriendTests
 
         draft.Pick(Bram);
         Assert.True(draft.Changes);
-        Assert.Equal(["SCH"], draft.Jobs);
+        Assert.Equal(["SCH", "SGE", "WHM"], draft.Jobs);
+    }
+
+    [Theory]
+    [InlineData("Avis", null, "Avis Nim@Shiva", false)]
+    [InlineData("Avis Nim", "Shiva", "Avis Nim", false)]
+    [InlineData(null, null, "Avis Nim@Shiva", false)]
+    [InlineData("Avis Nim", "Shiva", "Avis Nim@Odin", true)]
+    [InlineData("Avis Nim", "Shiva", "Bram Ashford", true)]
+    public void TypingSomeoneElsesNameTicksAllTheSlotsJobs(string? heldName, string? heldWorld, string typed, bool all)
+    {
+        var draft = new HoldDraft(["WHM", "AST"], new Occupant(heldName, heldWorld, "WHM", Held: true));
+
+        draft.Type(typed);
+
+        Assert.Equal(all ? ["WHM", "AST"] : ["WHM"], draft.Jobs);
     }
 
     private static SavedPartyMember Member(string? name, string? world, params string[] jobs) => new() { Name = name, World = world, Jobs = jobs };

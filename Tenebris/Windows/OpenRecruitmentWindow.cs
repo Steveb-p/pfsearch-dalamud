@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Colors;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
@@ -30,9 +30,13 @@ internal sealed class OpenRecruitmentWindow : Window
     private readonly JobIconRenderer icons;
     private readonly DraftFactory draftFactory;
     private readonly AudiencePicker audiencePicker;
+    private readonly HoldForm holdForm;
+    private readonly IFontHandle titleFont;
 
     private readonly JobPicks picks = new();
     private RecruitmentDraft? draft;
+    // Who the seat whose popup is open is about to be held for.
+    private HoldDraft? holdDraft;
     private string? redraftError;
     private bool hasEarliestStart;
     private string earliestStartText = "";
@@ -40,7 +44,7 @@ internal sealed class OpenRecruitmentWindow : Window
     // Whether opening it turns auto-refresh on, asked while that's off.
     private bool keepChecking;
 
-    public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable)
+    public OpenRecruitmentWindow(Configuration config, TenebrisSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable, HoldForm holdForm, IFontHandle titleFont)
         : base("Open a pfsear.ch recruitment from your listing###TenebrisOpenRecruitment")
     {
         this.config = config;
@@ -48,6 +52,8 @@ internal sealed class OpenRecruitmentWindow : Window
         this.icons = icons;
         this.draftFactory = draftFactory;
         this.audiencePicker = new AudiencePicker(shareable);
+        this.holdForm = holdForm;
+        this.titleFont = titleFont;
         this.SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(480, 380),
@@ -90,10 +96,20 @@ internal sealed class OpenRecruitmentWindow : Window
 
     private static CharacterName ListingOwnerOf(RecruitmentDraft d) => new(d.ListingOwner.Name, d.ListingOwner.World);
 
-    /// <summary>Once it's open on tenebris, also when this window was closed before the answer came: the checks asked for with it.</summary>
+    /// <summary>
+    /// Once it's open on tenebris, or joined as a co-leader, the main window shows it in this one's place. The checks asked
+    /// for with it start also when this window was closed before the answer came.
+    /// </summary>
     public override void PreOpenCheck()
     {
-        if (!this.keepChecking || !this.session.GetSnapshot().Create.Succeeded)
+        var snapshot = this.session.GetSnapshot();
+        if (this.IsOpen && (snapshot.Create.Succeeded || snapshot.Join.Succeeded))
+        {
+            this.IsOpen = false;
+            this.OpenMainWindow?.Invoke();
+        }
+
+        if (!this.keepChecking || !snapshot.Create.Succeeded)
         {
             return;
         }
@@ -114,46 +130,6 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         var snapshot = this.session.GetSnapshot();
-        if (snapshot.Join.Succeeded)
-        {
-            ImGui.TextColored(UiKit.Green, "You co-lead it now. The pfsear.ch window is following it.");
-            if (ImGui.Button("Close"))
-            {
-                this.IsOpen = false;
-            }
-
-            return;
-        }
-
-        if (snapshot.Create.Succeeded)
-        {
-            if (snapshot.Create.Error is { } warning)
-            {
-                UiText.Error(warning);
-            }
-
-            ImGui.TextColored(ImGuiColors.HealerGreen, "Recruitment opened. Share its link:");
-            if (snapshot.Recruitment is { } opened)
-            {
-                UiText.RecruitmentLinkButtons(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), opened.Id));
-                ImGui.Spacing();
-            }
-
-            if (UiKit.ColoredButton("Show recruitment", UiKit.PrimaryButton))
-            {
-                this.OpenMainWindow?.Invoke();
-                this.IsOpen = false;
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button("Close"))
-            {
-                this.IsOpen = false;
-            }
-
-            return;
-        }
-
         var now = DateTimeOffset.Now;
         var characters = snapshot.Me?.Characters;
         var problems = d.Problems(now, characters).ToList();
@@ -499,12 +475,13 @@ internal sealed class OpenRecruitmentWindow : Window
     {
         UiKit.Section("Slots", "positions are optional");
         DrawHoldQuestion(d);
-        if (d.HoldRest == true && d.HeldSlots.Count > 0)
+        var holding = d.HoldRest == true && d.HeldSlots.Count > 0;
+        if (holding)
         {
             this.DrawHoldFor(d);
         }
 
-        using var table = ImRaii.Table("##draftslots", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
+        using var table = ImRaii.Table("##draftslots", holding ? 4 : 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
         if (!table.Success)
         {
             return;
@@ -512,7 +489,12 @@ internal sealed class OpenRecruitmentWindow : Window
 
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
         ImGui.TableSetupColumn("Takes", ImGuiTableColumnFlags.WidthStretch, 1.4f);
-        ImGui.TableSetupColumn("Who", ImGuiTableColumnFlags.WidthStretch, 1f);
+        ImGui.TableSetupColumn("Who", ImGuiTableColumnFlags.WidthStretch, holding ? 1.6f : 1f);
+        if (holding)
+        {
+            ImGui.TableSetupColumn("##pick", ImGuiTableColumnFlags.WidthFixed, 80 * UiKit.Scale);
+        }
+
         ImGui.TableHeadersRow();
         for (var i = 0; i < d.Slots.Count; i++)
         {
@@ -575,7 +557,7 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.TextUnformatted(member.NameWithWorld);
         }
 
-        if (d.HoldRest != true)
+        if (!holding)
         {
             return;
         }
@@ -589,26 +571,78 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.TableNextColumn();
             this.DrawLabelCombo(d, d.HeldLabel(i), labelIndex, label => d.TrySetHeldLabel(i, label));
             ImGui.TableNextColumn();
-            var holder = d.HeldFor(i);
+            var holder = d.HolderOf(i);
             this.icons.DrawJobs(holder?.Jobs ?? held.Jobs, 22);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            if (holder != null)
+            if (holder?.Name != null)
             {
-                ImGui.TextColored(UiKit.Yellow, "held for " + holder.Member.Describe());
-                UiKit.Tooltip($"Held for {holder.Member.Describe()} of {d.SavedParty?.Name}, on {string.Join("/", holder.Jobs)}: omitted in your listing until they join, then theirs. "
-                              + "Change who it's held for, or free it, in the slots table once it's open.");
+                ImGui.TextColored(UiKit.Yellow, "held for " + holder.NameWithWorld);
+                UiKit.Tooltip($"Held for {holder.NameWithWorld}, on {string.Join("/", holder.Jobs)}: omitted in your listing until they join, then theirs.");
             }
-            else if (d.SeatOf(i) is { Use: SeatUse.Open } away)
+            else if (holder == null)
             {
                 ImGui.TextDisabled("open");
-                UiKit.Tooltip($"{away.Member.Describe()} isn't coming, so anyone can ask for it. Your listing leaves it out until you apply the recruitment to it.");
+                UiKit.Tooltip($"{d.SeatOf(i)?.Member.Describe()} isn't coming, so anyone can ask for it. Your listing leaves it out until you apply the recruitment to it.");
             }
             else
             {
                 ImGui.TextColored(UiKit.Yellow, "held");
-                UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs. Free it in the slots table once it's open.");
+                UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs.");
             }
+
+            ImGui.TableNextColumn();
+            if (ImGui.Button(holder?.Name != null ? "Change…" : "Pick who…"))
+            {
+                this.holdDraft = new HoldDraft(held.Jobs, holder);
+                this.holdForm.Open();
+                ImGui.OpenPopup("##holder");
+            }
+
+            this.DrawHolderPopup(d, i);
+        }
+    }
+
+    /// <summary>Picking who a seat is held for. Only the draft changes: it's sent when the recruitment opens.</summary>
+    private void DrawHolderPopup(RecruitmentDraft d, int index)
+    {
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * UiKit.Scale);
+        using var popup = ImRaii.Popup("##holder");
+        padding.Dispose();
+        if (!popup.Success || this.holdDraft is not { } picking)
+        {
+            return;
+        }
+
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (HoldForm.Width * UiKit.Scale));
+        try
+        {
+            using (this.titleFont.Push())
+            {
+                ImGui.TextUnformatted($"Hold {d.HeldLabel(index) ?? d.HeldSlots[index].Describe()} for");
+            }
+
+            this.holdForm.Draw(picking, friend => d.SpotOf(friend, index));
+            var jobs = picking.Jobs;
+            using (ImRaii.Disabled(jobs.Count == 0 || !picking.Changes))
+            {
+                if (UiKit.ColoredButton("OK", UiKit.AcceptButton))
+                {
+                    d.PickHolder(index, picking.Name, picking.World, jobs);
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+
+            UiKit.Tooltip(jobs.Count == 0 ? "Pick at least one job." : !picking.Changes ? "Nothing changed yet." : null);
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel"))
+            {
+                ImGui.CloseCurrentPopup();
+            }
+        }
+        finally
+        {
+            ImGui.PopTextWrapPos();
         }
     }
 
@@ -627,7 +661,7 @@ internal sealed class OpenRecruitmentWindow : Window
             d.HoldRest = true;
         }
 
-        UiKit.Tooltip("Each is held for whoever plays its jobs, as the website's \"Hold it for someone\" does: nobody can register for it, "
+        UiKit.Tooltip("Each is held for whoever plays its jobs, or for who you pick below: nobody can register for it, "
                       + "your listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password.");
         ImGui.SameLine();
         if (ImGui.RadioButton("No, open it as it is", d.HoldRest == false))
@@ -739,7 +773,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
         foreach (var member in d.Placement.Unplaced)
         {
-            UiText.Wrapped(UiKit.Orange, $"No seat your listing leaves out takes {member.Describe()}'s jobs ({string.Join("/", member.Jobs)}): nothing is held for them.");
+            UiText.Wrapped(UiKit.Orange, $"No seat left to hold takes {member.Describe()}'s jobs ({string.Join("/", member.Jobs)}): nothing is held for them.");
         }
     }
 
@@ -780,8 +814,7 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
         redrafted.Audience = current.Audience;
-        redrafted.HoldRest = current.HoldRest;
-        redrafted.HoldFor(current.SavedParty, current.SavedParty != null ? current.Coming : null, current.Guests);
+        redrafted.KeepHolders(current);
         redrafted.KeepPositions(current);
         this.draft = redrafted;
         this.redraftError = null;

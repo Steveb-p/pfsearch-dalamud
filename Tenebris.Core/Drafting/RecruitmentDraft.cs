@@ -98,8 +98,23 @@ public sealed class RecruitmentDraft
     /// <summary>Whose seat each held one is, and what it's for.</summary>
     public SavedPartyPlacement Placement { get; private set; } = SavedPartyPlacement.None(0);
 
+    // Who seats are held for by hand, by the standard position each stands for.
+    private readonly Dictionary<string, Occupant> picks = [];
+
+    private List<CharacterName> InParty()
+    {
+        var inParty = new List<CharacterName> { new(this.Leader.Name, this.Leader.World) };
+        if (this.PartyLeader != null)
+        {
+            inParty.Add(new CharacterName(this.PartyLeader.Name, this.PartyLeader.World));
+        }
+
+        inParty.AddRange(this.Occupants.Where(o => o.Name != null && o.World != null).Select(o => new CharacterName(o.Name!, o.World!)));
+        return inParty;
+    }
+
     /// <summary>
-    /// Holds the seats for members of <paramref name="party"/> (null: for whoever plays their jobs): those in
+    /// Holds the seats for members of <paramref name="party"/> (null: for whoever plays their jobs, whoever was picked by hand): those in
     /// <paramref name="coming"/>, or everyone not in the game's party already when it's null. The seat of someone not
     /// coming is open to anyone, or held for a guest when they're in <paramref name="guests"/>.
     /// </summary>
@@ -108,6 +123,7 @@ public sealed class RecruitmentDraft
         this.SavedParty = party;
         if (party == null)
         {
+            this.picks.Clear();
             this.SavedPartyInParty = [];
             this.SavedPartyToHold = [];
             this.Coming = new HashSet<int>();
@@ -116,24 +132,114 @@ public sealed class RecruitmentDraft
             return;
         }
 
-        var inParty = new List<CharacterName> { new(this.Leader.Name, this.Leader.World) };
-        if (this.PartyLeader != null)
-        {
-            inParty.Add(new CharacterName(this.PartyLeader.Name, this.PartyLeader.World));
-        }
-
-        inParty.AddRange(this.Occupants.Where(o => o.Name != null && o.World != null).Select(o => new CharacterName(o.Name!, o.World!)));
-        this.SavedPartyToHold = SavedPartyHolds.NotInParty(party, inParty);
+        this.SavedPartyToHold = SavedPartyHolds.NotInParty(party, this.InParty());
         this.SavedPartyInParty = party.Members.Except(this.SavedPartyToHold).ToList();
         this.Coming = (coming ?? this.SavedPartyToHold.Select(m => m.Id)).Where(id => this.SavedPartyToHold.Any(m => m.Id == id)).ToHashSet();
         this.Guests = (guests ?? []).Where(id => !this.Coming.Contains(id) && this.SavedPartyToHold.Any(m => m.Id == id)).ToHashSet();
-        var away = this.SavedPartyToHold.Where(m => !this.Coming.Contains(m.Id)).ToList();
-        this.Placement = SavedPartyHolds.Place(
-            this.HeldSlots,
-            this.SavedPartyToHold.Where(m => this.Coming.Contains(m.Id)).ToList(),
+        foreach (var (standard, holder) in this.picks.ToList())
+        {
+            if (this.SavedPartyToHold.Any(m => !this.Coming.Contains(m.Id) && IsSame(holder, m.Name, m.World)))
+            {
+                this.picks.Remove(standard);
+            }
+        }
+
+        this.PlaceSavedParty();
+    }
+
+    /// <summary>Gives the saved party's members the seats nobody was picked for by hand, leaving out who was.</summary>
+    private void PlaceSavedParty()
+    {
+        var left = this.SavedPartyToHold.Where(m => !this.picks.Values.Any(p => IsSame(p, m.Name, m.World))).ToList();
+        var away = left.Where(m => !this.Coming.Contains(m.Id)).ToList();
+        var placed = SavedPartyHolds.Place(
+            this.HeldSlots.Where(h => !this.picks.ContainsKey(h.Standard)).ToList(),
+            left.Where(m => this.Coming.Contains(m.Id)).ToList(),
             away.Where(m => this.Guests.Contains(m.Id)).ToList(),
             away.Where(m => !this.Guests.Contains(m.Id)).ToList());
+        var holds = new Queue<SavedPartyHold?>(placed.Holds);
+        this.Placement = placed with { Holds = this.HeldSlots.Select(h => this.picks.ContainsKey(h.Standard) ? null : holds.Dequeue()).ToList() };
     }
+
+    /// <summary>
+    /// Holds seat <paramref name="index"/> for someone picked by hand: by name, or for whoever plays the jobs when it's
+    /// null. Someone picked who had another seat moves; the saved party's other members share the seats left.
+    /// </summary>
+    /// <param name="jobs">The ones of the seat's jobs they'd play: at least one.</param>
+    public void PickHolder(int index, string? name, string? world, IReadOnlyList<string> jobs)
+    {
+        name = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        world = name == null || string.IsNullOrWhiteSpace(world) ? null : world.Trim();
+        foreach (var standard in this.picks.Where(p => IsSame(p.Value, name, world)).Select(p => p.Key).ToList())
+        {
+            this.picks.Remove(standard);
+        }
+
+        var holder = HolderOn(name, world, jobs);
+        this.picks[this.HeldSlots[index].Standard] = holder;
+        var members = this.SavedPartyToHold.Where(m => IsSame(holder, m.Name, m.World)).Select(m => m.Id).ToList();
+        this.Coming = this.Coming.Union(members).ToHashSet();
+        this.Guests = this.Guests.Except(members).ToHashSet();
+        this.PlaceSavedParty();
+    }
+
+    /// <summary>Takes over who an earlier draft of the same listing has seats held for, but for who's in the party by now.</summary>
+    public void KeepHolders(RecruitmentDraft earlier)
+    {
+        this.picks.Clear();
+        this.HoldRest = earlier.HoldRest;
+        this.HoldFor(earlier.SavedParty, earlier.SavedParty != null ? earlier.Coming : null, earlier.Guests);
+        foreach (var (standard, holder) in earlier.picks)
+        {
+            if (this.HeldSlots.Any(h => h.Standard == standard) && !this.InParty().Any(c => IsSame(holder, c.Name, c.World)))
+            {
+                this.picks[standard] = holder;
+            }
+        }
+
+        this.PlaceSavedParty();
+    }
+
+    /// <summary>Who held seat <paramref name="index"/> is held for, by name or by their jobs alone, or null when it's open to anyone.</summary>
+    public Occupant? HolderOf(int index)
+        => this.picks.TryGetValue(this.HeldSlots[index].Standard, out var picked) ? picked
+            : this.HeldFor(index) is { } hold ? HolderOn(hold.Member.Name, hold.Member.World, hold.Jobs)
+            : this.SeatOf(index) is { Use: SeatUse.Open } ? null
+            : HolderOn(null, null, this.HeldSlots[index].Jobs);
+
+    /// <summary>Where a friend is already, other than in held seat <paramref name="index"/>: in the party, or held a seat they'd leave for this one.</summary>
+    public FriendSpot? SpotOf(HoldFriend friend, int index)
+    {
+        if (friend.Is(this.Leader.Name, this.Leader.World))
+        {
+            return new FriendSpot(this.SlotLabel(0) ?? "a slot", this.SlotLabel(0));
+        }
+
+        for (var i = 0; i < this.Occupants.Count; i++)
+        {
+            if (friend.Is(this.Occupants[i].Name, this.Occupants[i].World))
+            {
+                return new FriendSpot(this.OccupantLabel(i) ?? "a slot", this.OccupantLabel(i));
+            }
+        }
+
+        for (var i = 0; i < this.HeldSlots.Count; i++)
+        {
+            if (i != index && this.HolderOf(i) is { Name: not null } holder && friend.Is(holder.Name, holder.World))
+            {
+                return new FriendSpot(this.HeldLabel(i) ?? $"the {SlotNames.Of(this.HeldSlots[i].Jobs)} slot", this.HeldLabel(i), Movable: true);
+            }
+        }
+
+        return null;
+    }
+
+    private static Occupant HolderOn(string? name, string? world, IReadOnlyList<string> jobs)
+        => new(name, world, jobs[0], Held: true, FlexJobs: jobs.Skip(1).ToList());
+
+    /// <summary>Whether that's the holder's name and world, in any case. A world missing on either side fits any.</summary>
+    private static bool IsSame(Occupant holder, string? name, string? world)
+        => holder.Name != null && new HoldFriend(holder.Name, holder.World, []).Is(name, world);
 
     /// <summary>Who held seat <paramref name="index"/> is held for, or null for whoever plays its jobs.</summary>
     public SavedPartyHold? HeldFor(int index) => this.SeatOf(index) is { Use: SeatUse.Coming } hold ? hold : null;
@@ -377,9 +483,9 @@ public sealed class RecruitmentDraft
             .ToList();
 
     private SlotRequest HeldRequest(HeldDraftSlot slot, int index)
-        => this.HeldFor(index) is { } hold
-            ? new SlotRequest(hold.Jobs.ToList(), this.HeldLabel(index), true, hold.Member.Name, hold.Member.World)
-            : new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index), this.SeatOf(index) is not { Use: SeatUse.Open });
+        => this.HolderOf(index) is { } holder
+            ? new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index), true, holder.Name, holder.World, holder.Jobs.Count < slot.Jobs.Count ? holder.Jobs : null)
+            : new SlotRequest(slot.Jobs.ToList(), this.HeldLabel(index));
 
     /// <summary>
     /// What the website's <c>/recruitments/new?draft=</c> form is prefilled with: the request body, but with the
