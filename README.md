@@ -573,24 +573,30 @@ Players install the plugin from a pfsear.ch server's custom plugin repository, a
 on that server. Its `/plugin/downloads` page shows the full address to anyone signed in. Added under `/xlsettings` →
 Experimental → Custom Plugin Repositories, it lets Dalamud install pfsear.ch from `/xlplugins` and keep it up to date.
 
-To put a version there, publish a GitHub release from `main` with a new tag, `v0.2.0`, and notes (members see them on
-the downloads page and as Dalamud's changelog), on GitHub or from a terminal:
+To put a version there, make a **draft** GitHub release from `main` with a new tag, `v0.2.0`, and notes (members see
+them on the downloads page and as Dalamud's changelog), then run the **Release** workflow with that tag, on GitHub or
+from a terminal:
 
 ```bash
-gh release create v0.2.0 --target main --title 0.2.0 --notes-file notes.txt
+gh release create v0.2.0 --draft --target main --title 0.2.0 --notes-file notes.txt
+gh workflow run release.yml -f tag=v0.2.0
 ```
+
+Don't publish the draft yourself: the workflow does it once the zip is attached, as nothing can be attached to a
+published release with GitHub's immutable releases turned on. If the build fails, the draft stays a draft, so fix it and
+run the workflow again.
 
 The version comes from the tag, so there's nothing to change in the project first: `<Version>` in
 `Tenebris/Tenebris.csproj` is only for dev builds.
 
-The **Release** workflow then builds and tests the plugin, attaches `PfSearchCompanion-0.2.0.zip` to the release, and
+The workflow builds and tests the plugin, attaches `PfSearchCompanion-0.2.0.zip` to the release, publishes it, and
 uploads it, with its `PfSearchCompanion.json` and the release's notes, to each pfsear.ch server set up for it: the
 `production` and `test` environments, each with a `TENEBRIS_URL` variable and a `TENEBRIS_RELEASE_TOKEN` secret
 (tenebris-server's `docs/plugin-releases.md` says how to make the token). A server that isn't set up is skipped with a
 warning.
 
-Run the workflow by hand with the tag to upload a release again, after editing its notes or setting up a server, say.
-It takes the zip already attached to the release then: a server refuses another build of a version it has, and only
+Run the workflow again with a published release's tag to upload it again, after editing its notes or setting up a
+server, say. It takes the zip attached to the release then: a server refuses another build of a version it has, and only
 updates the notes for the same one.
 
 ### Publishing from your machine

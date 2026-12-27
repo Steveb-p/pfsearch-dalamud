@@ -1,24 +1,23 @@
 name: Release
 
-# Publishing a GitHub release tagged v<major.minor.patch> builds that version, attaches PfSearchCompanion-<version>.zip
-# to the release, and uploads it to every tenebris server set up for it, with the release's notes and the zip's
-# PfSearchCompanion.json, for the plugin repository Dalamud installs it from. Run it by hand to upload a
-# release again, after editing its notes or setting a server up, say: it takes the zip already attached to the release
+# Releases the plugin from a draft GitHub release tagged v<major.minor.patch>: builds that version from the draft's
+# target, attaches PfSearchCompanion-<version>.zip, and only then publishes the release, as GitHub locks a published one
+# when immutable releases are on. Then uploads the zip to every tenebris server set up for it, with the release's notes
+# and the zip's PfSearchCompanion.json, for the plugin repository Dalamud installs it from. Run it again for a published
+# release to upload that one again, after editing its notes or setting a server up, say: it takes the zip attached to it
 # then, since servers refuse another build of a version they have.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: An existing release's tag, like v0.1.0, to upload again. For a new version, publish a release instead.
+        description: The draft release's tag, like v0.1.0, to build and publish it; or a published one's, to upload it again.
         required: true
 
 env:
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  TAG: ${{ inputs.tag }}
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
 permissions:
@@ -28,65 +27,79 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      # Attaching the zip to the release
+      # Seeing the draft, attaching the zip to it and publishing it
       contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Check the release exists
+      - name: Find the release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Release tags are v<major>.<minor>.<patch>, like v0.1.0; got ${TAG}."
             exit 1
           fi
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null; then
-            echo "::error::There's no release ${TAG}. To release a new version, publish a GitHub release with that tag; running this by hand only uploads an existing one again."
+          if ! release=$(gh release view "$TAG" --json isDraft,targetCommitish); then
+            echo "::error::There's no release ${TAG}. To release a new version, make a draft GitHub release with that tag first."
             exit 1
           fi
-
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ env.TAG }}
+          draft=$(jq -r .isDraft <<< "$release")
+          if [[ "$draft" == true ]]; then
+            # Publishing would keep an existing tag, whatever was built
+            if [[ -n "$(gh api "repos/${GH_REPO}/git/matching-refs/tags/${TAG}" --jq ".[] | select(.ref == \"refs/tags/${TAG}\") | .ref")" ]]; then
+              echo "::error::The tag ${TAG} exists already, but its release is a draft. Delete the tag, or give the draft a new one."
+              exit 1
+            fi
+            commit=$(gh api "repos/${GH_REPO}/commits/$(jq -r '.targetCommitish | @uri' <<< "$release")" --jq .sha)
+            echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "draft=${draft}" >> "$GITHUB_OUTPUT"
 
       - name: Take the version from the tag
         id: version
         run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Take the zip already attached to the release
-        id: attached
+      - name: Take the zip attached to the published release
+        if: steps.release.outputs.draft != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if gh release download "$TAG" --pattern "PfSearchCompanion-${{ steps.version.outputs.version }}.zip" --dir "$RUNNER_TEMP/release"; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
+          if ! gh release download "$TAG" --pattern "PfSearchCompanion-${{ steps.version.outputs.version }}.zip" --dir "$RUNNER_TEMP/release"; then
+            echo "::error::${TAG} was published without its zip. Release it as a new version, from a draft."
+            exit 1
           fi
 
-      - uses: actions/setup-dotnet@v4
-        if: steps.attached.outputs.found != 'true'
+      - uses: actions/checkout@v7
+        if: steps.release.outputs.draft == 'true'
+        with:
+          ref: ${{ steps.release.outputs.commit }}
+
+      - uses: actions/setup-dotnet@v6
+        if: steps.release.outputs.draft == 'true'
         with:
           dotnet-version: '10.0.x'
 
       - name: Download Dalamud
-        if: steps.attached.outputs.found != 'true'
+        if: steps.release.outputs.draft == 'true'
         run: |
           curl -sSfL https://goatcorp.github.io/dalamud-distrib/latest.zip -o "$RUNNER_TEMP/dalamud.zip"
           unzip -q "$RUNNER_TEMP/dalamud.zip" -d "$RUNNER_TEMP/dalamud"
           echo "DALAMUD_HOME=$RUNNER_TEMP/dalamud" >> "$GITHUB_ENV"
 
       - name: Build
-        if: steps.attached.outputs.found != 'true'
+        if: steps.release.outputs.draft == 'true'
         run: dotnet build Tenebris.slnx -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }}.0
 
       - name: Run tests
-        if: steps.attached.outputs.found != 'true'
+        if: steps.release.outputs.draft == 'true'
         run: dotnet test Tenebris.slnx -c Release --no-build
 
       - name: Package
-        if: steps.attached.outputs.found != 'true'
+        if: steps.release.outputs.draft == 'true'
         run: |
           zip=Tenebris/bin/x64/Release/PfSearchCompanion/latest.zip
           built=$(unzip -p "$zip" PfSearchCompanion.json | jq -r .AssemblyVersion)
@@ -97,13 +110,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release"
           cp "$zip" "$RUNNER_TEMP/release/PfSearchCompanion-${{ steps.version.outputs.version }}.zip"
 
-      - name: Attach to the release
-        if: steps.attached.outputs.found != 'true'
+      - name: Attach to the release and publish it
+        if: steps.release.outputs.draft == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$RUNNER_TEMP/release/PfSearchCompanion-${{ steps.version.outputs.version }}.zip"
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP/release/PfSearchCompanion-${{ steps.version.outputs.version }}.zip" --clobber
+          gh release edit "$TAG" --target "${{ steps.release.outputs.commit }}" --draft=false
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PfSearchCompanion-${{ steps.version.outputs.version }}
           path: ${{ runner.temp }}/release/
@@ -137,7 +152,7 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.server.outputs.ready == 'true'
         with:
           name: PfSearchCompanion-${{ env.VERSION }}
