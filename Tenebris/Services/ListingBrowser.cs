@@ -5,6 +5,7 @@ using Dalamud.Game.Gui.PartyFinder.Types;
 using Dalamud.Plugin.Services;
 using Tenebris.Core.Api;
 using Tenebris.Core.Browsing;
+using Tenebris.Core.Model;
 
 namespace Tenebris.Services;
 
@@ -21,6 +22,7 @@ internal sealed class ListingBrowser : IDisposable
     private readonly IPluginLog log;
     private readonly CancellationTokenSource cts = new();
     private TenebrisConnection? connection;
+    private (Guid Id, CharacterName Recruiter)? recruiting;
     private volatile string? error;
 
     public ListingBrowser(IPartyFinderGui partyFinderGui, Configuration config, TenebrisSession session, IPluginLog log)
@@ -55,11 +57,33 @@ internal sealed class ListingBrowser : IDisposable
             this.Lookups.Clear();
         }
 
+        this.FollowOwnRecruitment();
         if (current != null && this.Lookups.Next(DateTimeOffset.UtcNow) is { } batch)
         {
             var token = this.cts.Token;
             _ = Task.Run(() => this.AskAsync(current, batch, token));
         }
+    }
+
+    /// <summary>Asks about the party's own listing again once a recruitment for it opened, or it closed.</summary>
+    private void FollowOwnRecruitment()
+    {
+        var (state, recruitment) = this.session.GetPartyRecruitment();
+        (Guid Id, CharacterName Recruiter)? now = state == RecruitmentState.Open && recruitment != null ? (recruitment.Id, recruitment.Recruiter) : null;
+        if (now == this.recruiting)
+        {
+            return;
+        }
+
+        foreach (var changed in new[] { this.recruiting, now })
+        {
+            if (changed is { } one)
+            {
+                this.Lookups.AskAgain(one.Recruiter, DateTimeOffset.UtcNow);
+            }
+        }
+
+        this.recruiting = now;
     }
 
     private async Task AskAsync(TenebrisConnection asked, LookupBatch batch, CancellationToken cancellationToken)

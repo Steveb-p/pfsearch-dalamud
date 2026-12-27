@@ -45,7 +45,7 @@ internal sealed class ListingIndicator(Configuration config, ListingBrowser brow
     private void DrawBadges()
     {
         var now = DateTimeOffset.UtcNow;
-        var rows = PartyFinderRows.Marked(gameGui, id => browser.Lookups.Find(id, now), out var windowLeft, out var scale);
+        var rows = PartyFinderRows.Marked(gameGui, id => browser.Lookups.Show(id, now), out var windowLeft, out var scale);
         var origin = ImGuiHelpers.MainViewport.Pos;
         var radius = Radius * scale;
         MarkedListing? hovered = null;

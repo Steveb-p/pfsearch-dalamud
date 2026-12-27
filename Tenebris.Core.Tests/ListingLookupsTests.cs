@@ -93,6 +93,53 @@ public class ListingLookupsTests
     }
 
     [Fact]
+    public void AsksAgainAboutARecruitersListingWhoseRecruitmentJustOpened()
+    {
+        this.Answer(new BrowsedListings(), Listing(1), new ReceivedListing(2, "Someone Else", "Omega"));
+
+        this.lookups.AskAgain(new CharacterName("some one", "omega"), Settled.AddSeconds(5));
+
+        var batch = this.lookups.Next(Settled.AddSeconds(5));
+        Assert.Equal([1UL], Ids(batch));
+        this.lookups.Answered(batch!, Found(1), Settled.AddSeconds(6));
+        Assert.NotNull(this.lookups.Find(1, Settled.AddSeconds(6)));
+        Assert.Null(this.lookups.Next(Settled.AddSeconds(7)));
+    }
+
+    [Fact]
+    public void AsksOnceMoreWhenTheRecruitmentOpensDuringTheRequest()
+    {
+        this.lookups.Receive(Listing(1), Start);
+        var batch = this.lookups.Next(Settled)!;
+
+        this.lookups.AskAgain(new CharacterName("Some One", "Omega"), Settled);
+        Assert.Null(this.lookups.Next(Settled));
+        this.lookups.Answered(batch, new BrowsedListings(), Settled);
+
+        Assert.Equal([1UL], Ids(this.lookups.Next(Settled)));
+    }
+
+    [Fact]
+    public void KeepsAListingOnScreenAndAsksAgainOnceItsAnswerIsOld()
+    {
+        this.Answer(Found(1), Listing(1));
+        for (var minute = 1; minute <= 9; minute++)
+        {
+            Assert.NotNull(this.lookups.Show(1, Settled.AddMinutes(minute)));
+            Assert.Null(this.lookups.Next(Settled.AddMinutes(minute)));
+        }
+
+        var old = Settled + ListingLookups.KeptFor;
+        Assert.NotNull(this.lookups.Show(1, old));
+        var batch = this.lookups.Next(old);
+        Assert.Equal([1UL], Ids(batch));
+        Assert.NotNull(this.lookups.Show(1, old.AddSeconds(1)));
+
+        this.lookups.Answered(batch!, new BrowsedListings(), old.AddSeconds(1));
+        Assert.Null(this.lookups.Show(1, old.AddSeconds(2)));
+    }
+
+    [Fact]
     public void TakesAnIdWithAnotherRecruiterForAnotherListing()
     {
         this.Answer(Found(1), Listing(1));

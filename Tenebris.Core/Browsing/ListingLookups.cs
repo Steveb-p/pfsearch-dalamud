@@ -13,7 +13,8 @@ public sealed record MarkedListing(ReceivedListing Listing, IReadOnlyList<Browse
 
 /// <summary>
 /// The listings received while browsing the Party Finder and what tenebris said about them: which to ask about next,
-/// once they stop coming in, one request at a time, and none again while its answer is fresh. Thread-safe.
+/// once they stop coming in, one request at a time, and none again while its answer is fresh, unless
+/// <see cref="AskAgain"/> says it changed. Thread-safe.
 /// </summary>
 public sealed class ListingLookups
 {
@@ -29,7 +30,7 @@ public sealed class ListingLookups
     /// <summary>How long an answer is used before the listing is asked about again, when it's received again.</summary>
     public static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(2);
 
-    /// <summary>How long after it was last received a listing is forgotten.</summary>
+    /// <summary>How long after it was last received or on screen a listing is forgotten, and how old an answer gets while it stays on screen.</summary>
     public static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(10);
 
     public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
@@ -58,19 +59,45 @@ public sealed class ListingLookups
                 this.entries[listing.Id] = entry = new Entry(listing);
             }
 
-            entry.ReceivedAt = now;
+            entry.SeenAt = now;
             if (entry.Waiting || entry.Asking || now - entry.AnsweredAt < FreshFor)
             {
                 return;
             }
 
-            if (!this.entries.Values.Any(e => e.Waiting))
+            this.Queue(entry, now);
+            this.lastReceivedAt = now;
+        }
+    }
+
+    /// <summary>Asks about that recruiter's listings again, however fresh the answer: a recruitment for them opened or closed.</summary>
+    public void AskAgain(CharacterName recruiter, DateTimeOffset now)
+    {
+        lock (this.gate)
+        {
+            foreach (var entry in this.entries.Values.Where(e => recruiter.IsSameAs(new CharacterName(e.Listing.Recruiter, e.Listing.World))))
             {
-                this.firstWaitingAt = now;
+                // One being asked about is asked about once more: its answer may be from before the change.
+                this.Queue(entry, now);
+            }
+        }
+    }
+
+    /// <summary>As <see cref="Find"/>, for a listing on screen: it's kept, and asked about again once its answer is old.</summary>
+    public MarkedListing? Show(ulong listingId, DateTimeOffset now)
+    {
+        lock (this.gate)
+        {
+            if (this.entries.TryGetValue(listingId, out var entry))
+            {
+                entry.SeenAt = now;
+                if (!entry.Asking && entry.AnsweredAt != DateTimeOffset.MinValue && now - entry.AnsweredAt >= KeptFor)
+                {
+                    this.Queue(entry, now);
+                }
             }
 
-            entry.Waiting = true;
-            this.lastReceivedAt = now;
+            return this.Find(listingId, now);
         }
     }
 
@@ -84,12 +111,12 @@ public sealed class ListingLookups
                 return null;
             }
 
-            foreach (var id in this.entries.Where(e => now - e.Value.ReceivedAt > KeptFor).Select(e => e.Key).ToList())
+            foreach (var id in this.entries.Where(e => now - e.Value.SeenAt > KeptFor).Select(e => e.Key).ToList())
             {
                 this.entries.Remove(id);
             }
 
-            var batch = this.entries.Values.Where(e => e.Waiting).OrderBy(e => e.ReceivedAt).Take(BatchSize).ToList();
+            var batch = this.entries.Values.Where(e => e.Waiting).OrderBy(e => e.SeenAt).Take(BatchSize).ToList();
             if (batch.Count == 0)
             {
                 return null;
@@ -133,7 +160,7 @@ public sealed class ListingLookups
     {
         lock (this.gate)
         {
-            return this.entries.TryGetValue(listingId, out var entry) && entry.Recruitments.Count > 0 && now - entry.ReceivedAt <= KeptFor
+            return this.entries.TryGetValue(listingId, out var entry) && entry.Recruitments.Count > 0 && now - entry.SeenAt <= KeptFor
                 ? new MarkedListing(entry.Listing, entry.Recruitments)
                 : null;
         }
@@ -158,6 +185,16 @@ public sealed class ListingLookups
             this.busy = false;
             this.pausedUntil = DateTimeOffset.MinValue;
         }
+    }
+
+    private void Queue(Entry entry, DateTimeOffset now)
+    {
+        if (!this.entries.Values.Any(e => e.Waiting))
+        {
+            this.firstWaitingAt = now;
+        }
+
+        entry.Waiting = true;
     }
 
     private bool Finish(LookupBatch batch, Action<Entry> change)
@@ -187,7 +224,8 @@ public sealed class ListingLookups
     {
         public ReceivedListing Listing { get; } = listing;
 
-        public DateTimeOffset ReceivedAt { get; set; }
+        /// <summary>Last received, or on screen.</summary>
+        public DateTimeOffset SeenAt { get; set; }
 
         public DateTimeOffset AnsweredAt { get; set; } = DateTimeOffset.MinValue;
 

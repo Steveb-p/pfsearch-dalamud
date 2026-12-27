@@ -531,8 +531,9 @@ spots. It takes no clicks. Turn it off in the settings, **In game**, **Party Fin
 - Each listing's id, recruiter and home world go to pfsear.ch
   (`GET /api/plugin/recruitments/by-listings?listings[]=<id>:<name>@<world>`), only with a token set and the setting
   on: once no more came in for half a second, up to 50 per request, one request at a time. An answer is used for 2
-  minutes, and after that the listing is only asked about again when the game receives it again. After an error it
-  waits a minute (10 when pfsear.ch refused it), and Settings says why.
+  minutes, and after that the listing is asked about again when the game receives it again, or every 10 minutes while
+  it stays on screen. Your party's own listing is asked about again as soon as its recruitment opens or closes. After an
+  error it waits a minute (10 when pfsear.ch refused it), and Settings says why.
 - A row is marked only when its place in the game's list and the recruiter's name on it (in full or as initials)
   agree, so another plugin changing the list leaves rows unmarked rather than marked wrongly. The game keeps the ids
   of the first 50 rows where the plugin can read them: rows past that aren't marked.
