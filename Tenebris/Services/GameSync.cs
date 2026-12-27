@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Dalamud.Interface.ImGuiNotification;
 using Tenebris.Core.Drafting;
 using Tenebris.Core.Model;
 using Tenebris.Core.Reconciliation;
@@ -16,7 +15,7 @@ internal sealed record SyncStart(string? Refusal, IReadOnlyList<LostSlot>? Losse
 
 /// <summary>
 /// "Update tenebris from the game": sends the party's listing and the party (read locally) to tenebris, which reshapes
-/// the recruitment to match. Only ever on the player's click or <c>/tenebris sync</c>; never automatic. Framework thread.
+/// the recruitment to match. On the player's click or <c>/tenebris sync</c>, or for someone who joined (<see cref="JoinSync"/>). Framework thread.
 /// </summary>
 /// <remarks>
 /// Four sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
@@ -32,8 +31,7 @@ internal sealed class GameSync(
     ListingReader listingReader,
     ListingCapture listingCapture,
     CriteriaWatcher criteriaWatcher,
-    JobPicks picks,
-    NotificationService notifications)
+    JobPicks picks)
 {
     /// <summary>Which source a sync would use right now, or why there's none.</summary>
     public SyncSource Source()
@@ -107,9 +105,9 @@ internal sealed class GameSync(
     }
 
     /// <summary>Starts a sync, or says why it can't (blockers included).</summary>
-    /// <param name="fromCommand">Report the outcome as a notification too (the window shows it otherwise).</param>
+    /// <param name="onDone">Told the outcome too (the window shows it anyway), on a thread-pool thread.</param>
     /// <param name="agreed">The slots the player agreed to lose; asked again when it'd take others by now.</param>
-    public SyncStart Start(bool fromCommand, IReadOnlyList<LostSlot>? agreed = null)
+    public SyncStart Start(Action<string, bool>? onDone = null, IReadOnlyList<LostSlot>? agreed = null)
     {
         var source = this.Source();
         if (source.Kind == SyncSourceKind.None)
@@ -147,7 +145,7 @@ internal sealed class GameSync(
                 return new SyncStart(error);
             }
 
-            draft = SyncDraftBuilder.Build(read.Listing, members, reserved, reservedJobs: reservedJobs);
+            draft = SyncDraftBuilder.Build(JoinedSince.Seat(read.Listing, members), members, reserved, reservedJobs: reservedJobs);
             listingId = listingReader.ReadListingId();
         }
         else if (source.Kind == SyncSourceKind.Party)
@@ -177,9 +175,7 @@ internal sealed class GameSync(
             return new SyncStart(null, losses);
         }
 
-        session.Sync(draft.ToRequest() with { ListingId = ListingIds.Format(listingId) }, fromCommand
-            ? (outcome, ok) => notifications.Enqueue("Update pfsear.ch from the game", outcome, ok ? NotificationType.Success : NotificationType.Warning)
-            : null);
+        session.Sync(draft.ToRequest() with { ListingId = ListingIds.Format(listingId) }, onDone);
         return new SyncStart(null);
     }
 }

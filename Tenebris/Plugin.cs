@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Dalamud.Game.Command;
 using Dalamud.Interface;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
@@ -56,6 +57,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ListingBrowser listingBrowser;
     private readonly ListingIndicator listingIndicator;
     private readonly FullPartyCloser fullPartyCloser;
+    private readonly JoinSync joinSync;
     private readonly IChatGui chatGui;
     private readonly IFontHandle titleFont;
 
@@ -117,7 +119,8 @@ public sealed class Plugin : IDalamudPlugin
         this.partyFinderOpener = new PartyFinderOpener(framework, gameGui, condition, log, partyProvider, this.listingCapture, () => this.applier.IsBusy);
 
         this.chatGui = chatGui;
-        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks, this.notifications);
+        this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks);
+        this.joinSync = new JoinSync(this.config, this.session, this.tracker, this.gameSync, this.applier, condition, this.notifications);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         this.listingBrowser = new ListingBrowser(partyFinderGui, this.config, this.session, log);
         this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);
@@ -268,7 +271,8 @@ public sealed class Plugin : IDalamudPlugin
         if (string.Equals(args.Trim(), "sync", StringComparison.OrdinalIgnoreCase))
         {
             // The leader typed it: the same manual sync as the window's button.
-            var start = this.gameSync.Start(fromCommand: true);
+            var start = this.gameSync.Start((outcome, ok) =>
+                this.notifications.Enqueue("Update pfsear.ch from the game", outcome, ok ? NotificationType.Success : NotificationType.Warning));
             if (start.Losses is { } losses)
             {
                 this.session.ShowPartys();
@@ -345,6 +349,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         this.ownListing.Update();
         this.tracker.Update();
+        this.joinSync.Update();
         this.fullPartyCloser.Update();
         this.listingBrowser.Update();
         this.notifications.Drain();

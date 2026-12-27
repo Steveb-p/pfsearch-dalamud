@@ -57,6 +57,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Close the open recruitment on tenebris once the party fills up to 8 while it's open. The leader can open another any time.</summary>
     public bool CloseWhenPartyFull { get; set; } = true;
 
+    /// <summary>Update tenebris from the game by itself once someone joined the party, when that's all that changed.</summary>
+    public bool SyncWhenSomeoneJoins { get; set; } = true;
+
     // Version 2 configs may still carry an "Origin" (who was seated when the plugin opened a recruitment from the
     // listing; tenebris records them as occupants now) or a "LastApplied" (the plugin's recorded listing state, replaced
     // by reading the live listing). Dalamud's loader skips unknown properties.

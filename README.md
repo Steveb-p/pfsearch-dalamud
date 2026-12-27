@@ -52,7 +52,8 @@ design is:
 
 - **Checking pfsear.ch only ever talks to pfsear.ch**, over HTTP, and only runs in the background if you turned that on,
   in Settings or when opening a recruitment.
-  It never touches the game. Neither does closing the recruitment once the party is full: that's a pfsear.ch call too.
+  It never touches the game. Neither does closing the recruitment once the party is full, or updating it
+  when someone joins: the party is read locally, and the rest are pfsear.ch calls too.
 - **Every game-affecting action happens only because you pressed a button**: "Apply to Party Finder" drives the game's
   own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members), and
   "Open Recruitment Criteria" opens the Party Finder and presses its Recruit Members button (opening, nothing more).
@@ -149,6 +150,9 @@ title bar), and a debug window opened from there.
   recruitment is open, and stays full for 10 s, the plugin closes it on pfsear.ch and notifies you. Only a party with
   an accepted member (the leader included) or an occupant in it counts, so a co-leader's own unrelated party doesn't;
   a party that was already full when the recruitment was opened doesn't either, and it happens once each time it's opened.
+- **Update pfsear.ch when someone joins my party** (Settings, **Behaviour**, on by default): once someone joined and
+  the party stayed the same for 5 s, the plugin updates pfsear.ch from the game by itself (see
+  [below](#when-someone-joins)) and notifies you.
 - **On another of your characters**: a recruitment for one of them isn't compared with the party of the one you're on.
   With your listing up, **Open one for …** drafts one for this character; opening that draft closes the other, and
   nothing happens until then. One with an earliest start leaves the other open. A recruitment where the character you're
@@ -463,7 +467,7 @@ Recruitment section, or `/pfsearch sync` in chat, makes pfsear.ch match the game
 WHM/AST seat open in game but the recruitment shows 7 open slots; after a sync it shows the people in, that one open
 slot, and any reserved ones.
 
-- It's manual only, and only while you're the party leader with your listing up (the button's tooltip, or the chat
+- It runs when you press it, or by itself when someone joins (see below), and only while you're the party leader with your listing up (the button's tooltip, or the chat
   line, says why not otherwise), or once the party fills the recruitment (see below).
 - When the party fills every slot that isn't reserved (or all 8 seats), the game closes the listing and won't let you
   post one again, not even a private one. The sync then uses the party alone: everyone as an occupant on the job
@@ -488,6 +492,24 @@ slot, and any reserved ones.
   the body (`422`), it says so.
 - Between syncs, an occupant who has left the party leaves a stale slot: the plugin treats it as open with that slot's
   jobs and suggests a sync.
+
+#### When someone joins
+
+With **Update pfsear.ch when someone joins my party** on, the same update runs by itself. Nobody checks what it sends, so
+it only runs when the join is all that changed:
+
+- You're the party leader with your listing up; or the party fills the recruitment, and someone in it besides you is on
+  it. In a full party the leader's plugin goes first (after 5 s), a co-leader's after 8 s, if pfsear.ch is still behind.
+- Your listing matches the recruitment apart from who joined, and no open slot would go or take other jobs.
+- Whoever joined isn't likely to be someone a slot is held for: that's asked first, as ever.
+- With **Auto-refresh** off, it checks pfsear.ch once when someone joins, so as not to go by an old answer.
+
+The Party Finder doesn't have to be open. The game only updates your listing's seats when you open it, so until then the
+plugin seats whoever joined by itself, as it does for a member (see below): in an open seat for the job they're on, when
+that can leave just one set of seats open. Otherwise it updates once you open the Party Finder.
+When it hasn't run 30 s later, "pfsear.ch is out of date" tells you, as it does with the setting off. Whoever was in the party
+when the recruitment opened, or when the plugin loaded, didn't join; someone leaving doesn't start an update, but the
+next one records that too. Like any update, it accepts the pending registration of someone who's in.
 
 #### Syncing as a party member (not the party leader)
 
@@ -847,6 +869,11 @@ Check, roughly in this order:
     Against a pfsear.ch that doesn't have it yet, it should never say "live" and check every interval.
 63. **Reloading**: while "live", disable the plugin and enable it again in `/xlplugins`: neither should hang the game or
     leave an error in `/xllog`, and it should be "live" again.
+64. **Someone joins**: with your listing up and matching, have someone join through it. About 5 s later "Updated pfsear.ch"
+    should name them and the recruitment show them in their slot, with no "out of date" notification before. Do it with
+    every Party Finder window closed since before they joined. Repeat with someone who
+    has a pending registration (accepted), with **Auto-refresh** off, and with the listing differing from the
+    recruitment (no update; "out of date" about 35 s later).
 
 ## Troubleshooting
 

@@ -1574,7 +1574,7 @@ internal sealed class RecruitmentPanels(
     private void StartSync(IReadOnlyList<LostSlot>? agreed = null)
     {
         session.ResetSyncStatus();
-        var start = gameSync.Start(fromCommand: false, agreed);
+        var start = gameSync.Start(agreed: agreed);
         this.syncRefusal = start.Refusal;
         this.syncRefusedAt = DateTimeOffset.UtcNow;
         if (start.Losses != null)

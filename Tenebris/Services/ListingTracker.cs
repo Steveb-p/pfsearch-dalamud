@@ -72,6 +72,9 @@ internal sealed class ListingTracker(
 
     public ListingView? Current { get; private set; }
 
+    /// <summary>Told of every update (null: nothing open), and says whether joins are being taken care of, so not to be notified of yet.</summary>
+    public Func<ListingView?, bool>? HandlesJoins { get; set; }
+
     public void Update(bool force = false)
     {
         var utcNow = DateTime.UtcNow;
@@ -90,6 +93,7 @@ internal sealed class ListingTracker(
         {
             // Nothing open: nothing to keep the listing in line with, so no "change needed" notifications either.
             this.Current = null;
+            this.HandlesJoins?.Invoke(null);
             this.notifiedChangeKeys = [];
             this.notifiedStaleKeys = [];
             this.memberNotified = false;
@@ -179,7 +183,7 @@ internal sealed class ListingTracker(
         }
 
         var comparison = listing != null
-            ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(listing.Seats, PartyIds(party)), party.Members.Count)
+            ? ListingDiff.Compare(result.Slots, ListingDiff.SeatsOf(JoinedSince.Seat(listing, picks.Settle(party.ToSeatedMembers(), recruitment)).Seats, PartyIds(party)), party.Members.Count)
             : ListingComparison.NotCompared(error);
         var live = listingReader.ReadPrivacy();
         var freshness = TenebrisFreshness.Compare(recruitment, result, seatJobs);
@@ -229,7 +233,8 @@ internal sealed class ListingTracker(
     /// <summary>"tenebris is out of date" for each new way tenebris is behind the party (leader or co-leader: whoever runs the plugin).</summary>
     private void NotifyStale(ListingView view)
     {
-        var changes = view.Freshness?.Changes ?? [];
+        var joinsHandled = this.HandlesJoins?.Invoke(view) == true;
+        var changes = (view.Freshness?.Changes ?? []).Where(c => !joinsHandled || !c.IsJoin || c.LikelyIdentities.Any()).ToList();
         var fresh = changes.Where(c => !this.notifiedStaleKeys.Contains(c.Key)).ToList();
         this.notifiedStaleKeys = changes.Select(c => c.Key).ToHashSet();
         if (fresh.Count == 0)

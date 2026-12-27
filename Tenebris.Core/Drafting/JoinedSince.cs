@@ -8,8 +8,9 @@ using Tenebris.Core.Model;
 namespace Tenebris.Core.Drafting;
 
 /// <summary>
-/// Brings the party's listing, as a member's client last received it, up to date with whoever joined since: the game
-/// doesn't send it again when someone does. Each newcomer takes an open seat for the job they're on.
+/// Brings the party's listing, as the client last received it, up to date with whoever joined since: the game doesn't
+/// send it again when someone does, not even to its owner until they open the Party Finder. Each newcomer takes an open
+/// seat for the job chosen for them (<see cref="SeatedMember.ChosenJob"/>), or the one they're on.
 /// </summary>
 /// <remarks>
 /// Only when there's one way it can have gone: everyone seated is still in the party, and wherever the newcomers sit,
@@ -45,26 +46,36 @@ public static class JoinedSince
 
     /// <inheritdoc cref="Seat(CapturedListing, IReadOnlyList{SeatedMember})"/>
     public static CriteriaSnapshot Seat(CriteriaSnapshot criteria, IReadOnlyList<SeatedMember> party)
+        => Seat(criteria.Seats, party) is { } seats ? criteria with { Seats = seats } : criteria;
+
+    /// <inheritdoc cref="Seat(CapturedListing, IReadOnlyList{SeatedMember})"/>
+    public static ListingSnapshot Seat(ListingSnapshot listing, IReadOnlyList<SeatedMember> party)
+        => Seat(listing.Seats, party) is { } seats ? listing with { Seats = seats } : listing;
+
+    private static List<ListingSeat>? Seat(IReadOnlyList<ListingSeat> seats, IReadOnlyList<SeatedMember> party)
     {
-        var seated = criteria.Seats.Where(s => s.MemberContentId != 0).Select(s => s.MemberContentId).ToList();
-        if (seated.Count >= party.Count || ById(seated, party) is not { } newcomers)
+        // With nobody's seat recorded, the first is the party leader's.
+        if (seats.Count > 0 && seats.All(s => s.MemberContentId == 0) && party.FirstOrDefault(m => m.IsPartyLeader) is { ContentId: not 0 } leader)
         {
-            return criteria;
+            seats = [seats[0] with { MemberContentId = leader.ContentId }, .. seats.Skip(1)];
         }
 
-        var open = criteria.Seats.Where(s => s.MemberContentId == 0).Select(s => (s.Index, s.Mask)).ToList();
+        var seated = seats.Where(s => s.MemberContentId != 0).Select(s => s.MemberContentId).ToList();
+        if (seated.Count == 0 || seated.Count >= party.Count || ById(seated, party) is not { } newcomers)
+        {
+            return null;
+        }
+
+        var open = seats.Where(s => s.MemberContentId == 0).Select(s => (s.Index, s.Mask)).ToList();
         if (Place(open, newcomers) is not { } placed)
         {
-            return criteria;
+            return null;
         }
 
         var bySeat = placed.ToDictionary(p => p.Index);
-        return criteria with
-        {
-            Seats = criteria.Seats
-                .Select(s => bySeat.TryGetValue(s.Index, out var p) ? new ListingSeat(s.Index, PartyFinderSlotMask.ForJob(p.Job.Code), p.Member.ContentId) : s)
-                .ToList(),
-        };
+        return seats
+            .Select(s => bySeat.TryGetValue(s.Index, out var p) ? new ListingSeat(s.Index, PartyFinderSlotMask.ForJob(p.Job.Code), p.Member.ContentId) : s)
+            .ToList();
     }
 
     /// <summary>Whether the listing, with whoever joined since seated, holds as many people as the party.</summary>
@@ -130,7 +141,7 @@ public static class JoinedSince
             }
 
             var member = newcomers[newcomer];
-            if (!JobCatalog.TryGetByCode(member.JobCode, out var job))
+            if (!JobCatalog.TryGetByCode(member.ChosenJob ?? member.JobCode, out var job))
             {
                 return;
             }

@@ -1563,10 +1563,10 @@ internal sealed class TenebrisSession : IDisposable
     }
 
     /// <summary>
-    /// <c>POST /api/plugin/recruitment/sync</c>, only ever on the leader's click or <c>/tenebris sync</c>. On 200 the
+    /// <c>POST /api/plugin/recruitment/sync</c>, through <see cref="GameSync"/> only. On 200 the
     /// result is followed straight away (poller seeded) and the listing recorded as matching it.
     /// </summary>
-    /// <param name="onDone">Called (on a thread-pool thread) with a one-line outcome, for the chat command.</param>
+    /// <param name="onDone">Called (on a thread-pool thread) with a one-line outcome.</param>
     public void Sync(SyncRequest request, Action<string, bool>? onDone = null)
     {
         Guid id;

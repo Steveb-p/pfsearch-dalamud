@@ -40,8 +40,8 @@ other-character 760,820
 compact-other-character 1340,640
 none 760,460
 reopen 760,460
-settings 540,1180
-settings-refresh-off 540,410
+settings 540,1270
+settings-refresh-off 540,440
 debug 900,540
 compact 1340,640
 compact-hold 1340,760

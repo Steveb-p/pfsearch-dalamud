@@ -37,6 +37,9 @@ public sealed record StaleChange(StaleKind Kind, int? Position, string Descripti
     /// <summary>For someone tenebris has no slot for: the slots held for someone not in the party who may be them.</summary>
     public IReadOnlyList<HeldIdentity> Identities { get; init; } = [];
 
+    /// <summary>Someone joined, and a sync records them.</summary>
+    public bool IsJoin => this.Kind is StaleKind.JoinedOpenSlot or StaleKind.NoSlot or StaleKind.NotJoinedOnTenebris;
+
     /// <summary>The held slots their name fits, to ask the leader about.</summary>
     public IEnumerable<HeldIdentity> LikelyIdentities => this.Identities.Where(i => i.Likely);
 }

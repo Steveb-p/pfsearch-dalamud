@@ -28,7 +28,7 @@ internal sealed class SettingsWindow : Window
         this.session = session;
         this.panels = panels;
         this.listingBrowser = listingBrowser;
-        this.Size = new Vector2(500, 370);
+        this.Size = new Vector2(500, 400);
         this.SizeCondition = ImGuiCond.FirstUseEver;
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -189,6 +189,16 @@ internal sealed class SettingsWindow : Window
                 this.SettingsChanged();
             }
         }
+
+        var syncJoins = this.config.SyncWhenSomeoneJoins;
+        if (ImGui.Checkbox("Update pfsear.ch when someone joins my party", ref syncJoins))
+        {
+            this.config.SyncWhenSomeoneJoins = syncJoins;
+            this.saveConfig();
+        }
+
+        UiKit.Tooltip("Records them on the recruitment by name, home world and job, and accepts their registration if they have one.\n"
+                      + "Only while you lead the party with your listing up, or once the party is full. If more than that changed, it tells you instead.");
 
         var closeWhenFull = this.config.CloseWhenPartyFull;
         if (ImGui.Checkbox("Close it once my party is full", ref closeWhenFull))
