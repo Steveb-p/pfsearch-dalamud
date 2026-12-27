@@ -253,6 +253,23 @@ public sealed record LedRecruitments
 {
     /// <summary>The one that starts first first.</summary>
     public IReadOnlyList<LedRecruitment> Recruitments { get; init; } = [];
+
+    /// <summary>Closed ones they can open again, the last one closed first.</summary>
+    public IReadOnlyList<ReopenableRecruitment> Reopenable { get; init; } = [];
+}
+
+/// <summary>A recruitment the token owner led or co-led, closed not long ago.</summary>
+public sealed record ReopenableRecruitment
+{
+    public Guid Id { get; init; }
+    public string Title { get; init; } = "";
+    public Duty? Duty { get; init; }
+    public DateTimeOffset ClosedAt { get; init; }
+    public DateTimeOffset ReopenableUntil { get; init; }
+
+    /// <summary>The last one closed, unless it's too late to open it again.</summary>
+    public static ReopenableRecruitment? Last(IReadOnlyList<ReopenableRecruitment> reopenable, DateTimeOffset now)
+        => reopenable.Count > 0 && now < reopenable[0].ReopenableUntil ? reopenable[0] : null;
 }
 
 /// <summary>An open recruitment the token owner leads or co-leads, to pick the one to show.</summary>

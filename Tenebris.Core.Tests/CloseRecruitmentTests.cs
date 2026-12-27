@@ -97,6 +97,23 @@ public class FullPartyRuleTests
     }
 
     [Fact]
+    public void OpenedAgainWithAFullPartyItClosesOnlyOnceTheresRoomAndItFillsUpAgain()
+    {
+        var rule = new FullPartyRule();
+        rule.Observe(TestData.RecruitmentId, 7, At(0));
+        rule.Observe(TestData.RecruitmentId, 8, At(1));
+        Assert.True(rule.Observe(TestData.RecruitmentId, 8, At(11)));
+        rule.Observe(null, 8, At(12));
+
+        Assert.False(rule.Observe(TestData.RecruitmentId, 8, At(20)));
+        Assert.False(rule.Observe(TestData.RecruitmentId, 8, At(40)));
+
+        rule.Observe(TestData.RecruitmentId, 7, At(50));
+        rule.Observe(TestData.RecruitmentId, 8, At(51));
+        Assert.True(rule.Observe(TestData.RecruitmentId, 8, At(61)));
+    }
+
+    [Fact]
     public void ZoningNeitherCountsAsRoomNorInterruptsTheWait()
     {
         var rule = new FullPartyRule();

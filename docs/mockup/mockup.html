@@ -1057,6 +1057,13 @@ switch (shot) {
     stage.innerHTML = importWindow(420, importPicker(BLACKLISTED, { all: "Select all (3)", button: "Import 2", open: "Open Blacklist" }), "blacklist");
     document.fonts.ready.then(unblacklistPopup);
     break;
+  case "reopen":
+    stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="body" style="display:flex;flex-direction:column">
+      <div class="framed" style="background:color-mix(in srgb, var(--green) 10%, transparent);border:none;display:flex;flex-direction:column;align-items:flex-start;gap:4px">
+        <span class="green">${fa("check")} "${esc(R.title)}" is closed on pfsear.ch.</span><span id="reopen">${btn("Open it again")}</span></div>
+      ${noRecruitment()}</div>`, true, true);
+    document.fonts.ready.then(() => tipBelow("reopen", `Opens "${R.title}" again, with the same link, slots and registrations.\nPossible until 22:41.`));
+    break;
   case "none":
     stage.innerHTML = win("pfsear.ch", 720, 420, `${statusStrip()}<div class="body" style="display:flex">${noRecruitment()}</div>`, true, true);
     break;

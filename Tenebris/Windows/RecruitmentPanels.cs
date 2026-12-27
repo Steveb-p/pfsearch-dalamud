@@ -1438,13 +1438,13 @@ internal sealed class RecruitmentPanels(
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip(config.CloseWhenPartyFull
-                ? "Close it on pfsear.ch: nobody can register for it any more. You can open a new one any time.\nIt also closes by itself once your party is full (Settings)."
-                : "Close it on pfsear.ch: nobody can register for it any more. You can open a new one any time.");
+                ? "Close it on pfsear.ch: nobody can register for it any more. You can open it again for 3 hours.\nIt also closes by itself once your party is full (Settings)."
+                : "Close it on pfsear.ch: nobody can register for it any more. You can open it again for 3 hours.");
         }
     }
 
     public static string CloseQuestion(Recruitment recruitment)
-        => $"Close \"{recruitment.Title}\" on pfsear.ch? Nobody can register for it any more; you can open a new one later.";
+        => $"Close \"{recruitment.Title}\" on pfsear.ch? Nobody can register for it any more, unless you open it again within 3 hours.";
 
     /// <summary>The question "Close it?", with Close it and Cancel, once <see cref="DrawCloseButton"/> was pressed.</summary>
     public void DrawCloseConfirmation(Recruitment recruitment)
@@ -1481,10 +1481,12 @@ internal sealed class RecruitmentPanels(
         }
     }
 
-    /// <summary>With no recruitment open: that the last one was closed from here (by hand, or once the party filled up).</summary>
-    public static void DrawClosed(SessionSnapshot snapshot)
+    /// <summary>With no recruitment open: that the last one closed, from here or not, and opening it again.</summary>
+    public void DrawClosed(SessionSnapshot snapshot)
     {
-        if (snapshot.Close is not { Busy: false, Failed: false, Message: { } message })
+        var message = snapshot.Close is { Busy: false, Failed: false } ? snapshot.Close.Message : null;
+        var last = ReopenableRecruitment.Last(snapshot.Reopenable, DateTimeOffset.UtcNow);
+        if (message == null && last == null)
         {
             return;
         }
@@ -1492,11 +1494,40 @@ internal sealed class RecruitmentPanels(
         UiKit.Framed(
             () =>
             {
-                UiKit.Icon(FontAwesomeIcon.Check, UiKit.Green);
-                ImGui.SameLine();
-                UiText.Wrapped(UiKit.Green, message);
+                if (message != null)
+                {
+                    UiKit.Icon(FontAwesomeIcon.Check, UiKit.Green);
+                    ImGui.SameLine();
+                    UiText.Wrapped(UiKit.Green, message);
+                }
+                else
+                {
+                    UiText.Wrapped(UiKit.Grey, $"\"{last!.Title}\" closed {UiText.Ago(last.ClosedAt)}.");
+                }
+
+                if (last != null)
+                {
+                    this.DrawReopenButton(last, snapshot);
+                }
             },
-            UiKit.Green);
+            message != null ? UiKit.Green : null);
+    }
+
+    private void DrawReopenButton(ReopenableRecruitment last, SessionSnapshot snapshot)
+    {
+        using (ImRaii.Disabled(snapshot.Reopen.Busy || snapshot.Create.Busy))
+        {
+            if (ImGui.Button(snapshot.Reopen.Busy ? "Opening…" : "Open it again"))
+            {
+                session.ReopenRecruitment(last);
+            }
+        }
+
+        UiKit.Tooltip($"Opens \"{last.Title}\" again, with the same link, slots and registrations.\nPossible until {last.ReopenableUntil.ToLocalTime():HH:mm}.");
+        if (snapshot.Reopen is { Failed: true, Message: { } error })
+        {
+            UiText.Error(error);
+        }
     }
 
     // ---- Syncing ---------------------------------------------------------------------------------------------------

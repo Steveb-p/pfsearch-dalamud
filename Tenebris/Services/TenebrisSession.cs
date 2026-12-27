@@ -91,6 +91,7 @@ internal sealed record SessionSnapshot(
     RecruitmentState State,
     Recruitment? Recruitment,
     IReadOnlyList<LedRecruitment> Recruitments,
+    IReadOnlyList<ReopenableRecruitment> Reopenable,
     string? Error,
     DateTimeOffset? LastPollAt,
     DateTimeOffset? NextPollAt,
@@ -108,6 +109,7 @@ internal sealed record SessionSnapshot(
     ActionStatus Held,
     ActionStatus Slots,
     ActionStatus Close,
+    ActionStatus Reopen,
     bool TokenRejected,
     ListingLookup Lookup,
     JoinStatus Join,
@@ -148,6 +150,8 @@ internal sealed class TenebrisSession : IDisposable
     private RecruitmentState state = RecruitmentState.Unknown;
     private Recruitment? recruitment;
     private IReadOnlyList<LedRecruitment> recruitments = [];
+    private IReadOnlyList<ReopenableRecruitment> reopenable = [];
+    private ActionStatus reopen = ActionStatus.Idle;
     // The recruitment the leader said their party is for, before its start or listing says so.
     private Guid? chosenForParty;
     private bool loggedIn;
@@ -242,6 +246,8 @@ internal sealed class TenebrisSession : IDisposable
                 MeError = shared.MeError,
                 MeBusy = shared.MeBusy,
                 Recruitments = shared.Recruitments,
+                Reopenable = shared.Reopenable,
+                Reopen = shared.Reopen,
                 Create = shared.Create,
                 Lookup = shared.Lookup,
                 Join = shared.Join,
@@ -257,10 +263,10 @@ internal sealed class TenebrisSession : IDisposable
         {
             return new SessionSnapshot(
                 this.me, this.meError, this.meBusy,
-                this.state, this.recruitment, this.recruitments, this.error,
+                this.state, this.recruitment, this.recruitments, this.reopenable, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt, isLive,
                 this.poller.IsRefreshing, new Dictionary<int, bool>(this.deciding), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
-                this.held, this.slots, this.close, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
+                this.held, this.slots, this.close, this.reopen, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
 
@@ -377,6 +383,7 @@ internal sealed class TenebrisSession : IDisposable
             this.state = RecruitmentState.Unknown;
             this.recruitment = null;
             this.recruitments = [];
+            this.reopenable = [];
             this.chosenForParty = null;
             this.knownPending = null;
         }
@@ -521,7 +528,7 @@ internal sealed class TenebrisSession : IDisposable
         }
 
         this.poller.SeedNoneOpen();
-        this.party?.LoadRecruitments();
+        (this.party ?? this).LoadRecruitments();
         if (others)
         {
             this.poller.Poke();
@@ -587,6 +594,7 @@ internal sealed class TenebrisSession : IDisposable
                     if (connection == this.config.GetConnection())
                     {
                         this.recruitments = led.Recruitments;
+                        this.reopenable = led.Reopenable;
                     }
                 }
             }
@@ -658,7 +666,7 @@ internal sealed class TenebrisSession : IDisposable
                 await this.api.CloseRecruitmentAsync(connection, id, this.cts.Token).ConfigureAwait(false);
                 var others = this.MoveOn(id);
                 var message = automatic
-                    ? $"Your party is full, so \"{title}\" is closed on pfsear.ch. Open a new one any time."
+                    ? $"Your party is full, so \"{title}\" is closed on pfsear.ch. You can open it again for 3 hours."
                     : $"\"{title}\" is closed on pfsear.ch.";
                 lock (this.gate)
                 {
@@ -702,6 +710,61 @@ internal sealed class TenebrisSession : IDisposable
                 {
                     this.close = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
                 }
+            }
+        });
+    }
+
+    /// <summary><c>POST /api/plugin/recruitments/{id}/reopen</c>, on the leader's click. On 200 it's followed straight away, as one just opened is.</summary>
+    public void ReopenRecruitment(ReopenableRecruitment closed)
+    {
+        if (this.party != null)
+        {
+            this.party.ReopenRecruitment(closed);
+            return;
+        }
+
+        lock (this.gate)
+        {
+            if (this.reopen.Busy)
+            {
+                return;
+            }
+
+            this.reopen = new ActionStatus(true, null, false);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            var outcome = ActionStatus.Idle;
+            try
+            {
+                var result = await this.api.ReopenRecruitmentAsync(connection, closed.Id, this.cts.Token).ConfigureAwait(false);
+                this.Follow(result);
+                this.log.Information($"Opened recruitment {closed.Id} \"{closed.Title}\" again.");
+            }
+            catch (TenebrisApiException e)
+            {
+                outcome = new ActionStatus(false, e.Message, true);
+                if (e.Kind == TenebrisErrorKind.Conflict)
+                {
+                    // Open again already, too late, or another is on: the next check tells which.
+                    this.poller.Select(null);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Opening a recruitment again failed unexpectedly");
+                outcome = new ActionStatus(false, $"Unexpected error: {e.Message}", true);
+            }
+
+            lock (this.gate)
+            {
+                this.reopen = outcome;
             }
         });
     }
@@ -1921,6 +1984,7 @@ internal sealed class TenebrisSession : IDisposable
                 this.state = RecruitmentState.NoneOpen;
                 this.recruitment = null;
                 this.recruitments = [];
+                this.reopenable = [];
                 this.knownPending = null;
                 this.knownPendingRecruitmentId = Guid.Empty;
                 this.party?.LoadRecruitments();

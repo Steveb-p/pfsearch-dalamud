@@ -32,6 +32,37 @@ public class LedRecruitmentsTests
     }
 
     [Fact]
+    public async Task TheLastOneClosedCanBeOpenedAgainUntilItsTooLate()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """
+            { "recruitments": [], "reopenable": [
+              { "id": "0198c0de-0000-7000-8000-000000000001", "title": "Closed last", "duty": null, "closedAt": "2026-12-24T17:00:00+00:00", "reopenableUntil": "2026-12-24T20:00:00+00:00" },
+              { "id": "0198c0de-0000-7000-8000-000000000002", "title": "Before", "duty": null, "closedAt": "2026-12-24T16:00:00+00:00", "reopenableUntil": "2026-12-24T19:00:00+00:00" }
+            ] }
+            """);
+
+        var reopenable = (await new TenebrisApiClient(handler, "test").GetLedRecruitmentsAsync(new TenebrisConnection("https://tenebris.example.com", "secret-token"), CancellationToken.None)).Reopenable;
+
+        Assert.Equal("Closed last", ReopenableRecruitment.Last(reopenable, Now)?.Title);
+        Assert.Null(ReopenableRecruitment.Last(reopenable, Now.AddHours(2)));
+        Assert.Null(ReopenableRecruitment.Last([], Now));
+    }
+
+    [Fact]
+    public async Task OpeningOneAgainPostsWithoutABodyAndReturnsIt()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
+
+        var result = await new TenebrisApiClient(handler, "test").ReopenRecruitmentAsync(new TenebrisConnection("https://tenebris.example.com", "secret-token"), TestData.RecruitmentId, CancellationToken.None);
+
+        Assert.Equal(TestData.RecruitmentId, result.Recruitment.Id);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal($"https://tenebris.example.com/api/plugin/recruitments/{TestData.RecruitmentId}/reopen", request.RequestUri!.ToString());
+        Assert.Equal("", handler.Bodies[0].Body);
+    }
+
+    [Fact]
     public void ARecruitmentIsOnOnceItsStartHasComeOrItFillsAListing()
     {
         Assert.True(new Recruitment().IsOn(Now));

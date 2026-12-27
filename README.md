@@ -141,12 +141,14 @@ title bar), and a debug window opened from there.
 - **Update pfsear.ch from the game** (or `/pfsearch sync`): see below. `/pfsearch panel` detaches the compact panel (see
   below).
 - **Close recruitment…** (main window and compact panel) asks first, then closes it on pfsear.ch
-  (`POST /api/plugin/recruitment/close`): nobody can register any more, and the plugin shows your next one, or none open. You can open
-  a new one any time.
+  (`POST /api/plugin/recruitment/close`): nobody can register any more, and the plugin shows your next one, or none open.
+- **Open it again**, with none open: opens the last one closed again, by hand or by itself, for 3 hours after
+  (`POST /api/plugin/recruitments/{id}/reopen`). It keeps its link, slots and registrations. If your listing changed
+  meanwhile, the usual comparison says so. pfsear.ch refuses it while a leader of it has another one on now.
 - **Close it once my party is full** (Settings, **Behaviour**, on by default): once your party fills up to 8 while the
   recruitment is open, and stays full for 10 s, the plugin closes it on pfsear.ch and notifies you. Only a party with
   an accepted member (the leader included) or an occupant in it counts, so a co-leader's own unrelated party doesn't;
-  a party that was already full when the recruitment was opened doesn't either, and it happens once per recruitment.
+  a party that was already full when the recruitment was opened doesn't either, and it happens once each time it's opened.
 - **On another of your characters**: a recruitment for one of them isn't compared with the party of the one you're on.
   With your listing up, **Open one for …** drafts one for this character; opening that draft closes the other, and
   nothing happens until then. One with an earliest start leaves the other open. A recruitment where the character you're
@@ -792,7 +794,7 @@ Check, roughly in this order:
     then every interval, or every 5 minutes once it says "live"; untick it: "live" or "Next check in" should go and the
     checks stop.
 46. **Close**: **Close recruitment…**, then Cancel: nothing changes; then **Close it**: the website should show it
-    closed and the plugin "… is closed on pfsear.ch." With a pfsear.ch server that doesn't have the endpoint yet, it should say
+    closed and the plugin "… is closed on pfsear.ch." Then **Open it again**: the same link should show it open. With a pfsear.ch server that doesn't have the endpoint yet, it should say
     to close it on the website.
 47. **Full party closes it**: with a recruitment open and 7 in the party, have the 8th join: after about 10 s the
     plugin should notify "Recruitment closed" and show none open. Have someone leave and rejoin within 10 s first: the

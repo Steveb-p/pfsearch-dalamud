@@ -29,6 +29,13 @@ public sealed class FullPartyRule
         if (openRecruitment is not { } id)
         {
             this.fullIn = null;
+            if (this.closedFor != null)
+            {
+                // Opened again later, it closes only once a party with room fills up again.
+                this.closedFor = null;
+                this.hadRoomIn = null;
+            }
+
             return false;
         }
 

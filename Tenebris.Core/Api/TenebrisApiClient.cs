@@ -265,6 +265,13 @@ public sealed partial class TenebrisApiClient : IDisposable
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary><c>POST /api/plugin/recruitments/{id}/reopen</c>: opens a closed one again; 409 when it's too late or they lead another.</summary>
+    public async Task<RecruitmentWithETag> ReopenRecruitmentAsync(TenebrisConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Post, $"/api/plugin/recruitments/{recruitmentId:D}/reopen", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// <c>POST /api/plugin/recruitment/listing</c>: records the listing the open recruitment fills now, once its owner
     /// posted it again. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on

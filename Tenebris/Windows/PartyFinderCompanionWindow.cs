@@ -401,7 +401,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
 
     private void DrawNoRecruitment(SessionSnapshot snapshot)
     {
-        RecruitmentPanels.DrawClosed(snapshot);
+        this.panels.DrawClosed(snapshot);
         if (snapshot.Recruitment == null)
         {
             ImGui.TextUnformatted("No open recruitment.");

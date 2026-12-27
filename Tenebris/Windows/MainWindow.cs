@@ -758,7 +758,7 @@ internal sealed class MainWindow : Window
     /// <summary>With no recruitment open: a way to open one, from the listing or on the website.</summary>
     private void DrawNoRecruitment(SessionSnapshot snapshot)
     {
-        RecruitmentPanels.DrawClosed(snapshot);
+        this.Panels.DrawClosed(snapshot);
         var source = this.Panels.DraftSource();
         var line = ImGui.GetTextLineHeightWithSpacing();
         var block = (line * 1.4f) + (line * 2) + ImGui.GetFrameHeightWithSpacing() + line + (ImGui.GetStyle().ItemSpacing.Y * 4);

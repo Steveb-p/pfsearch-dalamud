@@ -45,6 +45,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `settings.png`: the Settings window's three tabs.
 - `debug.png`: the debug window.
 - `none.png`: the main window with no recruitment open.
+- `reopen.png`: the same just after closing one, with the button that opens it again (its tooltip shown).
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.

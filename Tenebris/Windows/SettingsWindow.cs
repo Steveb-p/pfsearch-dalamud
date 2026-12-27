@@ -197,7 +197,7 @@ internal sealed class SettingsWindow : Window
             this.saveConfig();
         }
 
-        UiKit.Tooltip($"After the party has been at {FullPartyRule.FullParty} for {FullPartyRule.Settle.TotalSeconds:0} s; it tells you. You can open a new one any time.");
+        UiKit.Tooltip($"After the party has been at {FullPartyRule.FullParty} for {FullPartyRule.Settle.TotalSeconds:0} s; it tells you. You can open it again for 3 hours.");
 
         UiKit.Section("Tell me about registrations and needed changes");
         var toast = this.config.NotifyToast;
