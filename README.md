@@ -105,7 +105,7 @@ something is: your listing differs from the recruitment (with **Apply to Party F
 **Update pfsear.ch instead** to change the recruitment, as only you know which one is right), or pfsear.ch is behind the
 game (with **Update pfsear.ch**). While neither is, the line at the bottom says they match, and **…** beside it still
 offers both. The rest has its own windows: **Friends and parties** (the button at the top), **Settings** (the cog in the
-title bar), and a debug window opened from there.
+title bar), and a debug window opened from there or with `/pfsearch debug`.
 
 - **Recruitment**: the open recruitment's title, duty, earliest start (if any), when it closes by itself (hover those for
   its notes), and a

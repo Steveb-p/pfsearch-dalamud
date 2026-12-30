@@ -45,6 +45,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyFinderCompanionWindow companionWindow;
     private readonly PeopleWindow peopleWindow;
     private readonly SettingsWindow settingsWindow;
+    private readonly DebugWindow debugWindow;
     private readonly ListImportSession listImport;
     private readonly ShareableCharacterSearch shareable;
     private readonly FriendListMenu friendListMenu;
@@ -165,7 +166,7 @@ public sealed class Plugin : IDalamudPlugin
         var friendListRows = new FriendListRows(gameGui, gameData);
         this.friendListMenu = new FriendListMenu(this.config, this.listImport, this.notifications, contextMenu, gameData, log);
         this.friendListMarker = new FriendListMarker(this.config, this.listImport, this.friendListMenu, friendListRows, log);
-        var debugWindow = new DebugWindow(
+        this.debugWindow = new DebugWindow(
             this.config,
             this.SaveConfig,
             this.session,
@@ -179,8 +180,8 @@ public sealed class Plugin : IDalamudPlugin
             draftFactory,
             this.listingBrowser,
             friendListRows);
-        this.windowSystem.AddWindow(debugWindow);
-        this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, this.listingBrowser) { OpenDebug = debugWindow.Show };
+        this.windowSystem.AddWindow(this.debugWindow);
+        this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, this.listingBrowser) { OpenDebug = this.debugWindow.Show };
         this.windowSystem.AddWindow(this.settingsWindow);
         this.mainWindow.OpenSettings = this.settingsWindow.Show;
         var recruitmentsWindow = new RecruitmentsWindow(this.config, this.session, () =>
@@ -207,7 +208,8 @@ public sealed class Plugin : IDalamudPlugin
                           + "\"/pfsearch parties\" opens your saved parties. "
                           + "\"/pfsearch friends\" and \"/pfsearch blacklist\" add characters from that list in the game to yours on pfsear.ch. "
                           + "\"/pfsearch panel\" detaches the compact panel from the Party Finder windows, or puts it back. "
-                          + "\"/pfsearch callin\" shows who \"Call everyone in\" would message, to confirm.",
+                          + "\"/pfsearch callin\" shows who \"Call everyone in\" would message, to confirm. "
+                          + "\"/pfsearch debug\" opens the debug window.",
         });
 
         pluginInterface.UiBuilder.Draw += this.listingIndicator.Draw;
@@ -300,6 +302,12 @@ public sealed class Plugin : IDalamudPlugin
         if (string.Equals(args.Trim(), "settings", StringComparison.OrdinalIgnoreCase))
         {
             this.settingsWindow.Show();
+            return;
+        }
+
+        if (string.Equals(args.Trim(), "debug", StringComparison.OrdinalIgnoreCase))
+        {
+            this.debugWindow.Show();
             return;
         }
 
