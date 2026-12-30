@@ -153,6 +153,12 @@
   .friendlist .w { color: #c9cdd1; font-size: 12px; }
   .friendlist .dot { width: 9px; height: 9px; border-radius: 50%; margin-left: 4px; }
   .friendlist .badge { position: absolute; left: -17px; top: 8px; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,.75); display: grid; place-items: center; font-size: 8px; color: #fff; background: var(--accept); }
+  .friendlist .badge.wait { background: var(--muted); }
+  .friendlist .badge.problem { background: #6a2a2a; }
+  .gamemenu { position: absolute; left: 150px; top: 22px; z-index: 5; width: 240px; padding: 6px 4px; background: #33363b; border: 1px solid #7d7a6c; border-radius: 6px; font-size: 13px; color: #e8e8e8; }
+  .gamemenu div { padding: 3px 12px; border-radius: 3px; }
+  .gamemenu .on { background: rgba(255,214,120,.28); }
+  .gamemenu .p { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 5px; border-radius: 3px; background: #c8574e; color: #fff; font-size: 10px; font-weight: bold; }
   /* What needs attention, and the job tiles of the saved parties. */
   .attn { background: color-mix(in srgb, var(--orange) 9%, transparent); border: 1px solid color-mix(in srgb, var(--orange) 35%, transparent); border-radius: 4px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
   .attn .item { display: flex; gap: 12px; align-items: flex-start; }
@@ -856,13 +862,16 @@ const imported = () => `<div class="framed" style="background:color-mix(in srgb,
 
 const withStandings = standings => FRIENDS.map(f => ({ ...f, on: false, standing: standings[f.name] || f.standing }));
 
-function gameFriendList() {
-  const row = (f, i) => `<div class="friend">${f.standing === "friend" ? `<span class="badge" ${i === 1 ? 'id="badge"' : ""}>${fa("check")}</span>` : ""}
+function gameFriendList(standings, menuOn, entry = "Add to pfsear.ch friends") {
+  const BADGES = { friend: ["", "check"], waiting: ["wait", "hourglass-half"], problem: ["problem", "exclamation"] };
+  const badge = standing => BADGES[standing] ? `<span class="badge ${BADGES[standing][0]}" id="badge-${standing}">${fa(BADGES[standing][1])}</span>` : "";
+  const menu = `<div class="gamemenu"><div>Send Tell</div><div>Invite to Party</div><div>View Search Info</div><div class="on" id="quick-add"><span class="p">P</span>${entry}</div></div>`;
+  const row = (f, i) => `<div class="friend">${badge(f.standing)}${f.name === menuOn ? menu : ""}
     <span class="dot" style="background:${i % 3 ? "#6b7176" : "#5fe0a6"}"></span><span class="n">${esc(f.name)}</span><span class="w">${esc(f.world)}</span></div>`;
   return `<div class="pfwin friendlist"><span class="close">✕</span>
     <div class="leader" style="margin-bottom:10px">Friend List</div>
-    ${withStandings({ "Isolde Wren": "friend", "Luna Starfall": "friend" }).slice(0, 9).map(row).join("")}
-    <div class="note">The game's Friend List, approximated for this mockup: only the round badges are the plugin's.</div></div>`;
+    ${withStandings({ "Isolde Wren": "friend", "Luna Starfall": "friend", ...standings }).slice(0, 9).map(row).join("")}
+    <div class="note">The game's Friend List, approximated for this mockup: only the round badges${menuOn ? " and the menu's last entry" : ""} are the plugin's.</div></div>`;
 }
 
 // ---- Settings ------------------------------------------------------------------------------------------------------
@@ -1158,8 +1167,16 @@ switch (shot) {
     stage.innerHTML = importWindow(300, `<span class="yellow wrap">Open the game's Blacklist to see it here.</span><span class="grey wrap">Keep this window open meanwhile: the plugin reads the names and home worlds off the game's Blacklist window.</span><div class="row">${btn("Open Blacklist", "primary")}</div>`, "blacklist");
     break;
   case "friend-list":
-    stage.innerHTML = gameFriendList();
-    document.fonts.ready.then(() => tipBelow("badge", "On your friend list on pfsear.ch"));
+  case "friend-list-remove":
+    stage.innerHTML = shot === "friend-list" ? gameFriendList({ "Bram Ashford": "waiting" }, "Corin Hale") : gameFriendList({}, "Avis Nim", "Remove from pfsear.ch friends");
+    document.fonts.ready.then(() => {
+      const r = document.getElementById("quick-add").getBoundingClientRect();
+      cursorAt(r.left + 215, r.top + 12);
+    });
+    break;
+  case "friend-list-problem":
+    stage.innerHTML = gameFriendList({ "Bram Ashford": "friend", "Corin Hale": "problem" });
+    document.fonts.ready.then(() => tipBelow("badge-problem", "Not added to your friend list on pfsear.ch.\nThe Lodestone has none, or several, by that name and world."));
     break;
   case "compact":
     stage.innerHTML = listingWindow() + compactPanel();

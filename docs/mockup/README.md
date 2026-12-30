@@ -72,7 +72,10 @@ Screenshots of the plugin's windows drawn outside the game:
 - `friends-empty.png`: the same before the game has loaded the friend list.
 - `blacklist.png`, `blacklist-empty.png`: its Blacklist tab, and that before the game's Blacklist window was open.
 - `blacklist-remove.png`: taking someone off the blacklist, asked first in the popup of their ×.
-- `friend-list.png`: the game's Friend List, approximated, with the badges on those on the friend list on pfsear.ch.
+- `friend-list.png`: the game's Friend List, approximated, with the badges on those on the friend list on pfsear.ch
+  and on one being added, and the right-click menu that adds another.
+- `friend-list-remove.png`: the same for someone on it, to take them off.
+- `friend-list-problem.png`: the same with one who couldn't be added, and why in the badge's tooltip.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
 does (`JobIconSet`). The windows follow Dalamud's default style as it looks in game, with the plugin's own colours (`UiKit`), and the

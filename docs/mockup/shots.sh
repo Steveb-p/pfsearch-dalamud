@@ -54,6 +54,8 @@ job 760,800
 compact-job 1340,640
 pf-list 720,520
 friend-list 520,440
+friend-list-remove 520,440
+friend-list-problem 520,440
 open-ask 760,682
 open-audience 760,840
 open-replace 760,682

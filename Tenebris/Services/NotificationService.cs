@@ -27,6 +27,9 @@ internal sealed class NotificationService(INotificationManager notificationManag
                 {
                     Title = item.Title,
                     Content = item.Message,
+
+                    // Collapsed, a toast would show the message without its title, among those of other plugins.
+                    MinimizedText = $"{item.Title}: {item.Message}",
                     Type = item.Type,
                 });
             }

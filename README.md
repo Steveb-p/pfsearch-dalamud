@@ -395,6 +395,14 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
 - **Friend List marks**: a badge beside each friend in the game's Friend List who's on your friend list on pfsear.ch.
   Opening the Friend List loads your lists from pfsear.ch (at most once a minute); nothing about your friends is sent.
   Turn it off in Settings.
+- **Adding or removing a friend from the game's Friend List**: right-click them there and pick **Add to pfsear.ch friends**. Only then
+  are that friend's name and home world sent (`POST /api/plugin/character-lists/friends/import`, with them alone). Their
+  badge is an hourglass until pfsear.ch has found them, then the check; a red one says on hover why they weren't added.
+  A toast or your chat log, as picked in Settings, says when they're added or why not. pfsear.ch runs one import into the list at a time: those added meanwhile
+  wait in the plugin and go together in the next one, so they're lost if the game closes first. Someone on your friend
+  list there has **Remove from pfsear.ch friends** instead (`POST /api/plugin/character-lists/characters/…/remove`), which
+  takes them off it with your note on them, once no import runs; they stay your friend in the game. For someone on your
+  blacklist there the entry only says so.
 - **Setting the listing up for a saved party**: with no recruitment open, the compact panel beside **Recruitment
   Criteria** (yours, as the party's leader or alone) offers **Set the seats up for a saved party**. Pick one, untick
   who isn't coming (**Open to anyone** or **Kept for a guest**, as above, for their seat), and it lists the seats of an 8-seat duty: your party where the game seats it, a seat omitted for
@@ -869,6 +877,13 @@ Check, roughly in this order:
     every Party Finder window closed since before they joined. Repeat with someone who
     has a pending registration (accepted), with **Auto-refresh** off, and with the listing differing from the
     recruitment (no update; "out of date" about 35 s later).
+65. **Adding and removing from the Friend List**: right-click a friend without a badge and pick **Add to pfsear.ch friends**: an
+    hourglass, then the check and a notification naming them, and the website lists them. Add three more in quick succession, close the Friend List and
+    open it again after about 15 s: all have the check. A friend with the check has **Remove from pfsear.ch friends**
+    instead: the check goes, a notification says so, and they stay in the game's list. One on your pfsear.ch
+    blacklist has it greyed out. Start an import of several in **Friends and parties** and add someone during it: they get
+    the hourglass, and the check after it's done. Offline, a toast or the chat log says why, and the badge turns red.
+    Other right-click menus (chat, party list, Player Search) shouldn't have the entry.
 
 ## Troubleshooting
 

@@ -255,7 +255,7 @@ internal sealed class SettingsWindow : Window
             this.saveConfig();
         }
 
-        UiKit.Tooltip("A badge beside each of them in the game's Friend List. Nothing about your friends is sent for it.");
+        UiKit.Tooltip("A badge beside each of them in the game's Friend List. Nothing about your friends is sent for it.\nRight-click someone there to add or remove them.");
 
         UiKit.Section("Compact panel");
         var companion = this.config.ShowNextToPartyFinder;

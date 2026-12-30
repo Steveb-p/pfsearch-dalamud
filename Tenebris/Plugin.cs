@@ -47,6 +47,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly SettingsWindow settingsWindow;
     private readonly ListImportSession listImport;
     private readonly ShareableCharacterSearch shareable;
+    private readonly FriendListMenu friendListMenu;
     private readonly FriendListMarker friendListMarker;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
     private readonly GameSync gameSync;
@@ -76,7 +77,8 @@ public sealed class Plugin : IDalamudPlugin
         IGameInteropProvider gameInterop,
         IDataManager dataManager,
         IPartyFinderGui partyFinderGui,
-        ITextureProvider textureProvider)
+        ITextureProvider textureProvider,
+        IContextMenu contextMenu)
     {
         this.pluginInterface = pluginInterface;
         this.commandManager = commandManager;
@@ -160,7 +162,8 @@ public sealed class Plugin : IDalamudPlugin
             new CharacterListsPanel(this.session, this.listImport, friendListReader, new BlacklistReader(playerState)));
         this.windowSystem.AddWindow(this.peopleWindow);
         var friendListRows = new FriendListRows(gameGui, gameData);
-        this.friendListMarker = new FriendListMarker(this.config, this.listImport, friendListRows, log);
+        this.friendListMenu = new FriendListMenu(this.config, this.listImport, this.notifications, contextMenu, gameData, log);
+        this.friendListMarker = new FriendListMarker(this.config, this.listImport, this.friendListMenu, friendListRows, log);
         var debugWindow = new DebugWindow(
             this.config,
             this.SaveConfig,
@@ -233,6 +236,7 @@ public sealed class Plugin : IDalamudPlugin
         this.ownListing.Dispose();
         this.criteriaWatcher.Dispose();
         this.applier.Dispose();
+        this.friendListMenu.Dispose();
         this.listImport.Dispose();
         this.shareable.Dispose();
         this.session.Dispose();
@@ -352,6 +356,7 @@ public sealed class Plugin : IDalamudPlugin
         this.joinSync.Update();
         this.fullPartyCloser.Update();
         this.listingBrowser.Update();
+        this.friendListMenu.Update();
         this.notifications.Drain();
     }
 
