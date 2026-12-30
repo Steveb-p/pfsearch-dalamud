@@ -15,7 +15,7 @@ public class HoldFriendTests
     public void OffersFriendsOfBothListsOnceByName()
     {
         var friends = HoldFriends.Of(
-            [new ListedCharacter("luna starfall", "Phoenix", "1"), new ListedCharacter("Zoe Arc", "Odin", "2")],
+            Listed(new("luna starfall", "Phoenix", "1"), new("Zoe Arc", "Odin", "2")),
             [new GameCharacter("Luna Starfall", "Phoenix"), new GameCharacter("Avis Nim", "Shiva"), new GameCharacter("Avis Nim", "Odin")],
             []);
 
@@ -29,7 +29,7 @@ public class HoldFriendTests
     {
         ListedCharacter[] listed = [new("Old Entry", null, "1"), new("Older Entry", null, "2")];
 
-        var friends = HoldFriends.Of(listed, [new GameCharacter("Old Entry", "Odin")], []);
+        var friends = HoldFriends.Of(Listed(listed), [new GameCharacter("Old Entry", "Odin")], []);
 
         Assert.Equal([("Old Entry", "Odin"), ("Older Entry", null)], friends.Select(f => (f.Name, f.World)));
     }
@@ -43,7 +43,7 @@ public class HoldFriendTests
             new() { Name = "Alts", Members = [Member("luna starfall", null, "WHM", "SCH"), Member("My Alt", "Odin", "DRK") with { You = true }] },
         ];
 
-        var friends = HoldFriends.Of([], [new GameCharacter("Luna Starfall", "Phoenix"), new GameCharacter("Bram Ashford", "Lich")], parties);
+        var friends = HoldFriends.Of(Listed(), [new GameCharacter("Luna Starfall", "Phoenix"), new GameCharacter("Bram Ashford", "Lich")], parties);
 
         Assert.Equal(["Luna Starfall", "Bram Ashford"], friends.Select(f => f.Name));
         Assert.Equal(["SGE", "WHM", "SCH"], friends[0].Jobs);
@@ -56,7 +56,7 @@ public class HoldFriendTests
     public void PutsTheSavedPartiesFirstThenPfsearchThenTheGame()
     {
         var friends = HoldFriends.Of(
-            [new ListedCharacter("Avis Nim", "Shiva", "1"), new ListedCharacter("Zoe Arc", "Odin", "2")],
+            Listed(new("Avis Nim", "Shiva", "1"), new("Zoe Arc", "Odin", "2")),
             [new GameCharacter("Ann Smith", "Odin"), new GameCharacter("Avis Nim", "Shiva"), new GameCharacter("Zoe Arc", "Odin")],
             [new SavedParty { Members = [Member("Zoe Arc", null, "WAR"), Member("Not A Friend", "Lich", "WAR")] }]);
 
@@ -98,7 +98,7 @@ public class HoldFriendTests
         };
 
         var picks = HoldFriends.QuickPicks(
-            HoldFriends.Of([new ListedCharacter("Only Listed", "Odin", "1")], [], parties), recruitment, slot, slot.AcceptedJobs, [new PartyMember("In Party", "Odin", "WAR")]);
+            HoldFriends.Of(Listed(new ListedCharacter("Only Listed", "Odin", "1")), [], parties), recruitment, slot, slot.AcceptedJobs, [new PartyMember("In Party", "Odin", "WAR")]);
 
         Assert.Equal(["On Spot", "Rather Tank", "Rather Healer"], picks.Select(f => f.Name));
     }
@@ -111,6 +111,23 @@ public class HoldFriendTests
     [InlineData("luna lich", 0)]
     public void SearchesNamesAndWorlds(string search, int found)
         => Assert.Equal(found, HoldFriends.Matching([Bram, Luna], search).Count);
+
+    [Fact]
+    public void KnowsTheirGroupsAndNoteAndFindsThemByGroup()
+    {
+        var lists = new CharacterLists
+        {
+            Friends = [new("Luna Starfall", "Phoenix", "1") { Note = "Heals.", Groups = [7, 3] }, new("Bram Ashford", "Lich", "2")],
+            Groups = [new(3, "Learning raids"), new(7, "Static")],
+        };
+
+        var friends = HoldFriends.Of(lists, [], [new SavedParty { Members = [Member("luna starfall", null, "SGE")] }]);
+
+        var luna = Assert.Single(HoldFriends.Matching(friends, "raids"));
+        Assert.Equal(["Learning raids", "Static"], luna.Groups);
+        Assert.Equal("Heals.", luna.Note);
+        Assert.Empty(friends.Single(f => f.Name == "Bram Ashford").Groups);
+    }
 
     [Fact]
     public void FindsTheOtherSlotAFriendHas()
@@ -262,6 +279,8 @@ public class HoldFriendTests
 
         Assert.Equal(all ? ["WHM", "AST"] : ["WHM"], draft.Jobs);
     }
+
+    private static CharacterLists Listed(params ListedCharacter[] friends) => new() { Friends = friends };
 
     private static SavedPartyMember Member(string? name, string? world, params string[] jobs) => new() { Name = name, World = world, Jobs = jobs };
 }

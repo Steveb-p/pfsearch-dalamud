@@ -392,6 +392,13 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   Friends are read from the game's memory: when there are none, open the friend list in the game first, as the plugin
   doesn't request it from the game server. The blacklist is read off the game's Blacklist window, so open that with the
   Blacklist tab open; the notes in it aren't read. **Open Friend List** and **Open Blacklist** on the tabs open them.
+- **Notes and groups**: what you wrote about someone on pfsear.ch and the groups you put them in, which only you see. Under
+  their name on the tabs above, in the tooltip of their Friend List badge (a page instead of the check when there's a
+  note), beside your friends when holding a slot, and as an icon by the name of someone registered whom you have a note
+  on. The buttons on top of the **Friend list** tab show one group: its note and everyone in it, on the game's friend
+  list or not. They're only shown: **Edit groups and notes** there opens the website, and the button at the other end
+  loads them again. They come with your lists (`GET /api/plugin/character-lists`), which a new registration loads too,
+  at most once a minute.
 - **Friend List marks**: a badge beside each friend in the game's Friend List who's on your friend list on pfsear.ch.
   Opening the Friend List loads your lists from pfsear.ch (at most once a minute); nothing about your friends is sent.
   Turn it off in Settings.
@@ -419,7 +426,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   (or, for held and vacate, not held), 422 for jobs the slot doesn't take; a 404 says the pfsear.ch doesn't have them
   yet. Someone a sync found in the party stays so while their name and world don't change.
 - **Holding a slot for a friend**: that popup, for an open slot and a held one alike, lists your friends to click,
-  searched by name or world: your saved parties' members first (those who play the slot's jobs on top), then your friend
+  searched by name, world or group: your saved parties' members first (those who play the slot's jobs on top), then your friend
   list on pfsear.ch, then those who have another slot of the recruitment, who can't be picked. The last row adds the
   friends who are only on the game's friend list, or opens it while the game hasn't loaded it. For anyone else, type
   their name, with `@World` if you know it, and click **Hold it for "…"**. Under the list is who it would be held for,
@@ -884,6 +891,13 @@ Check, roughly in this order:
     blacklist has it greyed out. Start an import of several in **Friends and parties** and add someone during it: they get
     the hourglass, and the check after it's done. Offline, a toast or the chat log says why, and the badge turns red.
     Other right-click menus (chat, party list, Player Search) shouldn't have the entry.
+66. **Notes and groups**: on the website, write a note with several lines and a `%` on a friend, put them in two groups,
+    and write one on somebody blacklisted. In game, the friend's badge is a page with both in its tooltip, also when they're in one
+    of the game's friend groups (♣, ▲) and after scrolling, and
+    **Friends and parties** has them under the names on both tabs, a long note cut with "…" and whole in its tooltip.
+    Pick a group: its members, one who isn't on the game's friend list among them, and its note. Change something with
+    **Edit groups and notes**, then press the reload button. Hold a slot and search for a group's name. Have the friend
+    register: the icon by their name shows the note, in the main window and the compact panel.
 
 ## Troubleshooting
 

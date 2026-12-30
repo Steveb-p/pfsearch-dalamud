@@ -21,7 +21,8 @@ internal sealed record FriendListRow(GameCharacter Friend, Vector2 Left, float S
 /// <remarks>
 /// Rows are a pool the list recycles as it scrolls, so a row's own <c>ListItemIndex</c> says which friend it shows: the
 /// index for <c>InfoProxyFriendList.GetEntry</c>, which follows the window's order and group filter.
-/// TODO(in-game): confirm with "Dump Friend List rows": scrolled, sorted, with a group filter, and with abbreviated names.
+/// <c>ItemRendererList</c> has an entry for every friend, and they share the few rows in the pool; a spare row stays visible on top of another.
+/// TODO(in-game): confirm with "Dump Friend List rows": sorted, with a group filter, and with abbreviated names.
 /// </remarks>
 internal sealed unsafe class FriendListRows(IGameGui gameGui, GameLookups gameData)
 {
@@ -62,10 +63,14 @@ internal sealed unsafe class FriendListRows(IGameGui gameGui, GameLookups gameDa
         var scale = unit->Scale;
         var (listMin, listMax) = Bounds(&list->OwnerNode->AtkResNode, scale);
         dump?.Add($"length={list->ListLength} renderers={list->AllocatedItemRendererListLength} friends={proxy->GetEntryCount()} filter={proxy->FilterGroup} scale={scale} at {listMin.X:0},{listMin.Y:0}-{listMax.X:0},{listMax.Y:0}");
+        var found = new List<(FriendListRow Row, RowPlace Place)>();
+        var places = new List<RowPlace>();
+        var rowHeight = 0f;
+        var seen = new HashSet<nint>();
         for (var i = 0; i < Math.Min(list->ListLength, list->AllocatedItemRendererListLength); i++)
         {
             var renderer = list->ItemRendererList[i].AtkComponentListItemRenderer;
-            if (renderer == null || renderer->OwnerNode == null || !IsShown(&renderer->OwnerNode->AtkResNode) || renderer->ListItemIndex < 0)
+            if (renderer == null || !seen.Add((nint)renderer) || renderer->OwnerNode == null || !IsShown(&renderer->OwnerNode->AtkResNode) || renderer->ListItemIndex < 0)
             {
                 continue;
             }
@@ -79,9 +84,29 @@ internal sealed unsafe class FriendListRows(IGameGui gameGui, GameLookups gameDa
             var covered = left.Y < listMin.Y || left.Y > listMax.Y || IsCovered(unit, left);
             var matches = RowName.IsIn(texts, name);
             dump?.Add($"  [{i}] row {renderer->ListItemIndex} -> '{name}': {(matches ? "match" : "NAME DIFFERS")}{(covered ? ", covered" : "")} at {min.X:0},{min.Y:0}-{max.X:0},{max.Y:0} texts: {string.Join(" | ", texts)}");
+            var place = new RowPlace(renderer->ListItemIndex, min.Y);
+            places.Add(place);
+            rowHeight = max.Y - min.Y;
             if (matches && !covered)
             {
-                rows.Add(new FriendListRow(new GameCharacter(name, gameData.WorldName(entry->HomeWorld)), left, scale));
+                found.Add((new FriendListRow(new GameCharacter(name, gameData.WorldName(entry->HomeWorld)), left, scale), place));
+            }
+        }
+
+        if (RowPlaces.FirstTop(places, rowHeight) is not { } firstTop)
+        {
+            return rows;
+        }
+
+        foreach (var (row, place) in found)
+        {
+            if (RowPlaces.IsInPlace(place, rowHeight, firstTop))
+            {
+                rows.Add(row);
+            }
+            else
+            {
+                dump?.Add($"  row {place.Item} -> '{row.Friend.Name}' is a spare one, out of its place.");
             }
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -12,7 +13,7 @@ namespace Tenebris.Windows;
 
 /// <summary>
 /// Marks the friends on the token owner's friend list on pfsear.ch in the game's Friend List: a badge beside the row,
-/// and another for those being added or removed, or who couldn't be added, from its right-click menu.
+/// with their groups and the note on them in its tooltip, and another for those being added or removed, or who couldn't be added, from its right-click menu.
 /// Drawn over the game and under the plugins' windows; the game's own nodes are left alone, and the badge takes no clicks.
 /// </summary>
 internal sealed class FriendListMarker(Configuration config, ListImportSession import, FriendListMenu menu, FriendListRows rows, IPluginLog log)
@@ -63,9 +64,10 @@ internal sealed class FriendListMarker(Configuration config, ListImportSession i
                 continue;
             }
 
+            var listed = mark.Kind == FriendMarkKind.Listed ? status.Lists?.Friends.FirstOrDefault(l => l.Is(row.Friend)) : null;
             var (icon, color, tooltip) = mark.Kind switch
             {
-                FriendMarkKind.Listed => (FontAwesomeIcon.Check, UiKit.AcceptButton, "On your friend list on pfsear.ch"),
+                FriendMarkKind.Listed => (string.IsNullOrEmpty(listed?.Note) ? FontAwesomeIcon.Check : FriendNotes.Icon, UiKit.AcceptButton, "On your friend list on pfsear.ch"),
                 FriendMarkKind.Waiting => (FontAwesomeIcon.HourglassHalf, UiKit.Muted, "Being added to your friend list on pfsear.ch"),
                 FriendMarkKind.Removing => (FontAwesomeIcon.HourglassHalf, UiKit.Muted, "Being taken off your friend list on pfsear.ch"),
                 _ => (FontAwesomeIcon.Exclamation, UiKit.DeclineButton, $"Not added to your friend list on pfsear.ch.\n{mark.Problem}"),
@@ -75,7 +77,7 @@ internal sealed class FriendListMarker(Configuration config, ListImportSession i
             DrawBadge(center, radius, icon, color);
             if (!ImGui.GetIO().WantCaptureMouse && Vector2.Distance(ImGui.GetMousePos(), center) <= radius)
             {
-                ImGui.SetTooltip(tooltip);
+                FriendNotes.Tooltip(tooltip, listed == null ? [] : status.Lists!.GroupNamesOf(listed), listed?.Note);
             }
         }
     }

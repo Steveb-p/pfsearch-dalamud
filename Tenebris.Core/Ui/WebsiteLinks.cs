@@ -18,6 +18,9 @@ public static class WebsiteLinks
     /// <summary>My parties, where saved parties are made and shared.</summary>
     public static string Parties(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/me/parties";
 
+    /// <summary>The friend list, on one of its groups: where groups and notes are changed.</summary>
+    public static string FriendGroup(string websiteBase, int groupId) => $"{websiteBase.Trim().TrimEnd('/')}/friend-list?group={groupId}";
+
     /// <summary>A recruitment's own page.</summary>
     public static string Recruitment(string websiteBase, Guid id) => websiteBase.Trim().TrimEnd('/') + "/recruitments/" + id;
 }

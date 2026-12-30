@@ -101,6 +101,8 @@ public class ListImportTests
     [Theory]
     [InlineData("Avis Nim", true)]
     [InlineData("avis nim \ue05d Shiva", true)]
+    [InlineData("♣Avis Nim", true)]
+    [InlineData("▲Avis Nimander", false)]
     [InlineData("Avis Nimander", false)]
     [InlineData("A. Nim", false)]
     public void FindsANameInARowOfTheGamesList(string text, bool found)
@@ -187,6 +189,38 @@ public class ListImportTests
 
         Assert.Equal(new ListedCharacter("Avis Nim", null, "1"), Assert.Single(lists.Friends));
         Assert.Null(await client.GetListImportAsync(Connection, CharacterList.Friends, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ReadsNotesAndGroups()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """
+            { "friends": [ { "name": "Avis Nim", "world": "Shiva", "lodestoneId": "1", "note": "Main tank.\nNot on Fridays.", "groups": [3, 5] },
+                           { "name": "Zoe Arc", "world": "Odin", "lodestoneId": "2", "note": null, "groups": [3] } ],
+              "blacklist": [ { "name": "Erahn Vae", "world": "Odin", "lodestoneId": "3", "note": "Left early.", "groups": [] } ],
+              "groups": [ { "id": 5, "name": "Raids", "note": null }, { "id": 3, "name": "Static", "note": "Tuesdays." }, { "id": 9, "name": "Unused", "note": null } ] }
+            """);
+        var client = new TenebrisApiClient(handler, "Tenebris-Tests/1.0");
+
+        var lists = await client.GetCharacterListsAsync(Connection, CancellationToken.None);
+
+        Assert.Equal("Main tank.\nNot on Fridays.", lists.Find(Avis)!.Note);
+        Assert.Equal(["Raids", "Static"], lists.GroupNamesOf(lists.Friends[0]));
+        Assert.Equal("Left early.", lists.Find(Erahn)!.Note);
+        Assert.Equal(new FriendGroup(3, "Static", "Tuesdays."), lists.Groups[1]);
+        Assert.Equal(["Avis Nim", "Zoe Arc"], lists.MembersOf(lists.Groups[1]).Select(f => f.Name));
+        Assert.Equal(["Zoe Arc"], lists.MembersOf(lists.Groups[1], "odin").Select(f => f.Name));
+        Assert.Empty(lists.MembersOf(lists.Groups[2]));
+    }
+
+    [Fact]
+    public void KeepsTheGroupsWhenSomeoneIsTakenOff()
+    {
+        var avis = new ListedCharacter("Avis Nim", "Shiva", "1") { Groups = [3] };
+        var lists = new CharacterLists { Friends = [avis], Groups = [new FriendGroup(3, "Static")] }.Without(avis);
+
+        Assert.Empty(lists.Friends);
+        Assert.Equal("Static", Assert.Single(lists.Groups).Name);
     }
 
     [Fact]

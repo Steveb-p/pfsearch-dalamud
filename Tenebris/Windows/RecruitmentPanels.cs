@@ -51,6 +51,7 @@ internal sealed class RecruitmentPanels(
     HoldForm holdForm,
     QuickHolds quickHolds,
     ShareableCharacterSearch shareable,
+    FriendNotes notes,
     IFontHandle titleFont)
 {
     private const float SlotPickerWidth = 190;
@@ -644,6 +645,8 @@ internal sealed class RecruitmentPanels(
                 ImGui.SetTooltip($"{registration.Character.NameWithWorld}, asked {UiText.Ago(registration.CreatedAt)}");
             }
 
+            notes.DrawFor(registration);
+
             if (recruitment.GetSlot(registration.Position)?.Label is { } label)
             {
                 ImGui.SameLine(0, 4 * UiKit.Scale);
@@ -694,6 +697,7 @@ internal sealed class RecruitmentPanels(
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             this.DrawMember(registration.Job, registration.Character.NameWithWorld, ImGuiColors.DalamudWhite, 22);
+            notes.DrawFor(registration);
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();

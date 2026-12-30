@@ -4,9 +4,12 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility.Raii;
+using Dalamud.Utility;
 using Tenebris.Core.Importing;
 using Tenebris.Core.Model;
+using Tenebris.Core.Ui;
 using Tenebris.Game;
 using Tenebris.Services;
 
@@ -14,12 +17,20 @@ namespace Tenebris.Windows;
 
 /// <summary>
 /// Picks characters on the logged-in character's friend list or blacklist to add to the same list on pfsear.ch, and
-/// takes those listed there off again. Nothing is sent before the player's click, and nothing changes in the game.
+/// takes those listed there off again. Also shows the player's groups there and their notes. Nothing is sent before the player's click, and nothing changes in the game.
 /// </summary>
 internal sealed class CharacterListsPanel
 {
     private static readonly TimeSpan ReadEvery = TimeSpan.FromSeconds(1);
 
+    // Where the world and the standing start in a row, of its width.
+    private const float WorldAt = 0.42f;
+    private const float StandingAt = 0.65f;
+
+    // How many rows of groups show before they scroll.
+    private const int GroupRowsShown = 3;
+
+    private readonly Configuration config;
     private readonly TenebrisSession session;
     private readonly ListImportSession import;
     private readonly FriendListReader friendList;
@@ -31,8 +42,9 @@ internal sealed class CharacterListsPanel
     private DateTimeOffset readAt;
     private (int Revision, Me? Me) shown = (-1, null);
 
-    public CharacterListsPanel(TenebrisSession session, ListImportSession import, FriendListReader friendList, BlacklistReader blacklist)
+    public CharacterListsPanel(Configuration config, TenebrisSession session, ListImportSession import, FriendListReader friendList, BlacklistReader blacklist)
     {
+        this.config = config;
         this.session = session;
         this.import = import;
         this.friendList = friendList;
@@ -57,6 +69,9 @@ internal sealed class CharacterListsPanel
         public string Search { get; set; } = "";
 
         public bool HideListed { get; set; }
+
+        /// <summary>The ID of the group whose members show instead of the game's list.</summary>
+        public int? Group { get; set; }
 
         public string People(int count) => (list, count) switch
         {
@@ -117,6 +132,16 @@ internal sealed class CharacterListsPanel
 
     private void DrawList(ListTab tab, ListImportStatus status)
     {
+        if (tab.List == CharacterList.Friends && status.Lists is { Groups.Count: > 0 } lists)
+        {
+            DrawGroupButtons(tab, lists);
+            if (lists.Groups.FirstOrDefault(g => g.Id == tab.Group) is { } group)
+            {
+                this.DrawGroup(tab, group, lists, status);
+                return;
+            }
+        }
+
         UiText.Wrapped(UiKit.Grey, $"Tick who to add to your {tab.Name} on pfsear.ch. Only the names and home worlds of those you tick are sent, when you press Import. Nothing changes in the game.");
         if (status.Lists == null)
         {
@@ -151,6 +176,150 @@ internal sealed class CharacterListsPanel
         }
 
         this.DrawCharacters(tab, status);
+    }
+
+    /// <summary>Everyone, and each group with how many are in it.</summary>
+    private static void DrawGroupButtons(ListTab tab, CharacterLists lists)
+    {
+        var buttons = lists.Groups.Select(g => (Id: (int?)g.Id, Label: $"{g.Name.Replace("##", "# #")} ({lists.MembersOf(g).Count})")).Prepend((Id: null, Label: "Everyone")).ToList();
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var available = ImGui.GetContentRegionAvail().X;
+        var rows = Rows(available);
+        var scrolls = rows.Max() >= GroupRowsShown;
+        if (scrolls)
+        {
+            rows = Rows(available - ImGui.GetStyle().ScrollbarSize);
+        }
+
+        var height = (Math.Min(rows.Max() + 1, GroupRowsShown) * ImGui.GetFrameHeightWithSpacing()) - ImGui.GetStyle().ItemSpacing.Y;
+        using var child = ImRaii.Child("##groups", new Vector2(0, height), false, scrolls ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar);
+        if (!child.Success)
+        {
+            return;
+        }
+
+        var selected = lists.Groups.Any(g => g.Id == tab.Group) ? tab.Group : null;
+        for (var i = 0; i < buttons.Count; i++)
+        {
+            if (i > 0 && rows[i] == rows[i - 1])
+            {
+                ImGui.SameLine();
+            }
+
+            var (id, label) = buttons[i];
+            var text = $"{label}###group{id}";
+            if (id == selected ? UiKit.ColoredButton(text, UiKit.PrimaryButton) : ImGui.Button(text))
+            {
+                tab.Group = id;
+                tab.Search = "";
+            }
+        }
+
+        // The row each button is on.
+        List<int> Rows(float width)
+        {
+            var result = new List<int>();
+            var (row, used) = (0, 0f);
+            foreach (var (_, label) in buttons)
+            {
+                var needed = UiKit.ButtonWidth(label);
+                if (used > 0 && used + spacing + needed > width)
+                {
+                    (row, used) = (row + 1, 0);
+                }
+
+                used += (used > 0 ? spacing : 0) + needed;
+                result.Add(row);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>Everyone in the group on pfsear.ch, on the game's friend list or not.</summary>
+    private void DrawGroup(ListTab tab, FriendGroup group, CharacterLists lists, ListImportStatus status)
+    {
+        if (status.LoadError != null)
+        {
+            this.DrawLoadError(status.LoadError);
+        }
+
+        if (!string.IsNullOrEmpty(group.Note))
+        {
+            FriendNotes.Text(UiKit.Grey, group.Note, wrapped: true);
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        var search = tab.Search;
+        if (ImGui.InputTextWithHint("##search", "Search by name or world", ref search, 60))
+        {
+            tab.Search = search;
+        }
+
+        // Never less than a few rows, under a long note.
+        var height = MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing());
+        using (var child = ImRaii.Child("##members", new Vector2(0, height), true))
+        {
+            if (child.Success)
+            {
+                DrawMembers(tab, group, lists);
+            }
+        }
+
+        using (ImRaii.Disabled(status.Loading))
+        {
+            if (UiKit.IconButton("reload", FontAwesomeIcon.Sync, status.Loading ? "Loading your lists from pfsear.ch…" : "Loads your groups and notes from pfsear.ch again."))
+            {
+                this.import.Load();
+            }
+        }
+
+        UiKit.RightAligned("edit-groups", () =>
+        {
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Edit groups and notes"))
+            {
+                Util.OpenLink(WebsiteLinks.FriendGroup(this.config.GetWebsiteUrl(), group.Id));
+            }
+
+            UiKit.Tooltip("Opens this group on the pfsear.ch website.");
+        });
+    }
+
+    private static void DrawMembers(ListTab tab, FriendGroup group, CharacterLists lists)
+    {
+        var members = lists.MembersOf(group, tab.Search);
+        if (members.Count == 0)
+        {
+            var searched = tab.Search.Trim().Length > 0 && lists.MembersOf(group).Count > 0;
+            UiText.Wrapped(UiKit.Grey, searched ? $"Nobody in {group.Name} matches." : $"Nobody is in {group.Name} yet. Put friends in it on the website, with the button below.");
+            if (searched && ImGui.SmallButton("Show all"))
+            {
+                tab.Search = "";
+            }
+
+            return;
+        }
+
+        using var table = ImRaii.Table("##rows", 1, ImGuiTableFlags.RowBg);
+        if (!table.Success)
+        {
+            return;
+        }
+
+        foreach (var member in members)
+        {
+            using var id = ImRaii.PushId(member.LodestoneId);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            var left = ImGui.GetCursorPosX();
+            var width = ImGui.GetContentRegionAvail().X;
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(member.Name);
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(left + (width * WorldAt));
+            ImGui.TextDisabled(member.World ?? "world unknown");
+            FriendNotes.Line(lists.GroupNamesOf(member).Where(g => g != group.Name).ToList(), member.Note);
+        }
     }
 
     private void DrawLoadError(string error)
@@ -313,21 +482,19 @@ internal sealed class CharacterListsPanel
     private void DrawTable(ListTab tab, IReadOnlyList<ImportRow> rows, ListImportStatus status)
     {
         var running = status.Of(tab.List).Running;
-        using var table = ImRaii.Table("##rows", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
+        using var table = ImRaii.Table("##rows", 1, ImGuiTableFlags.RowBg);
         if (!table.Success)
         {
             return;
         }
 
-        ImGui.TableSetupColumn("##character", ImGuiTableColumnFlags.WidthStretch, 3);
-        ImGui.TableSetupColumn("##world", ImGuiTableColumnFlags.WidthStretch, 1.5f);
-        ImGui.TableSetupColumn("##standing", ImGuiTableColumnFlags.WidthStretch, 2);
-        ImGui.TableSetupColumn("##remove", ImGuiTableColumnFlags.WidthFixed, UiKit.IconButtonWidth(FontAwesomeIcon.Times));
         foreach (var row in rows)
         {
             using var id = ImRaii.PushId($"{row.Character.Name}@{row.Character.World}");
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
+            var left = ImGui.GetCursorPosX();
+            var width = ImGui.GetContentRegionAvail().X;
             using (ImRaii.Disabled(running || !row.CanTick))
             {
                 var on = tab.Checklist.IsTicked(row);
@@ -337,20 +504,31 @@ internal sealed class CharacterListsPanel
                 }
             }
 
-            ImGui.TableNextColumn();
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(left + (width * WorldAt));
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled(row.Character.World);
-            ImGui.TableNextColumn();
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(left + (width * StandingAt));
             ImGui.AlignTextToFramePadding();
             var removing = row.Listed != null && row.Listed == status.Removing;
             var (text, color, tooltip) = removing ? ("removing…", UiKit.Grey, null) : Describe(row.Standing, tab.List);
             ImGui.TextColored(color, text);
             UiKit.Tooltip(tooltip);
-            ImGui.TableNextColumn();
-            if (row.Listed != null && !removing)
+            if (row.Listed == null)
             {
+                continue;
+            }
+
+            if (!removing)
+            {
+                ImGui.SameLine();
+                ImGui.SetCursorPosX(left + width - UiKit.IconButtonWidth(FontAwesomeIcon.Times));
                 this.DrawRemove(row.Listed, row.Standing == ImportStanding.Blacklisted ? "blacklist" : "friend list", status);
             }
+
+            using var indent = ImRaii.PushIndent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X, false);
+            FriendNotes.Line(status.Lists!.GroupNamesOf(row.Listed), row.Listed.Note);
         }
     }
 
@@ -358,7 +536,7 @@ internal sealed class CharacterListsPanel
     {
         var importing = status.Friends.Running || status.Blacklist.Running;
         using var disabled = ImRaii.Disabled(!status.CanRemove);
-        if (UiKit.IconButton("remove", FontAwesomeIcon.Times, importing ? "Wait for the import to finish." : $"Take {character.Name} off your {from} on pfsear.ch. Nothing changes in the game."))
+        if (UiKit.IconButton("remove", FontAwesomeIcon.Times, importing ? "Wait for the import to finish." : $"Take {character.Name} off your {from} on pfsear.ch{(string.IsNullOrEmpty(character.Note) ? "" : ", with your note on them")}. Nothing changes in the game."))
         {
             // Nobody notices a blacklisted character is let back in, so that's asked first.
             if (from == "blacklist")

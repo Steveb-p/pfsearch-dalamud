@@ -135,10 +135,11 @@ public sealed class Plugin : IDalamudPlugin
         var holdForm = new HoldForm(friendPicker, icons);
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory, this.shareable, holdForm, this.titleFont);
         var quickHolds = new QuickHolds(this.session, icons);
-        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, quickHolds, this.shareable, this.titleFont);
+        var friendNotes = new FriendNotes(this.listImport);
+        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, quickHolds, this.shareable, friendNotes, this.titleFont);
         this.openRecruitmentWindow.SetBackgroundChecks = panels.SetBackgroundChecks;
         var picked = this.session.Picked!;
-        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, new QuickHolds(picked, icons), this.shareable, this.titleFont);
+        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, new QuickHolds(picked, icons), this.shareable, friendNotes, this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -159,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
         this.peopleWindow = new PeopleWindow(
             this.config,
             new SavedPartiesPanel(this.config, this.session, icons, partyProvider),
-            new CharacterListsPanel(this.session, this.listImport, friendListReader, new BlacklistReader(playerState)));
+            new CharacterListsPanel(this.config, this.session, this.listImport, friendListReader, new BlacklistReader(playerState)));
         this.windowSystem.AddWindow(this.peopleWindow);
         var friendListRows = new FriendListRows(gameGui, gameData);
         this.friendListMenu = new FriendListMenu(this.config, this.listImport, this.notifications, contextMenu, gameData, log);

@@ -32,6 +32,12 @@ public sealed record HoldFriend(string Name, string? World, IReadOnlyList<string
     /// <summary>Where they'd rather stand in those, MT … R2.</summary>
     public IReadOnlyList<string> Positions { get; init; } = [];
 
+    /// <summary>The names of the token owner's groups on pfsear.ch they're in.</summary>
+    public IReadOnlyList<string> Groups { get; init; } = [];
+
+    /// <summary>What the token owner wrote about them on pfsear.ch.</summary>
+    public string? Note { get; init; }
+
     /// <summary>Whether that's their name and world, in any case. A world missing on either side fits any.</summary>
     public bool Is(string? name, string? world)
         => string.Equals(this.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase)
@@ -51,13 +57,13 @@ public sealed record FriendSpot(string Slot, string? Label, bool Movable = false
 public static class HoldFriends
 {
     /// <summary>Everyone once, by where they're known from and then by name, with what the saved parties say about them.</summary>
-    /// <param name="listed">The friend list on pfsear.ch.</param>
+    /// <param name="lists">Those on pfsear.ch; only the friend list is offered.</param>
     /// <param name="inGame">The friend list in the game.</param>
-    public static IReadOnlyList<HoldFriend> Of(IEnumerable<ListedCharacter> listed, IEnumerable<GameCharacter> inGame, IEnumerable<SavedParty> parties)
+    public static IReadOnlyList<HoldFriend> Of(CharacterLists lists, IEnumerable<GameCharacter> inGame, IEnumerable<SavedParty> parties)
     {
         var members = parties.SelectMany(p => p.Members.Where(m => m is { Name: not null, You: false }).Select(m => (Party: p.Name, Member: m))).ToList();
         var known = members.Select(m => (Name: m.Member.Name!, World: m.Member.World, Source: HoldFriendSource.Party))
-            .Concat(listed.Select(l => (l.Name, World: l.World, Source: HoldFriendSource.Listed)))
+            .Concat(lists.Friends.Select(l => (l.Name, World: l.World, Source: HoldFriendSource.Listed)))
             .Concat(inGame.Select(g => (g.Name, World: (string?)g.World, Source: HoldFriendSource.Game)))
             .ToList();
         var byName = known.ToLookup(k => k.Name, StringComparer.OrdinalIgnoreCase);
@@ -68,8 +74,11 @@ public static class HoldFriends
             {
                 var friend = new HoldFriend(k.Name, k.World, []);
                 var theirs = members.Where(m => friend.Is(m.Member.Name, m.Member.World)).ToList();
+                var listed = lists.Friends.FirstOrDefault(l => friend.Is(l.Name, l.World));
                 return friend with
                 {
+                    Groups = listed == null ? [] : lists.GroupNamesOf(listed),
+                    Note = listed?.Note,
                     Source = byName[k.Name].Where(o => friend.Is(o.Name, o.World)).Min(o => o.Source),
                     Jobs = theirs.SelectMany(m => m.Member.Jobs).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                     Parties = theirs.Select(m => m.Party).Distinct().ToList(),
@@ -82,11 +91,11 @@ public static class HoldFriends
             .ToList();
     }
 
-    /// <summary>Those with every word of the search in their name or world.</summary>
+    /// <summary>Those with every word of the search in their name, their world or the names of their groups.</summary>
     public static IReadOnlyList<HoldFriend> Matching(IReadOnlyList<HoldFriend> friends, string search)
     {
         var words = search.Split([' ', '@'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return friends.Where(f => words.All(w => $"{f.Name} {f.World}".Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        return friends.Where(f => words.All(w => $"{f.Name} {f.World} {string.Join(' ', f.Groups)}".Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
     /// <summary>The slot the friend has already, other than the one at <paramref name="position"/>.</summary>

@@ -44,7 +44,7 @@ internal sealed class QuickHolds(TenebrisSession session, JobIconRenderer icons)
         if (!ReferenceEquals(this.parties, status.Parties))
         {
             this.parties = status.Parties;
-            this.members = HoldFriends.Of([], [], status.Parties);
+            this.members = HoldFriends.Of(new CharacterLists(), [], status.Parties);
         }
 
         var jobs = slot.Occupant?.Jobs ?? slot.AcceptedJobs;

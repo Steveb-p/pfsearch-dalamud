@@ -20,6 +20,7 @@ namespace Tenebris.Windows;
 internal sealed class FriendPicker(Configuration config, Action saveConfig, TenebrisSession session, ListImportSession lists, FriendListReader friendList, JobIconRenderer icons)
 {
     private const int RowsShown = 8;
+    private const float GroupsWidth = 140;
 
     private static float RowHeight => ImGui.GetFrameHeight();
 
@@ -53,7 +54,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
         var parties = session.GetSnapshot().Parties;
         this.Refresh(status, draft);
         ImGui.SetNextItemWidth(width);
-        ImGui.InputTextWithHint("##friendSearch", "Search your friends, or type any Name@World", ref this.search, 240);
+        ImGui.InputTextWithHint("##friendSearch", "Search friends or groups, or type Name@World", ref this.search, 240);
 
         // As high as everyone needs, whatever is searched, so the form doesn't jump: a row each, their headings and the last row.
         var all = this.friends.Where(f => config.OfferGameFriends || f.Source != HoldFriendSource.Game).ToList();
@@ -105,7 +106,7 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
         }
 
         this.shown = now;
-        this.friends = HoldFriends.Of(status.Lists?.Friends ?? [], this.game.Characters, now.Parties ?? []);
+        this.friends = HoldFriends.Of(status.Lists ?? new CharacterLists(), this.game.Characters, now.Parties ?? []);
         draft.Update(this.friends);
     }
 
@@ -231,10 +232,14 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
             ImGui.SetScrollHereY();
         }
 
-        UiKit.Tooltip(taken ? $"{friend.Name} has {spot!.Slot} already."
+        var tooltip = taken ? $"{friend.Name} has {spot!.Slot} already."
             : spot != null ? $"{friend.Name} has {spot.Slot} now: picking them moves them here."
             : friend.Jobs.Count > 0 ? $"In {string.Join(", ", friend.Parties)}, on {string.Join(", then ", friend.Jobs)}."
-            : null);
+            : null;
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            FriendNotes.Tooltip(tooltip, friend.Groups, friend.Note);
+        }
 
         ImGui.TableNextColumn();
         ImGui.TextDisabled(friend.World ?? "world unknown");
@@ -246,6 +251,10 @@ internal sealed class FriendPicker(Configuration config, Action saveConfig, Tene
         else if (draft.JobsFor(friend) is { Count: > 0 } jobs)
         {
             icons.DrawJobs(jobs, 18);
+        }
+        else if (friend.Groups.Count > 0)
+        {
+            FriendNotes.Text(UiKit.Violet, FriendNotes.Fit(string.Join(", ", friend.Groups), GroupsWidth * UiKit.Scale, out _));
         }
     }
 

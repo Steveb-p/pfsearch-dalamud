@@ -15,12 +15,14 @@ while read -r name size; do
   if [ $# -eq 0 ] || [[ " $* " == *" $name "* ]]; then echo "$name $size"; fi
 done <<'SHOTS' | xargs -P 4 -L 1 bash -c 'shot "$0" "$1"'
 recruitment 760,720
+registration-note 760,720
 recruitments 1340,720
 compact-planned 1340,640
 recruitments-search 600,340
 recruitments-none-found 600,220
 quick-hold 760,720
 hold 760,960
+hold-group 760,960
 hold-empty 760,840
 change-held 760,860
 attention 760,900
@@ -55,6 +57,7 @@ compact-job 1340,640
 pf-list 720,520
 friend-list 520,440
 friend-list-remove 520,440
+friend-list-note 520,440
 friend-list-problem 520,440
 open-ask 760,682
 open-audience 760,840
@@ -68,9 +71,11 @@ criteria-party 1060,700
 parties-members 820,780
 parties-sharing 1000,800
 parties-delete 820,380
-friends 900,630
-friends-importing 740,710
-friends-done 740,690
+friends 900,760
+friends-note 900,720
+friends-group 740,440
+friends-importing 740,840
+friends-done 740,820
 friends-empty 740,460
 blacklist 740,460
 blacklist-remove 1000,460

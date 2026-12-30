@@ -3,6 +3,7 @@
 Screenshots of the plugin's windows drawn outside the game:
 
 - `recruitment.png`: the main window with nothing to bring in line: the recruitment, who's asking to join, and the slots.
+- `registration-note.png`: the same with a note on someone who's asking to join, in its icon's tooltip.
 - `recruitments.png`: the main window, and Your recruitments beside it to pick the one it shows.
 - `recruitments-search.png`, `recruitments-none-found.png`: that window searched, with and without a match.
 - `compact-planned.png`: the compact panel while your recruitments are all planned for later.
@@ -27,6 +28,7 @@ Screenshots of the plugin's windows drawn outside the game:
   slots for in one click (one's tooltip shown).
 - `hold.png`: holding an open slot from the slots table, for a friend picked from the list, the saved parties' members
   first, which filled in their name, world and the jobs they play in those (the tooltip says which).
+- `hold-group.png`: the same, searched for one of the groups on pfsear.ch.
 - `hold-empty.png`: the same with no friends to pick from yet.
 - `change-held.png`: changing who a slot is held for from the slots table: a name without a world, with the friends
   searched.
@@ -67,6 +69,8 @@ Screenshots of the plugin's windows drawn outside the game:
 - `parties-delete.png`: deleting that party, asked first in the popup of its bin button.
 - `friends.png`: that window's Friend list tab, picking friends from the game to add to the friend list on
   pfsear.ch, with those on it, on the blacklist (the tooltip of its × shown) or the player's own marked.
+- `friends-note.png`: the same with a long note, cut in its row, whole in its tooltip.
+- `friends-group.png`: one of the groups picked on top of that tab: its note and everyone in it.
 - `friends-importing.png`: the same while pfsear.ch looks them up.
 - `friends-done.png`: the same once it's done, with one the Lodestone doesn't have.
 - `friends-empty.png`: the same before the game has loaded the friend list.
@@ -75,6 +79,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `friend-list.png`: the game's Friend List, approximated, with the badges on those on the friend list on pfsear.ch
   and on one being added, and the right-click menu that adds another.
 - `friend-list-remove.png`: the same for someone on it, to take them off.
+- `friend-list-note.png`: the same with the groups and the note on a friend in their badge's tooltip.
 - `friend-list-problem.png`: the same with one who couldn't be added, and why in the badge's tooltip.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin

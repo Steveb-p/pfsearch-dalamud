@@ -31,6 +31,10 @@ public class WebsiteLinksTests
         => Assert.Equal("https://tenebris.example/me/settings#plugin", WebsiteLinks.PluginTokens(websiteBase));
 
     [Fact]
+    public void AGroupOnTheFriendList()
+        => Assert.Equal("https://tenebris.example/friend-list?group=3", WebsiteLinks.FriendGroup("https://tenebris.example/", 3));
+
+    [Fact]
     public void TheNewRecruitmentForm()
         => Assert.Equal("https://tenebris.example/recruitments/new", WebsiteLinks.NewRecruitment("https://tenebris.example/"));
 }

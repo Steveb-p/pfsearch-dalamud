@@ -321,7 +321,7 @@ function recruitmentBody(hold, unnamed = false, needs = null, another = false) {
     ${needs && another ? attention(needs) : ""}
     ${REFRESH_OFF ? `<div class="section"><span>Pending registrations</span>${chip(String(R.pending.length), "violet")}${refreshOff()}</div>` : section("Pending registrations", chip(String(R.pending.filter(p => !p.outcome).length), "violet"))}
     <table>${R.pending.map((p, i) => `<tr class="${i % 2 ? "alt" : ""}">
-      <td>${member(p.job, p.name, null, 22)}</td><td style="width:70px" class="violet">${p.label}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
+      <td><span class="row tight">${member(p.job, p.name, null, 22)}${shot === "registration-note" && NOTES[p.name.split("@")[0]]?.note ? `<span class="violet" id="reg-note">${fa("file-lines")}</span>` : ""}</span></td><td style="width:70px" class="violet">${p.label}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
       <td style="width:190px">${answer(p, `<span class="row tight" id="answer-${i}">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span>`)}</td></tr>`).join("")}</table>
     ${shot === "waiting" ? waitingRows() : ""}
     ${needs && !another ? attention(needs) : ""}
@@ -401,7 +401,7 @@ function listingWindow(owner = "Tessa Ulmo") {
 // The friends to hold a slot for, by where they're known from: their world, and either their jobs in the saved parties that the slot takes or the slot they have.
 const HOLD_FRIENDS = [
   "Saved parties", { name: "Ann Smith", world: "Odin", jobs: ["SGE"] }, { name: "Isolde Wren", world: "Twintania", jobs: ["SCH", "SGE"] },
-  { name: "Bob Stone", world: "Odin" }, { name: "Corin Hale", world: "Odin" }, "pfsear.ch friends", { name: "Bram Ashford", world: "Lich" }, { name: "Luna Starfall", world: "Phoenix" },
+  { name: "Bob Stone", world: "Odin" }, { name: "Corin Hale", world: "Odin" }, "pfsear.ch friends", { name: "Bram Ashford", world: "Lich" }, { name: "Luna Starfall", world: "Phoenix", groups: "Learning raids" },
 ];
 const link = text => ({ link: text });
 
@@ -409,11 +409,11 @@ function friendRow(f, picked) {
   if (typeof f === "string") return `<tr><td class="dim" style="height:24px" colspan="2">${f}</td><td style="height:24px">${f === "Only in the game" ? btn("Hide", "small") : ""}</td></tr>`;
   if (f.link) return `<tr><td class="${f.plain ? "" : "violet"}" style="height:24px" colspan="3">${f.link}</td></tr>`;
   return `<tr style="${f.name === picked ? "background:#4a4a4a" : ""}">
-    <td style="height:24px;${f.has ? "opacity:.5" : ""}"><span id="friend-${f.name.split(" ")[0]}">${f.name}</span></td><td class="dim" style="height:24px;width:30%">${f.world}</td>
-    <td style="height:24px;width:1%;white-space:nowrap">${f.has ? `<span class="dim">${f.has}</span>` : `<span class="jobs">${(f.jobs || []).map(j => jobIcon(j, 18)).join("")}</span>`}</td></tr>`;
+    <td style="height:24px;white-space:nowrap;${f.has ? "opacity:.5" : ""}"><span id="friend-${f.name.split(" ")[0]}">${f.name}</span></td><td class="dim" style="height:24px;width:30%">${f.world}</td>
+    <td style="height:24px;width:1%;white-space:nowrap">${f.has ? `<span class="dim">${f.has}</span>` : `${f.groups ? `<span class="violet">${f.groups}</span>` : ""}<span class="jobs">${(f.jobs || []).map(j => jobIcon(j, 18)).join("")}</span>`}</td></tr>`;
 }
 
-const friendList = (search, rows, { picked, height = 208, scroll = true } = {}) => `<span class="input ${search ? "" : "hint"}">${search || "Search your friends, or type any Name@World"}</span>
+const friendList = (search, rows, { picked, height = 208, scroll = true } = {}) => `<span class="input ${search ? "" : "hint"}">${search || "Search friends or groups, or type Name@World"}</span>
     <div style="height:${height}px;background:rgba(255,255,255,.035);border-radius:4px;padding:8px;overflow:hidden;position:relative"><table>${rows.map(f => friendRow(f, picked)).join("")}</table>
       ${scroll ? `<span style="position:absolute;right:2px;top:2px;width:10px;height:110px;border-radius:5px;background:#4f4f4f"></span>` : ""}</div>`;
 const jobTile = (job, on) => `<span style="width:30px;height:30px;display:grid;place-items:center;border-radius:3px;background:${on ? "var(--accept)" : "var(--frame-bg)"}"><span style="opacity:${on ? 1 : .4}">${jobIcon(job, 24)}</span></span>`;
@@ -824,19 +824,34 @@ const FRIENDS = [
   { name: "Ann Smith", world: "Odin", standing: "friend" }, { name: "Avis Nim", world: "Shiva", standing: "friend" },
   { name: "Bram Ashford", world: "Lich", on: true }, { name: "Corin Hale", world: "Odin", on: true },
   { name: "Erahn Vae", world: "Odin", standing: "blacklisted" }, { name: "Isolde Wren", world: "Twintania", on: true },
-  { name: "Kaito Rin", world: "Odin", on: true }, { name: "Luna Starfall", world: "Phoenix" },
+  { name: "Kaito Rin", world: "Odin", on: true }, { name: "Luna Starfall", world: "Phoenix", standing: "friend" },
   { name: "Mira Vale", world: "Shiva", on: true }, { name: "Nyx Ulmo", world: "Twintania", standing: "own" },
   { name: "Old Companion", world: "Zodiark" }, { name: "Solan Ambry", world: "Cerberus", on: true },
 ];
+
+// What the player wrote about them and the groups they put them in, on pfsear.ch.
+const NOTES = {
+  "Ann Smith": { groups: ["Static"], note: "Healer in our static. Can't do Fridays." },
+  "Avis Nim": { groups: ["Learning raids", "Static"], note: "Knows FRU up to P4, happy to explain mechanics. Prefers voice chat, and needs a day's notice for anything after 22:00." },
+  "Erahn Vae": { note: "Left twice right before the pull." },
+  "Luna Starfall": { groups: ["Learning raids"], note: "Met in PF, cleared P2 together. New to healing, so ask before Ultimates." },
+};
+const GROUPS = [{ name: "Learning raids", count: 2 }, { name: "Static", count: 3, note: "Tuesdays and Thursdays, 20:00. Ask in chat first when someone can't make it." }];
+const groupsAndNote = (name, except) => {
+  const { groups = [], note } = NOTES[name] || {};
+  const shown = groups.filter(g => g !== except);
+  return shown.length || note ? `<div style="padding:0 4px 3px 30px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:17px" id="note-${name.split(" ")[0]}">${shown.length ? `<span class="violet">${shown.join(", ")}</span>` : ""}${shown.length && note ? `<span class="dim"> · </span>` : ""}<span class="grey">${note || ""}</span></div>` : "";
+};
+const groupTiles = picked => `<div class="row tight" style="flex-wrap:wrap">${[["Everyone"], ...GROUPS.map(g => [g.name, g.count])].map(([name, count]) => `<span class="btn" id="group-${name.split(" ")[0]}" style="gap:6px;${name === picked ? "background:var(--primary)" : ""}">${name}${count ? ` (${count})` : ""}</span>`).join("")}</div>`;
 
 const BLACKLISTED = [
   { name: "Ann Smith", world: "Odin", standing: "friend" }, { name: "Erahn Vae", world: "Odin", standing: "blacklisted" },
   { name: "Gil Seller", world: "Lich", on: true }, { name: "Loot Ninja", world: "Zodiark", on: true }, { name: "Rude Tank", world: "Raiden" },
 ];
 
-function importWindow(height, body, list = "friends") {
+function importWindow(height, body, list = "friends", empty = false) {
   const name = list === "friends" ? "friend list" : "blacklist";
-  return peopleWindow(700, height, list === "friends" ? "Friend list" : "Blacklist", `
+  return peopleWindow(700, height, list === "friends" ? "Friend list" : "Blacklist", `${list === "friends" && !empty ? groupTiles("Everyone") : ""}
     <span class="grey wrap">Tick who to add to your ${name} on pfsear.ch. Only the names and home worlds of those you tick are sent, when you press Import. Nothing changes in the game.</span>${body}`);
 }
 
@@ -844,13 +859,24 @@ function importPicker(friends, { disabled = false, all, button, unnamed = "", op
   const rows = friends.map((f, i) => {
     const [text, color] = STANDINGS[f.standing || "new"];
     const locked = disabled || ["friend", "blacklisted", "own", "waiting"].includes(f.standing);
-    return `<tr class="${i % 2 ? "alt" : ""}"><td style="${locked ? "opacity:.5" : ""}">${check(f.name, f.on)}</td><td class="dim" style="width:23%">${f.world}</td><td style="width:31%;color:${colour(color)}"><span id="standing-${i}">${text}</span></td><td style="width:26px;padding:0;${disabled ? "opacity:.5" : ""}">${["friend", "blacklisted"].includes(f.standing) && !(disabled && FRIENDS[i].standing !== f.standing) ? `<span class="btn" id="remove-${i}" style="padding:0;width:24px;height:22px;justify-content:center;display:inline-flex;align-items:center">${fa("times")}</span>` : ""}</td></tr>`;
+    return `<tr class="${i % 2 ? "alt" : ""}"><td style="padding:0;max-width:0"><table><tr><td style="${locked ? "opacity:.5" : ""}">${check(f.name, f.on)}</td><td class="dim" style="width:23%">${f.world}</td><td style="width:31%;color:${colour(color)}"><span id="standing-${i}">${text}</span></td><td style="width:26px;padding:0;${disabled ? "opacity:.5" : ""}">${["friend", "blacklisted"].includes(f.standing) && !(disabled && FRIENDS[i].standing !== f.standing) ? `<span class="btn" id="remove-${i}" style="padding:0;width:24px;height:22px;justify-content:center;display:inline-flex;align-items:center">${fa("times")}</span>` : ""}</td></tr></table>${["friend", "blacklisted"].includes(f.standing) ? groupsAndNote(f.name) : ""}</td></tr>`;
   }).join("");
   return `<div class="row"><span class="input hint grow">Search by name or world</span>${check("Hide those already listed", false)}</div>
     <div style="flex:1;min-height:0;border:1px solid var(--border);padding:8px;overflow:hidden"><table>${rows}</table></div>
     <div class="row" style="${disabled ? "opacity:.5" : ""}">${check(all, false)}</div>
     ${unnamed ? `<span class="grey wrap">${unnamed}</span>` : ""}
     <div class="row"><span id="import">${btn(button, disabled ? "primary disabled" : "primary")}</span><span class="grow"></span>${btn(open)}</div>`;
+}
+
+/** One of the groups: everyone in it on pfsear.ch, whether or not they're on the game's friend list. */
+function groupView(name) {
+  const group = GROUPS.find(g => g.name === name);
+  const rows = [["Ann Smith", "Odin"], ["Avis Nim", "Shiva"], ["Vesper Lune", "Omega"]].map(([who, world], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="padding:0;max-width:0"><table><tr><td>${who}</td><td class="dim" style="width:58%">${world}</td></tr></table>${groupsAndNote(who, name).replace("0 4px 3px 30px", "0 4px 3px 4px")}</td></tr>`).join("");
+  return peopleWindow(700, 400, "Friend list", `${groupTiles(name)}
+    <span class="grey wrap">${group.note}</span>
+    <div class="row"><span class="input hint grow">Search by name or world</span></div>
+    <div style="flex:1;min-height:0;border:1px solid var(--border);padding:8px;overflow:hidden"><table>${rows}</table></div>
+    <div class="row">${iconBtn("rotate")}<span class="grow"></span><span id="edit-groups">${btn("Edit groups and notes", "", "up-right-from-square")}</span></div>`);
 }
 
 const importing = () => `<div class="framed"><div style="position:relative;height:24px;background:var(--frame-bg);border-radius:3px;overflow:hidden;display:grid;place-items:center">
@@ -863,7 +889,7 @@ const imported = () => `<div class="framed" style="background:color-mix(in srgb,
 const withStandings = standings => FRIENDS.map(f => ({ ...f, on: false, standing: standings[f.name] || f.standing }));
 
 function gameFriendList(standings, menuOn, entry = "Add to pfsear.ch friends") {
-  const BADGES = { friend: ["", "check"], waiting: ["wait", "hourglass-half"], problem: ["problem", "exclamation"] };
+  const BADGES = { friend: ["", "check"], noted: ["", "file-lines"], waiting: ["wait", "hourglass-half"], problem: ["problem", "exclamation"] };
   const badge = standing => BADGES[standing] ? `<span class="badge ${BADGES[standing][0]}" id="badge-${standing}">${fa(BADGES[standing][1])}</span>` : "";
   const menu = `<div class="gamemenu"><div>Send Tell</div><div>Invite to Party</div><div>View Search Info</div><div class="on" id="quick-add"><span class="p">P</span>${entry}</div></div>`;
   const row = (f, i) => `<div class="friend">${badge(f.standing)}${f.name === menuOn ? menu : ""}
@@ -941,6 +967,12 @@ switch (shot) {
   case "quick-hold":
     stage.innerHTML = mainWindow({ unnamed: true });
     document.fonts.ready.then(() => tipBelow("quick-H2-1", "Hold H2 for Ann Smith@Odin of Static, on SGE."));
+    break;
+  case "hold-group":
+    stage.innerHTML = mainWindow({ hold: "H2" });
+    document.fonts.ready.then(() => {
+      holdPopup("hold-H2", "H2", { ...HOLD_PICKED, name: null, jobs: ["SCH", "SGE"], picker: friendList("raids", [link('Hold it for "raids"'), "pfsear.ch friends", { name: "Avis Nim", world: "Shiva", groups: "Learning raids, Static" }, { name: "Luna Starfall", world: "Phoenix", groups: "Learning raids" }], { scroll: false }) });
+    });
     break;
   case "hold":
     stage.innerHTML = mainWindow({ hold: "H2" });
@@ -1148,14 +1180,21 @@ switch (shot) {
     document.fonts.ready.then(deletePopup);
     break;
   case "friends":
-    stage.innerHTML = importWindow(590, importPicker(FRIENDS, { all: "Select all (8)", button: "Import 6", unnamed: "1 friend is left out: the game has no name or home world for them." }));
-    document.fonts.ready.then(() => tipBelow("remove-4", "Take Erahn Vae off your blacklist on pfsear.ch. Nothing changes in the game."));
+    stage.innerHTML = importWindow(720, importPicker(FRIENDS, { all: "Select all (7)", button: "Import 6", unnamed: "1 friend is left out: the game has no name or home world for them." }));
+    document.fonts.ready.then(() => tipBelow("remove-4", "Take Erahn Vae off your blacklist on pfsear.ch, with your note on them. Nothing changes in the game."));
+    break;
+  case "friends-group":
+    stage.innerHTML = groupView("Static");
+    break;
+  case "friends-note":
+    stage.innerHTML = importWindow(680, importPicker(FRIENDS, { all: "Select all (7)", button: "Import 6" }));
+    document.fonts.ready.then(() => tipBelow("note-Avis", `Groups: Learning raids, Static\n\n${NOTES["Avis Nim"].note.replace(". Prefers", ".\nPrefers")}`));
     break;
   case "friends-importing":
-    stage.innerHTML = importWindow(670, importing() + importPicker(withStandings({ "Bram Ashford": "friend", "Corin Hale": "missing", "Isolde Wren": "friend", "Kaito Rin": "waiting", "Mira Vale": "waiting", "Solan Ambry": "waiting" }), { disabled: true, all: "Select all (3)", button: "Importing…" }));
+    stage.innerHTML = importWindow(800, importing() + importPicker(withStandings({ "Bram Ashford": "friend", "Corin Hale": "missing", "Isolde Wren": "friend", "Kaito Rin": "waiting", "Mira Vale": "waiting", "Solan Ambry": "waiting" }), { disabled: true, all: "Select all (2)", button: "Importing…" }));
     break;
   case "friends-done":
-    stage.innerHTML = importWindow(650, imported() + importPicker(withStandings({ "Bram Ashford": "friend", "Corin Hale": "missing", "Isolde Wren": "friend", "Kaito Rin": "friend", "Mira Vale": "friend", "Solan Ambry": "friend" }), { all: "Select all (3)", button: "Import" }).replace("btn primary", "btn primary disabled"));
+    stage.innerHTML = importWindow(780, imported() + importPicker(withStandings({ "Bram Ashford": "friend", "Corin Hale": "missing", "Isolde Wren": "friend", "Kaito Rin": "friend", "Mira Vale": "friend", "Solan Ambry": "friend" }), { all: "Select all (2)", button: "Import" }).replace("btn primary", "btn primary disabled"));
     break;
   case "friends-empty":
     stage.innerHTML = importWindow(420, `<span class="yellow wrap">The game hasn't loaded your friend list yet, or it's empty.</span><span class="grey wrap">Open the game's Friend List and your friends show up here. The plugin doesn't ask the game server for them by itself.</span><div class="row">${btn("Open Friend List", "primary")}</div>`);
@@ -1173,6 +1212,14 @@ switch (shot) {
       const r = document.getElementById("quick-add").getBoundingClientRect();
       cursorAt(r.left + 215, r.top + 12);
     });
+    break;
+  case "friend-list-note":
+    stage.innerHTML = gameFriendList({ "Ann Smith": "noted", "Avis Nim": "noted", "Luna Starfall": "noted" });
+    document.fonts.ready.then(() => tipBelow("badge-noted", `On your friend list on pfsear.ch\nGroup: Static\n\n${NOTES["Ann Smith"].note}`));
+    break;
+  case "registration-note":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => tipBelow("reg-note", `Group: Learning raids\n\n${NOTES["Luna Starfall"].note}\n\nYour note, only you see it.`));
     break;
   case "friend-list-problem":
     stage.innerHTML = gameFriendList({ "Bram Ashford": "friend", "Corin Hale": "problem" });
