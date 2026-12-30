@@ -841,10 +841,12 @@ Check, roughly in this order:
     second page, after **Refresh**, sorted the other way, in another category, and in the compact view. `NAME DIFFERS`
     on every row means the row shows the recruiter another way (send the dump); on some, that the ids aren't in the
     rows' order. If a plugin of yours shows more than 50 per page, dump with it on too: `Displayed` and how many ids are
-    set say whether the rows past 50 can be marked.
+    set say whether the rows past 50 can be marked. With more listings than fit, in both views, scrolled and not, no
+    badge should be on a listing that isn't on pfsear.ch, and the dump says which rows are spare.
 50. **Badges**: with a recruitment open for a listing you can find, its row should have a badge within a second or two,
     in both views and at another UI scale. It should follow the row as the list scrolls and the window moves, go when
-    the row leaves the list, and not show over a game window covering it.
+    the row leaves the list, and not show over a game window covering it. With that
+    window behind the Party Finder instead, it should show. The same goes for the Friend List's badges.
 51. **Off means off**: untick **Party Finder: listings recruiting on pfsear.ch**: the badges should go, and browsing should send
     nothing (`by-listings` in the server's access log).
 52. **Posting for another duty**: with no listing up, a recruitment for one duty and another duty last selected in

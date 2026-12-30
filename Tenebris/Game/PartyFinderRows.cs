@@ -8,6 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Tenebris.Core.Browsing;
+using Tenebris.Core.Ui;
 
 namespace Tenebris.Game;
 
@@ -21,7 +22,8 @@ internal sealed record ListedRow(MarkedListing Marked, Vector2 Min, Vector2 Max)
 /// <remarks>
 /// Rows are a pool the list recycles as it scrolls, so a row's own <c>ListItemIndex</c> says which listing it shows:
 /// the index into <c>AgentLookingForGroup.Listings.ListingIds</c>, as PfPresets (LockedDutyReveal) relies on too.
-/// TODO(in-game): confirm with "Dump Party Finder rows", in both views, scrolled, on the second page and after a refresh.
+/// <c>ItemRendererList</c> has an entry for every listing, and they share the few rows in the pool; a spare row stays visible on top of another.
+/// TODO(in-game): confirm with "Dump Party Finder rows", in the standard view, on the second page and after a refresh.
 /// </remarks>
 internal static unsafe class PartyFinderRows
 {
@@ -53,10 +55,12 @@ internal static unsafe class PartyFinderRows
             }
 
             var (listMin, listMax) = Bounds(&component->OwnerNode->AtkResNode, scale);
-            for (var i = 0; i < RendererCount(component); i++)
+            var shown = ShownRows(component);
+            var inPlace = RowPlaces.InPlace(shown.Select(PlaceOf).ToList());
+            foreach (var pointer in shown)
             {
-                var row = component->ItemRendererList[i].AtkComponentListItemRenderer;
-                if (!IsShown(row)
+                var row = (AtkComponentListItemRenderer*)pointer;
+                if (!inPlace.Contains(PlaceOf(pointer))
                     || RowMatch.ListingAt(row->ListItemIndex, agent->Listings.ListingIds, agent->NumberOfListingsDisplayed) is not { } listingId
                     || find(listingId) is not { } marked)
                 {
@@ -72,7 +76,7 @@ internal static unsafe class PartyFinderRows
 
                 min = Vector2.Max(min, listMin);
                 max = Vector2.Min(max, listMax);
-                if (!IsCovered(unit, new Vector2(windowLeft, middle)))
+                if (!GameWindows.Cover(unit, new Vector2(windowLeft, middle)))
                 {
                     rows.Add(new ListedRow(marked, min, max));
                 }
@@ -114,7 +118,7 @@ internal static unsafe class PartyFinderRows
         lines.Add($"Listing ids ({filled.Count} of {slots.Length} set): {string.Join(" ", filled)}");
         DumpList("Standard", addon->StandardViewList, agent, lookups, unit->Scale, lines);
         DumpList("Compact", addon->CompactViewList, agent, lookups, unit->Scale, lines);
-        lines.Add("Windows over its left edge: " + string.Join(", ", WindowsOver(unit, new Vector2(unit->X, unit->Y + (unit->GetScaledHeight(true) / 2)))));
+        lines.Add(GameWindows.Describe(unit, new Vector2(unit->X, unit->Y + (unit->GetScaledHeight(true) / 2))));
         return lines;
     }
 
@@ -132,14 +136,12 @@ internal static unsafe class PartyFinderRows
             return;
         }
 
-        for (var i = 0; i < RendererCount(list); i++)
+        var shown = ShownRows(list);
+        var inPlace = RowPlaces.InPlace(shown.Select(PlaceOf).ToList());
+        lines.Add($"{shown.Count} rows shared by those renderers.");
+        foreach (var pointer in shown)
         {
-            var row = list->ItemRendererList[i].AtkComponentListItemRenderer;
-            if (!IsShown(row))
-            {
-                continue;
-            }
-
+            var row = (AtkComponentListItemRenderer*)pointer;
             var texts = Texts(row);
             var id = RowMatch.ListingAt(row->ListItemIndex, agent->Listings.ListingIds, agent->NumberOfListingsDisplayed);
             var (received, answered) = id is { } known ? lookups.Known(known) : (null, false);
@@ -147,13 +149,31 @@ internal static unsafe class PartyFinderRows
                 : received == null ? "NOT RECEIVED"
                 : RowMatch.Names(texts, received.Recruiter) ? "match" : "NAME DIFFERS";
             var (min, max) = Bounds(&row->OwnerNode->AtkResNode, scale);
-            lines.Add($"  [{i}] row {row->ListItemIndex} -> {id?.ToString() ?? "-"}: {verdict}, received '{received?.Recruiter}@{received?.World}' looked up={answered} "
+            lines.Add($"  row {row->ListItemIndex} -> {id?.ToString() ?? "-"}: {verdict}{(inPlace.Contains(PlaceOf(pointer)) ? "" : ", SPARE, out of its place")}, received '{received?.Recruiter}@{received?.World}' looked up={answered} "
                       + $"at {min.X:0},{min.Y:0}-{max.X:0},{max.Y:0} texts: {string.Join(" | ", texts)}");
         }
     }
 
-    private static int RendererCount(AtkComponentList* list)
-        => list->ItemRendererList == null ? 0 : Math.Max(0, Math.Min(list->ListLength, list->AllocatedItemRendererListLength));
+    /// <summary>The list's <c>AtkComponentListItemRenderer</c>s, each once.</summary>
+    private static List<nint> ShownRows(AtkComponentList* list)
+    {
+        var rows = new List<nint>();
+        var seen = new HashSet<nint>();
+        var count = list->ItemRendererList == null ? 0 : Math.Min(list->ListLength, list->AllocatedItemRendererListLength);
+        for (var i = 0; i < count; i++)
+        {
+            var row = list->ItemRendererList[i].AtkComponentListItemRenderer;
+            if (IsShown(row) && row->ListItemIndex >= 0 && seen.Add((nint)row))
+            {
+                rows.Add((nint)row);
+            }
+        }
+
+        return rows;
+    }
+
+    private static RowPlace PlaceOf(nint row)
+        => new(((AtkComponentListItemRenderer*)row)->ListItemIndex, ((AtkComponentListItemRenderer*)row)->OwnerNode->AtkResNode.ScreenY);
 
     private static bool IsShown(AtkComponentList* list) => list != null && list->OwnerNode != null && IsShown(&list->OwnerNode->AtkResNode);
 
@@ -208,38 +228,5 @@ internal static unsafe class PartyFinderRows
                 AddTexts(&((AtkComponentNode*)node)->Component->UldManager, texts, depth + 1);
             }
         }
-    }
-
-    private static bool IsCovered(AtkUnitBase* unit, Vector2 point) => WindowsOver(unit, point).Count > 0;
-
-    /// <summary>
-    /// The game windows drawn over that point of the window. TODO(in-game): confirm a higher DrawOrderIndex within a layer is in front.
-    /// </summary>
-    private static List<string> WindowsOver(AtkUnitBase* unit, Vector2 point)
-    {
-        var over = new List<string>();
-        var manager = RaptureAtkUnitManager.Instance();
-        if (manager == null)
-        {
-            return over;
-        }
-
-        ref var loaded = ref manager->AtkUnitManager.AllLoadedUnitsList;
-        for (var i = 0; i < Math.Min(loaded.Count, loaded.Entries.Length); i++)
-        {
-            var other = loaded.Entries[i].Value;
-            if (other == null || other == unit || !other->IsVisible || other->WindowNode == null
-                || other->DepthLayer < unit->DepthLayer || (other->DepthLayer == unit->DepthLayer && other->DrawOrderIndex <= unit->DrawOrderIndex))
-            {
-                continue;
-            }
-
-            if (point.X >= other->X && point.X <= other->X + other->GetScaledWidth(true) && point.Y >= other->Y && point.Y <= other->Y + other->GetScaledHeight(true))
-            {
-                over.Add($"{other->NameString} (layer {other->DepthLayer}, order {other->DrawOrderIndex})");
-            }
-        }
-
-        return over;
     }
 }

@@ -8,6 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Tenebris.Core.Importing;
 using Tenebris.Core.Model;
+using Tenebris.Core.Ui;
 
 namespace Tenebris.Game;
 
@@ -63,9 +64,9 @@ internal sealed unsafe class FriendListRows(IGameGui gameGui, GameLookups gameDa
         var scale = unit->Scale;
         var (listMin, listMax) = Bounds(&list->OwnerNode->AtkResNode, scale);
         dump?.Add($"length={list->ListLength} renderers={list->AllocatedItemRendererListLength} friends={proxy->GetEntryCount()} filter={proxy->FilterGroup} scale={scale} at {listMin.X:0},{listMin.Y:0}-{listMax.X:0},{listMax.Y:0}");
+        dump?.Add(GameWindows.Describe(unit, new Vector2(listMin.X, (listMin.Y + listMax.Y) / 2)));
         var found = new List<(FriendListRow Row, RowPlace Place)>();
         var places = new List<RowPlace>();
-        var rowHeight = 0f;
         var seen = new HashSet<nint>();
         for (var i = 0; i < Math.Min(list->ListLength, list->AllocatedItemRendererListLength); i++)
         {
@@ -81,26 +82,21 @@ internal sealed unsafe class FriendListRows(IGameGui gameGui, GameLookups gameDa
             AddTexts(&renderer->OwnerNode->Component->UldManager, texts, 0);
             var (min, max) = Bounds(&renderer->OwnerNode->AtkResNode, scale);
             var left = new Vector2(min.X, (min.Y + max.Y) / 2);
-            var covered = left.Y < listMin.Y || left.Y > listMax.Y || IsCovered(unit, left);
+            var covered = left.Y < listMin.Y || left.Y > listMax.Y || GameWindows.Cover(unit, left);
             var matches = RowName.IsIn(texts, name);
             dump?.Add($"  [{i}] row {renderer->ListItemIndex} -> '{name}': {(matches ? "match" : "NAME DIFFERS")}{(covered ? ", covered" : "")} at {min.X:0},{min.Y:0}-{max.X:0},{max.Y:0} texts: {string.Join(" | ", texts)}");
             var place = new RowPlace(renderer->ListItemIndex, min.Y);
             places.Add(place);
-            rowHeight = max.Y - min.Y;
             if (matches && !covered)
             {
                 found.Add((new FriendListRow(new GameCharacter(name, gameData.WorldName(entry->HomeWorld)), left, scale), place));
             }
         }
 
-        if (RowPlaces.FirstTop(places, rowHeight) is not { } firstTop)
-        {
-            return rows;
-        }
-
+        var inPlace = RowPlaces.InPlace(places);
         foreach (var (row, place) in found)
         {
-            if (RowPlaces.IsInPlace(place, rowHeight, firstTop))
+            if (inPlace.Contains(place))
             {
                 rows.Add(row);
             }
@@ -157,36 +153,5 @@ internal sealed unsafe class FriendListRows(IGameGui gameGui, GameLookups gameDa
                 AddTexts(&((AtkComponentNode*)node)->Component->UldManager, texts, depth + 1);
             }
         }
-    }
-
-    /// <summary>
-    /// Whether another game window is drawn over that point, the Social window around the list aside.
-    /// TODO(in-game): confirm a higher DrawOrderIndex within a layer is in front.
-    /// </summary>
-    private static bool IsCovered(AtkUnitBase* unit, Vector2 point)
-    {
-        var manager = RaptureAtkUnitManager.Instance();
-        if (manager == null)
-        {
-            return false;
-        }
-
-        ref var loaded = ref manager->AtkUnitManager.AllLoadedUnitsList;
-        for (var i = 0; i < Math.Min(loaded.Count, loaded.Entries.Length); i++)
-        {
-            var other = loaded.Entries[i].Value;
-            if (other == null || other == unit || !other->IsVisible || other->WindowNode == null || other->Id == unit->ParentId || other->Id == unit->HostId
-                || other->DepthLayer < unit->DepthLayer || (other->DepthLayer == unit->DepthLayer && other->DrawOrderIndex <= unit->DrawOrderIndex))
-            {
-                continue;
-            }
-
-            if (point.X >= other->X && point.X <= other->X + other->GetScaledWidth(true) && point.Y >= other->Y && point.Y <= other->Y + other->GetScaledHeight(true))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
