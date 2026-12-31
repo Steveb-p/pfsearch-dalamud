@@ -48,6 +48,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly DebugWindow debugWindow;
     private readonly ListImportSession listImport;
     private readonly ShareableCharacterSearch shareable;
+    private readonly HistoryLoader history;
     private readonly FriendListMenu friendListMenu;
     private readonly FriendListMarker friendListMarker;
     private readonly OpenRecruitmentWindow openRecruitmentWindow;
@@ -193,6 +194,10 @@ public sealed class Plugin : IDalamudPlugin
         });
         this.windowSystem.AddWindow(recruitmentsWindow);
         this.mainWindow.OpenRecruitments = recruitmentsWindow.Show;
+        this.history = new HistoryLoader(this.config, log, this.session.Api);
+        var historyWindow = new HistoryWindow(this.config, this.session, this.history);
+        this.windowSystem.AddWindow(historyWindow);
+        this.mainWindow.OpenHistory = historyWindow.Show;
         this.mainWindow.OpenPeople = this.peopleWindow.Show;
         this.openRecruitmentWindow.OpenMainWindow = () =>
         {
@@ -244,6 +249,7 @@ public sealed class Plugin : IDalamudPlugin
         this.friendListMenu.Dispose();
         this.listImport.Dispose();
         this.shareable.Dispose();
+        this.history.Dispose();
         this.session.Dispose();
         this.titleFont.Dispose();
     }

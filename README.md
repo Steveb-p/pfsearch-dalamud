@@ -114,6 +114,10 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   website (`/recruitments/{id}` on the picked server; the tooltip shows the link), and the copy button beside it copies
   that link. People are always shown by character, never by a Discord name: "Led by" the leader's character (shown once there's a co-leader, or you're one), co-leaders by their first-claimed character (or "a
   member"), registrations by the character they registered with.
+  The clock button to the left of those two opens **History**: who did what in the recruitment, the latest first
+  (`GET /api/plugin/recruitments/{id}/history`), loaded again whenever the recruitment changes. **Answered for them** marks an
+  answer to "Can you make it?" that someone other than the person asked gave, **Different account** a personal link used
+  by an account without the character asked, and **Plugin** what was done from the plugin.
   **Recruitments (3)** at the top opens **Your recruitments**: all your open ones, on now and planned, with their duty,
   start, how long they go on (if set), how full they are and how many registrations are pending, and a search by title or duty. Click one and this
   window shows it, and everything you do here is about that one. Once it closes, the window is back to your party's.

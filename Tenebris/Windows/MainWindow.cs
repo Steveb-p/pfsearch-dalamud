@@ -82,6 +82,9 @@ internal sealed class MainWindow : Window
     /// <summary>Opens the list of the recruitments to pick from.</summary>
     public Action? OpenRecruitments { get; set; }
 
+    /// <summary>Opens the history of the recruitment shown.</summary>
+    public Action? OpenHistory { get; set; }
+
     private RecruitmentPanels Panels => this.shown == this.session ? this.panels : this.pickedPanels;
 
     // Room for the widest of its buttons, "Open Recruitment Criteria" with its icon.
@@ -697,7 +700,16 @@ internal sealed class MainWindow : Window
             UiKit.Chip("You co-lead this", UiKit.Violet);
         }
 
-        UiKit.RightAligned("##browser", () => UiText.RecruitmentLinkButtons(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id)));
+        UiKit.RightAligned("##browser", () =>
+        {
+            if (UiKit.IconButton("##history", FontAwesomeIcon.History, "History: who did what in this recruitment"))
+            {
+                this.OpenHistory?.Invoke();
+            }
+
+            ImGui.SameLine(0, 4 * UiKit.Scale);
+            UiText.RecruitmentLinkButtons(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
+        });
 
         var details = new List<string>();
         if (recruitment.Duty != null)

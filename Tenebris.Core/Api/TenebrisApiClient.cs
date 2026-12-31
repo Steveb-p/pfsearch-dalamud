@@ -273,6 +273,13 @@ public sealed partial class TenebrisApiClient : IDisposable
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary><c>GET /api/plugin/recruitments/{id}/history</c>: what was done in it, as much of it as the token owner may see, the latest first.</summary>
+    public async Task<RecruitmentHistory> GetHistoryAsync(TenebrisConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Get, $"/api/plugin/recruitments/{recruitmentId:D}/history", null, null, cancellationToken).ConfigureAwait(false);
+        return await ReadBodyAsync<RecruitmentHistory>(response, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// <c>POST /api/plugin/recruitment/listing</c>: records the listing the open recruitment fills now, once its owner
     /// posted it again. <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on

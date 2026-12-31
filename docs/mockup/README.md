@@ -6,6 +6,10 @@ Screenshots of the plugin's windows drawn outside the game:
 - `registration-note.png`: the same with a note on someone who's asking to join, in its icon's tooltip.
 - `recruitments.png`: the main window, and Your recruitments beside it to pick the one it shows.
 - `recruitments-search.png`, `recruitments-none-found.png`: that window searched, with and without a match.
+- `history.png`: the main window, and the recruitment's History beside it, with the answers someone else gave marked (one's
+  tooltip shown).
+- `history-loading.png`, `history-empty.png`, `history-failed.png`: that window while it loads, with nothing recorded yet,
+  and when loading failed.
 - `compact-planned.png`: the compact panel while your recruitments are all planned for later.
 - `attention.png`: the main window while the listing differs from the recruitment and pfsear.ch is behind the game, each with
   the buttons that fix it.

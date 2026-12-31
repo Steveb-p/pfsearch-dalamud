@@ -48,6 +48,9 @@ internal static class UiKit
         Tooltip(tooltip);
     }
 
+    /// <summary>Width of a <see cref="Chip"/>.</summary>
+    public static float ChipWidth(string text) => ImGui.CalcTextSize(text).X + (14 * Scale);
+
     /// <summary>A coloured status dot, as tall as a button so it lines up with the row.</summary>
     public static void Dot(Vector4 color, string? tooltip = null)
     {

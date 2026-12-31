@@ -309,13 +309,32 @@ function recruitmentsWindow({ search = "", shown = 0, over = null } = {}) {
     <div class="sep"></div><div class="row"><span class="dim">${search ? `${rows.length} of ${LED.length}` : ""}</span><span class="grow"></span>${btn("Plan another on pfsear.ch", "", "up-right-from-square")}</div>`);
 }
 
+/** Who did what in the recruitment, the latest first. */
+const HISTORY = [
+  ["2 min ago", "Tessa Ulmo (Twintania) confirmed for Solan Ambry (Cerberus).", "Answered for them", "yellow"],
+  ["4 min ago", "Luna Starfall (Phoenix) asked for H2."],
+  ["9 min ago", "Tessa Ulmo (Twintania) changed the password.", "Plugin", "grey"],
+  ["12 min ago", "Bram Ashford (Lich) asked for R2."],
+  ["31 min ago", "Joined the party in the game: Mira Vale (Shiva) and Kaito Rin (Odin).", "Plugin", "grey"],
+  ["1 h ago", "Confirmed through Kaito Rin (Odin)'s personal link, by Ann Smith (Odin), who was signed in.", "Different account", "yellow"],
+  ["1 h ago", "Mira Vale (Shiva) confirmed."],
+  ["2 h ago", "Tessa Ulmo (Twintania) held M2 for Avis."],
+  ["30 Nov 18:20", "Tessa Ulmo (Twintania) asked who can make it: Solan Ambry (Cerberus), Mira Vale (Shiva) and Kaito Rin (Odin)."],
+  ["30 Nov 18:20", "Tessa Ulmo (Twintania) opened the recruitment."],
+];
+function historyWindow(body) {
+  return win("History", 560, null, `<div class="row"><span>${esc(R.title)}</span></div><div class="sep"></div>${body}`);
+}
+const historyTable = () => `<table>${HISTORY.map(([at, text, mark, color], i) => `<tr class="${i ? "line" : ""}"><td class="dim" style="width:96px;white-space:nowrap;vertical-align:top;padding-top:5px">${at}</td>
+  <td class="wrap" style="padding:5px 4px">${esc(text)}</td><td style="width:134px;vertical-align:top;padding-top:4px">${mark ? `<span id="mark-${i}">${chip(mark, color)}</span>` : ""}</td></tr>`).join("")}</table>`;
+
 const WAITING = [{ job: "PCT", name: "Bram Ashford@Lich", slot: "R2 (BLM/SMN/RDM/PCT)", asked: "12 min ago" }];
 const waitingRows = () => `<div class="row"><span>Waiting without a slot (${WAITING.length})</span><span class="dim">· a sync removed the slot they asked for</span></div>
     <table>${WAITING.map(p => `<tr><td>${member(p.job, p.name, null, 22)}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
       <td style="width:360px"><span class="row tight" style="flex-wrap:nowrap">${combo(p.slot, 190)}${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>`;
 
 function recruitmentBody(hold, unnamed = false, needs = null, another = false) {
-  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span>${linkButtons()}</div>
+  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span><span class="row" style="gap:4px"><span id="history">${iconBtn("clock-rotate-left", shot.startsWith("history") ? "hover" : "")}</span>${linkButtons()}</span></div>
     <div class="grey wrap">${esc(R.details)}</div>
     ${passwordRow(true)}
     ${needs && another ? attention(needs) : ""}
@@ -1297,6 +1316,19 @@ switch (shot) {
   case "friend-list-problem":
     stage.innerHTML = gameFriendList({ "Bram Ashford": "friend", "Corin Hale": "problem" });
     document.fonts.ready.then(() => tipBelow("badge-problem", "Not added to your friend list on pfsear.ch.\nThe Lodestone has none, or several, by that name and world."));
+    break;
+  case "history":
+    stage.innerHTML = mainWindow() + historyWindow(historyTable());
+    document.fonts.ready.then(() => tipBelow("mark-0", "Not the person who was asked"));
+    break;
+  case "history-empty":
+    stage.innerHTML = historyWindow(`<span class="grey wrap">Nothing yet. What people do in this recruitment from now on shows up here.</span>`);
+    break;
+  case "history-loading":
+    stage.innerHTML = historyWindow(`<span class="dim">Loading the history…</span>`);
+    break;
+  case "history-failed":
+    stage.innerHTML = historyWindow(`<span class="red wrap">${UNREACHABLE}</span><div>${btn("Try again")}</div>`);
     break;
   case "compact":
     stage.innerHTML = listingWindow() + compactPanel();

@@ -18,6 +18,10 @@ recruitment 760,720
 registration-note 760,720
 recruitments 1340,720
 compact-planned 1340,640
+history 1340,720
+history-empty 600,160
+history-loading 600,160
+history-failed 600,180
 recruitments-search 600,340
 recruitments-none-found 600,220
 quick-hold 760,720
