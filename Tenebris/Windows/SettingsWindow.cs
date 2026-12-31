@@ -255,7 +255,17 @@ internal sealed class SettingsWindow : Window
             this.saveConfig();
         }
 
-        UiKit.Tooltip("A badge beside each of them in the game's Friend List. Nothing about your friends is sent for it.\nRight-click someone there to add or remove them.");
+        UiKit.Tooltip("A badge beside each of them in the game's Friend List. Nothing about your friends is sent for it.\nClick a badge to change your note on them and their groups. Right-click someone there to add or remove them.");
+        using (ImRaii.PushIndent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X, false))
+        using (ImRaii.Disabled(!markFriends))
+        {
+            var hint = this.config.ShowFriendBadgeHint;
+            if (ImGui.Checkbox("Say in the badge's tooltip that it can be clicked", ref hint))
+            {
+                this.config.ShowFriendBadgeHint = hint;
+                this.saveConfig();
+            }
+        }
 
         UiKit.Section("Compact panel");
         var companion = this.config.ShowNextToPartyFinder;

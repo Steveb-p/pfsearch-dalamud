@@ -19,6 +19,7 @@ internal sealed record ListImportProgress(ListImport? Import = null, bool Starti
 /// <param name="Lists">Null until they've loaded once.</param>
 /// <param name="Revision">Goes up with every change.</param>
 /// <param name="Removing">Who's being taken off their list.</param>
+/// <param name="Made">The last group made here, and the edit that made it.</param>
 internal sealed record ListImportStatus(
     bool Loading,
     CharacterLists? Lists,
@@ -27,12 +28,19 @@ internal sealed record ListImportStatus(
     ListImportProgress Blacklist,
     int Revision,
     ListedCharacter? Removing = null,
-    string? RemoveError = null)
+    string? RemoveError = null,
+    (ListEdit Edit, FriendGroup Group)? Made = null)
 {
     public static ListImportStatus Idle { get; } = new(false, null, null, new ListImportProgress(), new ListImportProgress(), 0);
 
+    /// <summary>The player's changes to their notes and groups that pfsear.ch hasn't answered yet, in order.</summary>
+    public IReadOnlyList<ListEdit> Pending { get; init; } = [];
+
+    /// <summary>The changes that didn't go through, and why: those from a form until it takes them over, the others until the player makes another.</summary>
+    public IReadOnlyList<(ListEdit Edit, string Error)> Failed { get; init; } = [];
+
     /// <summary>Not while the lists are being loaded, or are about to be after an import: that could bring them back.</summary>
-    public bool CanRemove => this.Lists != null && !this.Loading && this.Removing == null && !this.Friends.Running && !this.Blacklist.Running;
+    public bool CanRemove => this.Lists != null && !this.Loading && this.Removing == null && this.Pending.Count == 0 && !this.Friends.Running && !this.Blacklist.Running;
 
     public ListImportProgress Of(CharacterList list) => list == CharacterList.Blacklist ? this.Blacklist : this.Friends;
 
@@ -41,7 +49,7 @@ internal sealed record ListImportStatus(
 }
 
 /// <summary>
-/// The friend list and blacklist on pfsear.ch: loading them, taking someone off or starting an import on the player's
+/// The friend list and blacklist on pfsear.ch, with the player's notes and groups: loading them, changing them or starting an import on the player's
 /// click, and how far it is, asked about only while something watches. HTTP only; nothing here touches the game.
 /// </summary>
 internal sealed class ListImportSession(Configuration config, IPluginLog log, TenebrisApiClient api) : IDisposable
@@ -55,6 +63,8 @@ internal sealed class ListImportSession(Configuration config, IPluginLog log, Te
     private ListImportStatus status = ListImportStatus.Idle;
     private TenebrisConnection? connection;
     private bool checking;
+    private bool editing;
+    private bool loadAfterEdits;
     private DateTimeOffset checkAt;
     private DateTimeOffset loadedAt;
 
@@ -72,7 +82,7 @@ internal sealed class ListImportSession(Configuration config, IPluginLog log, Te
         {
             if (this.connection == current)
             {
-                if (All.Any(l => this.status.Of(l).Import is { Running: true }) && !this.status.Loading && !this.checking && DateTimeOffset.UtcNow >= this.checkAt)
+                if (All.Any(l => this.status.Of(l).Import is { Running: true }) && !this.status.Loading && !this.checking && !this.editing && DateTimeOffset.UtcNow >= this.checkAt)
                 {
                     this.CheckProgress(current);
                 }
@@ -103,10 +113,17 @@ internal sealed class ListImportSession(Configuration config, IPluginLog log, Te
             {
                 this.connection = current;
                 this.checking = false;
+                this.editing = false;
+                this.loadAfterEdits = false;
                 this.status = ListImportStatus.Idle with { Revision = this.status.Revision + 1 };
             }
             else if (this.status.Loading || this.status.Removing != null || DateTimeOffset.UtcNow - this.loadedAt < unlessWithin)
             {
+                return;
+            }
+            else if (this.status.Pending.Count > 0)
+            {
+                this.loadAfterEdits = true;
                 return;
             }
 
@@ -120,14 +137,22 @@ internal sealed class ListImportSession(Configuration config, IPluginLog log, Te
                 Lists: await api.GetCharacterListsAsync(current, ct).ConfigureAwait(false),
                 Friends: await api.GetListImportAsync(current, CharacterList.Friends, ct).ConfigureAwait(false),
                 Blacklist: await api.GetListImportAsync(current, CharacterList.Blacklist, ct).ConfigureAwait(false)),
-            loaded => this.Change(s => s with
+            loaded =>
             {
-                Loading = false,
-                Lists = loaded.Lists,
-                Friends = Loaded(s.Friends, loaded.Friends),
-                Blacklist = Loaded(s.Blacklist, loaded.Blacklist),
-            }),
-            error => this.Change(s => s with { Loading = false, LoadError = error }));
+                this.Change(s => s with
+                {
+                    Loading = false,
+                    Lists = loaded.Lists,
+                    Friends = Loaded(s.Friends, loaded.Friends),
+                    Blacklist = Loaded(s.Blacklist, loaded.Blacklist),
+                });
+                this.SendNextEdit(current);
+            },
+            error =>
+            {
+                this.Change(s => s with { Loading = false, LoadError = error });
+                this.SendNextEdit(current);
+            });
     }
 
     /// <summary>Takes the character off the list they're on, on the player's click.</summary>
@@ -151,8 +176,87 @@ internal sealed class ListImportSession(Configuration config, IPluginLog log, Te
                 await api.RemoveListedCharacterAsync(current, character, ct).ConfigureAwait(false);
                 return character;
             },
-            removed => this.Change(s => s with { Removing = null, Lists = s.Lists?.Without(removed) }),
-            error => this.Change(s => s with { Removing = null, RemoveError = $"Couldn't take {character.Name} off your list: {error}" }));
+            removed =>
+            {
+                this.Change(s => s with { Removing = null, Lists = s.Lists?.Without(removed) });
+                this.SendNextEdit(current);
+            },
+            error =>
+            {
+                this.Change(s => s with { Removing = null, RemoveError = $"Couldn't take {character.Name} off your list: {error}" });
+                this.SendNextEdit(current);
+            });
+    }
+
+    /// <summary>Changes a note or a group, on the player's click. One at a time in the order asked, so that no answer is older than what's shown.</summary>
+    /// <returns>False when the lists aren't there to change.</returns>
+    public bool Edit(ListEdit edit)
+    {
+        var current = config.GetConnection();
+        lock (this.gate)
+        {
+            if (this.connection != current || this.status.Lists == null)
+            {
+                return false;
+            }
+
+            this.Change(s => s with { Pending = [.. s.Pending, edit], Failed = s.Failed.Where(f => f.Edit.FromForm).ToList() });
+            this.SendNextEdit(current);
+            return true;
+        }
+    }
+
+    /// <summary>Forgets why that change didn't go through, or without one, why the last changes that weren't from a form didn't.</summary>
+    public void ForgetFailed(ListEdit? edit = null)
+    {
+        lock (this.gate)
+        {
+            this.Change(s => s with { Failed = s.Failed.Where(f => edit == null ? f.Edit.FromForm : f.Edit != edit).ToList() });
+        }
+    }
+
+    /// <summary>Sends the first pending edit, unless something is on its way that may bring the lists from before it. Caller holds the lock.</summary>
+    private void SendNextEdit(TenebrisConnection current)
+    {
+        if (this.editing || this.checking || this.status.Loading || this.status.Removing != null)
+        {
+            return;
+        }
+
+        if (this.status.Pending.Count == 0)
+        {
+            if (this.loadAfterEdits)
+            {
+                this.loadAfterEdits = false;
+                this.Load();
+            }
+
+            return;
+        }
+
+        this.editing = true;
+        var edit = this.status.Pending[0];
+        this.Run(
+            current,
+            ct => api.ApplyAsync(current, edit, ct),
+            result =>
+            {
+                this.editing = false;
+                this.Change(s => s with
+                {
+                    Pending = s.Pending.Skip(1).ToList(),
+                    Lists = s.Lists == null ? null : result.ApplyTo(s.Lists),
+                    Made = edit is MakeGroup && result.Group is { } made ? (edit, made) : s.Made,
+                });
+                this.SendNextEdit(current);
+            },
+            error =>
+            {
+                this.editing = false;
+                this.loadAfterEdits = true; // it may have gone through, or been changed on the website meanwhile
+                this.Change(s => s with { Pending = s.Pending.Skip(1).ToList(), Failed = [.. s.Failed, (edit, error)] });
+                this.SendNextEdit(current);
+            });
     }
 
     /// <summary>Starts an import into that list, on the player's click.</summary>
@@ -218,12 +322,14 @@ internal sealed class ListImportSession(Configuration config, IPluginLog log, Te
 
                     return s with { Lists = now.Lists ?? s.Lists };
                 });
+                this.SendNextEdit(current);
             },
             error =>
             {
                 this.checking = false;
                 this.checkAt = DateTimeOffset.UtcNow + (ProgressEvery * 5);
                 this.Change(s => running.Keys.Aggregate(s, (all, list) => all.With(list, all.Of(list) with { ProgressError = error })));
+                this.SendNextEdit(current);
             });
     }
 

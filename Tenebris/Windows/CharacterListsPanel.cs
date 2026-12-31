@@ -4,12 +4,9 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Utility;
 using Tenebris.Core.Importing;
 using Tenebris.Core.Model;
-using Tenebris.Core.Ui;
 using Tenebris.Game;
 using Tenebris.Services;
 
@@ -17,7 +14,7 @@ namespace Tenebris.Windows;
 
 /// <summary>
 /// Picks characters on the logged-in character's friend list or blacklist to add to the same list on pfsear.ch, and
-/// takes those listed there off again. Also shows the player's groups there and their notes. Nothing is sent before the player's click, and nothing changes in the game.
+/// takes those listed there off again. Also shows and changes the player's groups there and their notes. Nothing is sent before the player's click, and nothing changes in the game.
 /// </summary>
 internal sealed class CharacterListsPanel
 {
@@ -25,7 +22,7 @@ internal sealed class CharacterListsPanel
 
     // Where the world and the standing start in a row, of its width.
     private const float WorldAt = 0.42f;
-    private const float StandingAt = 0.65f;
+    private const float StandingAt = 0.63f;
 
     // How many rows of groups show before they scroll.
     private const int GroupRowsShown = 3;
@@ -35,6 +32,7 @@ internal sealed class CharacterListsPanel
     private readonly ListImportSession import;
     private readonly FriendListReader friendList;
     private readonly BlacklistReader blacklist;
+    private readonly ListEditor editor;
     private readonly ListTab friends = new(CharacterList.Friends, "friend list");
     private readonly ListTab blacklisted = new(CharacterList.Blacklist, "blacklist");
 
@@ -49,6 +47,7 @@ internal sealed class CharacterListsPanel
         this.import = import;
         this.friendList = friendList;
         this.blacklist = blacklist;
+        this.editor = new ListEditor(import);
     }
 
     /// <summary>What the player picks for one of the lists.</summary>
@@ -95,6 +94,12 @@ internal sealed class CharacterListsPanel
         using var id = ImRaii.PushId(list.ToString());
         var status = this.import.Watch();
         this.Refresh(status);
+        if (this.editor.Update(status, this.config.GetConnection()) is { } made)
+        {
+            this.friends.Group = made.Id;
+            this.friends.Search = "";
+        }
+
         this.DrawList(list == CharacterList.Friends ? this.friends : this.blacklisted, status);
     }
 
@@ -132,9 +137,10 @@ internal sealed class CharacterListsPanel
 
     private void DrawList(ListTab tab, ListImportStatus status)
     {
-        if (tab.List == CharacterList.Friends && status.Lists is { Groups.Count: > 0 } lists)
+        if (tab.List == CharacterList.Friends && status.Lists is { } lists)
         {
-            DrawGroupButtons(tab, lists);
+            this.DrawGroupButtons(tab, lists);
+            this.editor.DrawNewGroup(lists);
             if (lists.Groups.FirstOrDefault(g => g.Id == tab.Group) is { } group)
             {
                 this.DrawGroup(tab, group, lists, status);
@@ -178,10 +184,20 @@ internal sealed class CharacterListsPanel
         this.DrawCharacters(tab, status);
     }
 
-    /// <summary>Everyone, and each group with how many are in it.</summary>
-    private static void DrawGroupButtons(ListTab tab, CharacterLists lists)
+    /// <summary>Everyone, each group with how many are in it, and a button to make another.</summary>
+    private void DrawGroupButtons(ListTab tab, CharacterLists lists)
     {
+        if (lists.Groups.Count == 0)
+        {
+            this.editor.NewGroupButton(lists);
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled("Sort your friends into groups, like your static. Only you see them.");
+            return;
+        }
+
         var buttons = lists.Groups.Select(g => (Id: (int?)g.Id, Label: $"{g.Name.Replace("##", "# #")} ({lists.MembersOf(g).Count})")).Prepend((Id: null, Label: "Everyone")).ToList();
+        var widths = buttons.Select(b => UiKit.ButtonWidth(b.Label)).Append(ListEditor.NewGroupWidth).ToList();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var available = ImGui.GetContentRegionAvail().X;
         var rows = Rows(available);
@@ -215,14 +231,20 @@ internal sealed class CharacterListsPanel
             }
         }
 
+        if (rows[^1] == rows[^2])
+        {
+            ImGui.SameLine();
+        }
+
+        this.editor.NewGroupButton(lists);
+
         // The row each button is on.
         List<int> Rows(float width)
         {
             var result = new List<int>();
             var (row, used) = (0, 0f);
-            foreach (var (_, label) in buttons)
+            foreach (var needed in widths)
             {
-                var needed = UiKit.ButtonWidth(label);
                 if (used > 0 && used + spacing + needed > width)
                 {
                     (row, used) = (row + 1, 0);
@@ -244,28 +266,44 @@ internal sealed class CharacterListsPanel
             this.DrawLoadError(status.LoadError);
         }
 
-        if (!string.IsNullOrEmpty(group.Note))
+        var changing = this.editor.IsChanging(group);
+        if (changing)
+        {
+            this.editor.DrawChangeGroup(group, lists);
+        }
+        else if (!string.IsNullOrEmpty(group.Note))
         {
             FriendNotes.Text(UiKit.Grey, group.Note, wrapped: true);
         }
 
-        ImGui.SetNextItemWidth(-1);
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(-(ListEditor.AddFriendsWidth + spacing + (changing ? 0 : UiKit.IconButtonWidth(FontAwesomeIcon.Pen) + spacing)));
         var search = tab.Search;
         if (ImGui.InputTextWithHint("##search", "Search by name or world", ref search, 60))
         {
             tab.Search = search;
         }
 
+        ImGui.SameLine();
+        this.editor.AddFriendsButton(group, status, () => tab.Group = null);
+        if (!changing)
+        {
+            ImGui.SameLine();
+            this.editor.ChangeGroupButton(group);
+        }
+
         // Never less than a few rows, under a long note.
-        var height = MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing());
+        var footer = ImGui.GetFrameHeightWithSpacing() + (ListEditor.FailedLines(status) * ImGui.GetTextLineHeightWithSpacing());
+        var height = MathF.Max(ImGui.GetFrameHeightWithSpacing() * 4, ImGui.GetContentRegionAvail().Y - footer);
         using (var child = ImRaii.Child("##members", new Vector2(0, height), true))
         {
             if (child.Success)
             {
-                DrawMembers(tab, group, lists);
+                this.DrawMembers(tab, group, lists, status);
             }
         }
 
+        ListEditor.DrawFailed(status);
         using (ImRaii.Disabled(status.Loading))
         {
             if (UiKit.IconButton("reload", FontAwesomeIcon.Sync, status.Loading ? "Loading your lists from pfsear.ch…" : "Loads your groups and notes from pfsear.ch again."))
@@ -274,24 +312,16 @@ internal sealed class CharacterListsPanel
             }
         }
 
-        UiKit.RightAligned("edit-groups", () =>
-        {
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Edit groups and notes"))
-            {
-                Util.OpenLink(WebsiteLinks.FriendGroup(this.config.GetWebsiteUrl(), group.Id));
-            }
-
-            UiKit.Tooltip("Opens this group on the pfsear.ch website.");
-        });
+        UiKit.RightAligned("delete-group", () => this.editor.DeleteGroupButton(group, status));
     }
 
-    private static void DrawMembers(ListTab tab, FriendGroup group, CharacterLists lists)
+    private void DrawMembers(ListTab tab, FriendGroup group, CharacterLists lists, ListImportStatus status)
     {
         var members = lists.MembersOf(group, tab.Search);
         if (members.Count == 0)
         {
             var searched = tab.Search.Trim().Length > 0 && lists.MembersOf(group).Count > 0;
-            UiText.Wrapped(UiKit.Grey, searched ? $"Nobody in {group.Name} matches." : $"Nobody is in {group.Name} yet. Put friends in it on the website, with the button below.");
+            FriendNotes.Text(UiKit.Grey, searched ? $"Nobody in {group.Name} matches." : $"Nobody is in {group.Name} yet. Put some of your friends in it with Add friends, above.", wrapped: true);
             if (searched && ImGui.SmallButton("Show all"))
             {
                 tab.Search = "";
@@ -306,6 +336,7 @@ internal sealed class CharacterListsPanel
             return;
         }
 
+        var buttons = UiKit.IconButtonWidth(FontAwesomeIcon.Pen) + UiKit.IconButtonWidth(FontAwesomeIcon.UserMinus) + ButtonGap;
         foreach (var member in members)
         {
             using var id = ImRaii.PushId(member.LodestoneId);
@@ -318,7 +349,27 @@ internal sealed class CharacterListsPanel
             ImGui.SameLine();
             ImGui.SetCursorPosX(left + (width * WorldAt));
             ImGui.TextDisabled(member.World ?? "world unknown");
-            FriendNotes.Line(lists.GroupNamesOf(member).Where(g => g != group.Name).ToList(), member.Note);
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(left + width - buttons);
+            this.editor.NoteButton(member);
+            ImGui.SameLine(0, ButtonGap);
+            this.editor.TakeOutButton(group, member, status);
+            this.DrawNote(member, lists.GroupNamesOf(member).Where(g => g != group.Name).ToList());
+        }
+    }
+
+    private static float ButtonGap => 4 * UiKit.Scale;
+
+    /// <summary>The groups and the note under a name, or the form for the note while it's open.</summary>
+    private void DrawNote(ListedCharacter character, IReadOnlyList<string> groups)
+    {
+        if (this.editor.IsWritingNote(character))
+        {
+            this.editor.DrawNote(character);
+        }
+        else
+        {
+            FriendNotes.Line(groups, character.Note);
         }
     }
 
@@ -443,7 +494,8 @@ internal sealed class CharacterListsPanel
         var rows = tab.Checklist.Shown(tab.Search, tab.HideListed);
         var footer = (ImGui.GetFrameHeightWithSpacing() * 2) + (tab.Game is { Unnamed: > 0 } ? ImGui.GetTextLineHeightWithSpacing() : 0)
                      + (progress.StartError != null ? ImGui.GetTextLineHeightWithSpacing() * 2 : 0)
-                     + (status.RemoveError != null ? ImGui.GetTextLineHeightWithSpacing() * 2 : 0);
+                     + (status.RemoveError != null ? ImGui.GetTextLineHeightWithSpacing() * 2 : 0)
+                     + (ListEditor.FailedLines(status) * ImGui.GetTextLineHeightWithSpacing());
         using (var child = ImRaii.Child("##characters", new Vector2(0, -footer), true))
         {
             if (child.Success)
@@ -464,6 +516,7 @@ internal sealed class CharacterListsPanel
             UiText.Error(status.RemoveError);
         }
 
+        ListEditor.DrawFailed(status);
         this.DrawFooter(tab, rows, progress);
     }
 
@@ -522,13 +575,23 @@ internal sealed class CharacterListsPanel
 
             if (!removing)
             {
+                var friend = row.Standing == ImportStanding.Friend;
                 ImGui.SameLine();
-                ImGui.SetCursorPosX(left + width - UiKit.IconButtonWidth(FontAwesomeIcon.Times));
+                ImGui.SetCursorPosX(left + width - UiKit.IconButtonWidth(FontAwesomeIcon.Times) - UiKit.IconButtonWidth(FontAwesomeIcon.Pen) - ButtonGap
+                                    - (friend ? UiKit.IconButtonWidth(FontAwesomeIcon.Users) + ButtonGap : 0));
+                if (friend)
+                {
+                    this.editor.GroupsButton(row.Listed, status);
+                    ImGui.SameLine(0, ButtonGap);
+                }
+
+                this.editor.NoteButton(row.Listed);
+                ImGui.SameLine(0, ButtonGap);
                 this.DrawRemove(row.Listed, row.Standing == ImportStanding.Blacklisted ? "blacklist" : "friend list", status);
             }
 
             using var indent = ImRaii.PushIndent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X, false);
-            FriendNotes.Line(status.Lists!.GroupNamesOf(row.Listed), row.Listed.Note);
+            this.DrawNote(row.Listed, status.Lists!.GroupNamesOf(row.Listed));
         }
     }
 

@@ -70,7 +70,16 @@ Screenshots of the plugin's windows drawn outside the game:
 - `friends.png`: that window's Friend list tab, picking friends from the game to add to the friend list on
   pfsear.ch, with those on it, on the blacklist (the tooltip of its × shown) or the player's own marked.
 - `friends-note.png`: the same with a long note, cut in its row, whole in its tooltip.
+- `friends-write-note.png`: writing the note on one of them, in their row.
+- `friends-note-failed.png`: the same after it didn't get through: what was typed stays, to send again.
+- `friends-pick-groups.png`: picking the groups one of them is in, or making another with them in it.
+- `friends-no-groups.png`: that tab without a group yet.
 - `friends-group.png`: one of the groups picked on top of that tab: its note and everyone in it.
+- `group-new.png`: making a group, by a name another one has.
+- `group-edit.png`: changing a group's name and note.
+- `group-add-friends.png`: picking who's in a group, from the friend list on pfsear.ch.
+- `group-empty.png`: a group with nobody in it yet.
+- `group-delete.png`: deleting a group, asked first in the popup of its button.
 - `friends-importing.png`: the same while pfsear.ch looks them up.
 - `friends-done.png`: the same once it's done, with one the Lodestone doesn't have.
 - `friends-empty.png`: the same before the game has loaded the friend list.
@@ -80,6 +89,7 @@ Screenshots of the plugin's windows drawn outside the game:
   and on one being added, and the right-click menu that adds another.
 - `friend-list-remove.png`: the same for someone on it, to take them off.
 - `friend-list-note.png`: the same with the groups and the note on a friend in their badge's tooltip.
+- `friend-list-edit.png`: changing them, after a click on that badge.
 - `friend-list-problem.png`: the same with one who couldn't be added, and why in the badge's tooltip.
 
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin

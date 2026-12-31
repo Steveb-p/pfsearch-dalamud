@@ -82,6 +82,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Mark the friends on the token owner's friend list on pfsear.ch in the game's Friend List.</summary>
     public bool MarkListedFriends { get; set; } = true;
 
+    /// <summary>Say in those badges' tooltips that clicking them changes the note and groups.</summary>
+    public bool ShowFriendBadgeHint { get; set; } = true;
+
     /// <summary>Offer the friends who are only on the game's friend list too when holding a slot.</summary>
     public bool OfferGameFriends { get; set; }
 

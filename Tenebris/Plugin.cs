@@ -165,7 +165,9 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(this.peopleWindow);
         var friendListRows = new FriendListRows(gameGui, gameData);
         this.friendListMenu = new FriendListMenu(this.config, this.listImport, this.notifications, contextMenu, gameData, log);
-        this.friendListMarker = new FriendListMarker(this.config, this.listImport, this.friendListMenu, friendListRows, log);
+        var friendNoteWindow = new FriendNoteWindow(this.config, this.listImport);
+        this.windowSystem.AddWindow(friendNoteWindow);
+        this.friendListMarker = new FriendListMarker(this.config, this.listImport, this.friendListMenu, friendListRows, friendNoteWindow, log);
         this.debugWindow = new DebugWindow(
             this.config,
             this.SaveConfig,

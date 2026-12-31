@@ -9,7 +9,7 @@ using Tenebris.Core.Model;
 
 namespace Tenebris.Core.Api;
 
-/// <summary>The friend list and blacklist endpoints. A 404 is a pfsear.ch without them: <see cref="TenebrisErrorKind.Unsupported"/>.</summary>
+/// <summary>The friend list and blacklist endpoints, with the notes and groups. For loading, importing and removing, a 404 is a pfsear.ch without them: <see cref="TenebrisErrorKind.Unsupported"/>.</summary>
 public sealed partial class TenebrisApiClient
 {
     private const string CharacterListsPath = "/api/plugin/character-lists";
@@ -43,10 +43,47 @@ public sealed partial class TenebrisApiClient
     public Task RemoveListedCharacterAsync(TenebrisConnection connection, ListedCharacter character, CancellationToken cancellationToken)
         => IfSupported(async () =>
         {
-            var path = $"{CharacterListsPath}/characters/{Uri.EscapeDataString(character.LodestoneId)}/remove";
-            using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, null, cancellationToken).ConfigureAwait(false);
+            using var response = await this.SendAsync(connection, HttpMethod.Post, CharacterPath(character, "remove"), null, null, cancellationToken).ConfigureAwait(false);
             return true;
         });
+
+    /// <summary>Makes the player's change to their notes or groups. A 404 or 409 says what's in the way: a group that's gone, or a name that's taken.</summary>
+    public async Task<ListEditResult> ApplyAsync(TenebrisConnection connection, ListEdit edit, CancellationToken cancellationToken)
+    {
+        const string groups = $"{CharacterListsPath}/groups";
+        switch (edit)
+        {
+            case WriteNote write:
+                return new ListEditResult(Character: await PostAsync<ListedCharacter>(CharacterPath(write.Character, "note"), new NoteRequest(write.Note)).ConfigureAwait(false));
+            case MakeGroup { Friend: var friend } make:
+                var made = await PostAsync<FriendGroup>(groups, new FriendGroupRequest(make.Name, make.Note)).ConfigureAwait(false);
+                return new ListEditResult(made, friend == null ? null : await PostAsync<ListedCharacter>(MemberPath(made, friend)).ConfigureAwait(false));
+            case ChangeGroup change:
+                return new ListEditResult(await PostAsync<FriendGroup>($"{groups}/{change.Group.Id}", new FriendGroupRequest(change.Name, change.Note)).ConfigureAwait(false));
+            case DeleteGroup delete:
+                using (await this.SendAsync(connection, HttpMethod.Post, $"{groups}/{delete.Group.Id}/delete", null, null, cancellationToken).ConfigureAwait(false))
+                {
+                    return new ListEditResult(Deleted: delete.Group);
+                }
+
+            case SetMembership set:
+                return new ListEditResult(Character: await PostAsync<ListedCharacter>(MemberPath(set.Group, set.Friend) + (set.Member ? "" : "/remove")).ConfigureAwait(false));
+            default:
+                throw new ArgumentOutOfRangeException(nameof(edit), edit.GetType().Name);
+        }
+
+        static string MemberPath(FriendGroup group, ListedCharacter friend) => $"{groups}/{group.Id}/members/{Uri.EscapeDataString(friend.LodestoneId)}";
+
+        async Task<T> PostAsync<T>(string path, object? body = null)
+            where T : class
+        {
+            var json = body == null ? null : JsonSerializer.SerializeToUtf8Bytes(body, body.GetType(), TenebrisJson.Options);
+            using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, json, cancellationToken).ConfigureAwait(false);
+            return await ReadBodyAsync<T>(response, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static string CharacterPath(ListedCharacter character, string call) => $"{CharacterListsPath}/characters/{Uri.EscapeDataString(character.LodestoneId)}/{call}";
 
     private static string ImportPath(CharacterList list) => $"{CharacterListsPath}/{(list == CharacterList.Blacklist ? "blacklist" : "friends")}/import";
 

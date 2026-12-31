@@ -396,12 +396,20 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   their name on the tabs above, in the tooltip of their Friend List badge (a page instead of the check when there's a
   note), beside your friends when holding a slot, and as an icon by the name of someone registered whom you have a note
   on. The buttons on top of the **Friend list** tab show one group: its note and everyone in it, on the game's friend
-  list or not. They're only shown: **Edit groups and notes** there opens the website, and the button at the other end
-  loads them again. They come with your lists (`GET /api/plugin/character-lists`), which a new registration loads too,
-  at most once a minute.
+  list or not. They come with your lists (`GET /api/plugin/character-lists`), which a new registration loads too,
+  at most once a minute; the button below a group loads them again.
+- **Changing notes and groups**, on the same tabs, as on the website. The pen beside someone listed on pfsear.ch opens
+  their note in their row, saved with **Save** or Ctrl+Enter (`POST …/character-lists/characters/…/note`, all of it; empty
+  removes it). The button before it picks the groups a friend is in, or makes another with them in it. **New group** on top makes one
+  (`POST …/character-lists/groups`), up to 20. In a group, **Add friends** picks from everyone on your friend list there, the pen changes its name and
+  note (`…/groups/{id}`), the button at the end of a row takes them out, and **Delete group** asks first (`…/groups/{id}/delete`);
+  its members stay on your friend list. Each tick puts a friend in or takes them out at once (`…/groups/{id}/members/…`, and `/remove`).
+  Changes go one at a time in the order you made them. When one doesn't get through, it says why, what you typed stays, and
+  your lists load again.
 - **Friend List marks**: a badge beside each friend in the game's Friend List who's on your friend list on pfsear.ch.
   Opening the Friend List loads your lists from pfsear.ch (at most once a minute); nothing about your friends is sent.
-  Turn it off in Settings.
+  Clicking the badge opens a small window with your note on them and their groups, to change as above; it closes once the note
+  is saved. Settings turns the badges off, or only the line in their tooltips that says to click them.
 - **Adding or removing a friend from the game's Friend List**: right-click them there and pick **Add to pfsear.ch friends**. Only then
   are that friend's name and home world sent (`POST /api/plugin/character-lists/friends/import`, with them alone). Their
   badge is an hourglass until pfsear.ch has found them, then the check; a red one says on hover why they weren't added.
@@ -897,9 +905,19 @@ Check, roughly in this order:
     and write one on somebody blacklisted. In game, the friend's badge is a page with both in its tooltip, also when they're in one
     of the game's friend groups (♣, ▲) and after scrolling, and
     **Friends and parties** has them under the names on both tabs, a long note cut with "…" and whole in its tooltip.
-    Pick a group: its members, one who isn't on the game's friend list among them, and its note. Change something with
-    **Edit groups and notes**, then press the reload button. Hold a slot and search for a group's name. Have the friend
+    Pick a group: its members, one who isn't on the game's friend list among them, and its note. Change something on
+    the website, then press the reload button. Hold a slot and search for a group's name. Have the friend
     register: the icon by their name shows the note, in the main window and the compact panel.
+67. **Changing notes and groups**: in **Friends and parties**, write a note with several lines, a `%` and an emoji on a friend, and one on
+    somebody blacklisted; the website has both. A line too long for the field shows whole below it. Click into the game while
+    writing: what you typed stays. Save one empty: it's gone. Make a group, and another from a friend's groups button, which puts them in it. A name you
+    have already is refused before it's sent. In a group, tick several friends quickly in **Add friends**: all are in it. Take
+    one out, rename the group (its note stays), delete it (its members stay on the list). Delete a group on the website and
+    tick someone into it in the plugin: it says there's no such group, and the group goes. Offline, saving a note says why and keeps what you typed.
+68. **Changing them from the Friend List**: click a friend's badge, with either button: a window opens beside it with their
+    note and groups, and the game's menu doesn't. Save the note: the window closes and the badge is a page. The rest of the row still
+    opens the game's menu, the list scrolls, and a badge under another plugin's window can't be clicked. Click another's badge with
+    the window open: it moves there, and what you typed on the first is there when you click theirs again.
 
 ## Troubleshooting
 

@@ -31,12 +31,17 @@ public sealed record FriendGroup(int Id, string Name, string? Note = null);
 /// <summary>The body of <c>GET /api/plugin/character-lists</c>. A character is on one of the two at most.</summary>
 public sealed record CharacterLists
 {
+    public const int MaxGroups = 20;
+
     public IReadOnlyList<ListedCharacter> Friends { get; init; } = [];
 
     public IReadOnlyList<ListedCharacter> Blacklist { get; init; } = [];
 
     /// <summary>All the token owner's groups by name, empty ones too.</summary>
     public IReadOnlyList<FriendGroup> Groups { get; init; } = [];
+
+    /// <summary>Whether there can be no more groups.</summary>
+    public bool GroupsFull => this.Groups.Count >= MaxGroups;
 
     /// <summary>The character's entry on either list.</summary>
     public ListedCharacter? Find(GameCharacter character)
@@ -48,12 +53,33 @@ public sealed record CharacterLists
 
     /// <summary>The friends in the group with every word of the search in their name or world.</summary>
     public IReadOnlyList<ListedCharacter> MembersOf(FriendGroup group, string search = "")
+        => this.FriendsMatching(search).Where(f => f.Groups.Contains(group.Id)).ToList();
+
+    /// <summary>The friends with every word of the search in their name or world.</summary>
+    public IReadOnlyList<ListedCharacter> FriendsMatching(string search)
     {
         var words = search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return this.Friends
-            .Where(f => f.Groups.Contains(group.Id) && words.All(w => $"{f.Name} {f.World}".Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+        return this.Friends.Where(f => words.All(w => $"{f.Name} {f.World}".Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
     }
+
+    /// <summary>With the character as they are now, on the list they're on.</summary>
+    public CharacterLists With(ListedCharacter character) => this with
+    {
+        Friends = this.Friends.Select(l => l.LodestoneId == character.LodestoneId ? character : l).ToList(),
+        Blacklist = this.Blacklist.Select(l => l.LodestoneId == character.LodestoneId ? character : l).ToList(),
+    };
+
+    /// <summary>With the group as it is now, or added, by name as pfsear.ch lists them.</summary>
+    public CharacterLists With(FriendGroup group) => this with
+    {
+        Groups = this.Groups.Where(g => g.Id != group.Id).Append(group).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Id).ToList(),
+    };
+
+    public CharacterLists Without(FriendGroup group) => this with
+    {
+        Groups = this.Groups.Where(g => g.Id != group.Id).ToList(),
+        Friends = this.Friends.Select(f => f.Groups.Contains(group.Id) ? f with { Groups = f.Groups.Where(id => id != group.Id).ToList() } : f).ToList(),
+    };
 
     public CharacterLists Without(ListedCharacter character) => this with
     {
@@ -93,6 +119,12 @@ public sealed record ListImport
 
 /// <summary>A character on the logged-in character's friend list or blacklist in the game, by name and home world.</summary>
 public sealed record GameCharacter(string Name, string World);
+
+/// <summary>The body of <c>POST /api/plugin/character-lists/characters/{lodestoneId}/note</c>.</summary>
+public sealed record NoteRequest(string Note);
+
+/// <summary>The body of <c>POST /api/plugin/character-lists/groups</c> and <c>…/{id}</c>. The note is always sent: without it a rename is refused.</summary>
+public sealed record FriendGroupRequest(string Name, string Note);
 
 /// <summary>The body of <c>POST /api/plugin/character-lists/{list}/import</c>.</summary>
 public sealed record ListImportRequest(IReadOnlyList<GameCharacter> Characters);

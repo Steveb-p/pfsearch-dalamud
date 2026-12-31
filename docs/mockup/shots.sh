@@ -43,7 +43,7 @@ compact-other-character 1340,640
 none 760,460
 none-no-listing 760,460
 reopen 760,460
-settings 540,1270
+settings 540,1300
 settings-refresh-off 540,440
 debug 900,540
 compact 1340,640
@@ -58,6 +58,7 @@ pf-list 720,520
 friend-list 520,440
 friend-list-remove 520,440
 friend-list-note 520,440
+friend-list-edit 560,440
 friend-list-problem 520,440
 open-ask 760,682
 open-audience 760,840
@@ -73,7 +74,16 @@ parties-sharing 1000,800
 parties-delete 820,380
 friends 900,760
 friends-note 900,720
+friends-write-note 740,720
+friends-note-failed 740,720
+friends-pick-groups 740,720
+friends-no-groups 740,340
 friends-group 740,440
+group-new 740,600
+group-edit 740,540
+group-add-friends 740,440
+group-empty 740,440
+group-delete 740,500
 friends-importing 740,840
 friends-done 740,820
 friends-empty 740,460

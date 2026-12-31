@@ -842,24 +842,47 @@ const groupsAndNote = (name, except) => {
   const shown = groups.filter(g => g !== except);
   return shown.length || note ? `<div style="padding:0 4px 3px 30px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:17px" id="note-${name.split(" ")[0]}">${shown.length ? `<span class="violet">${shown.join(", ")}</span>` : ""}${shown.length && note ? `<span class="dim"> · </span>` : ""}<span class="grey">${note || ""}</span></div>` : "";
 };
-const groupTiles = picked => `<div class="row tight" style="flex-wrap:wrap">${[["Everyone"], ...GROUPS.map(g => [g.name, g.count])].map(([name, count]) => `<span class="btn" id="group-${name.split(" ")[0]}" style="gap:6px;${name === picked ? "background:var(--primary)" : ""}">${name}${count ? ` (${count})` : ""}</span>`).join("")}</div>`;
+const groupTiles = picked => `<div class="row tight" style="flex-wrap:wrap">${[["Everyone"], ...GROUPS.map(g => [g.name, g.count])].map(([name, count]) => `<span class="btn" id="group-${name.split(" ")[0]}" style="gap:6px;${name === picked ? "background:var(--primary)" : ""}">${name}${count ? ` (${count})` : ""}</span>`).join("")}<span id="new-group">${btn("New group", "", "plus")}</span></div>`;
+
+// The buttons at the end of a listed character's row.
+const rowBtn = (icon, id, kind = "") => `<span class="btn ${kind}" id="${id}" style="padding:0;width:24px;height:22px;justify-content:center;color:#fff">${fa(icon)}</span>`;
+const textArea = (text, height, focused = false) => `<div style="background:var(--frame-bg);border-radius:3px;padding:3px 6px;height:${height}px;line-height:17px;white-space:pre-wrap;overflow:hidden">${esc(text)}${focused ? `<span style="border-left:1px solid #fff"></span>` : ""}</div>`;
+/** A character's row while the player writes their note, in place of the note. */
+const noteEditor = (text, left, error = "") => `<div style="padding:2px 4px 6px ${left}px;display:flex;flex-direction:column;gap:4px">${textArea(text, 74, true)}
+  ${error ? `<span class="red wrap">${error}</span>` : ""}
+  <div class="row"><span id="save-note">${btn("Save (Ctrl+Enter)", "primary")}</span>${btn("Cancel")}<span class="dim">Only you see it.</span></div></div>`;
+/** The name and note of a new group, or of the one shown. */
+const groupForm = (name, note, error = "") => `<div class="framed" style="display:flex;flex-direction:column;gap:6px">
+  <span class="input ${name ? "" : "hint"}" style="width:260px">${esc(name || "The group's name")}</span>
+  <span class="dim">Note (optional)</span>${textArea(note, 56)}
+  ${error ? `<span class="orange wrap">${error}</span>` : ""}
+  <div class="row">${btn("Save", error ? "primary disabled" : "primary")}${btn("Cancel")}<span class="dim">Only you see your groups and their notes.</span></div></div>`;
+function popupBelow(id, width, inner) {
+  const r = document.getElementById(id).getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "popup";
+  pop.style.cssText = `width:${width}px;top:${r.bottom + 2}px;left:${Math.min(r.left, 720 - width)}px`;
+  pop.innerHTML = inner;
+  document.body.appendChild(pop);
+  cursorAt(r.left + 12, r.top + 11);
+}
 
 const BLACKLISTED = [
   { name: "Ann Smith", world: "Odin", standing: "friend" }, { name: "Erahn Vae", world: "Odin", standing: "blacklisted" },
   { name: "Gil Seller", world: "Lich", on: true }, { name: "Loot Ninja", world: "Zodiark", on: true }, { name: "Rude Tank", world: "Raiden" },
 ];
 
-function importWindow(height, body, list = "friends", empty = false) {
+function importWindow(height, body, list = "friends", empty = false, form = "") {
   const name = list === "friends" ? "friend list" : "blacklist";
-  return peopleWindow(700, height, list === "friends" ? "Friend list" : "Blacklist", `${list === "friends" && !empty ? groupTiles("Everyone") : ""}
+  return peopleWindow(700, height, list === "friends" ? "Friend list" : "Blacklist", `${list === "friends" && !empty ? groupTiles("Everyone") : ""}${form}
     <span class="grey wrap">Tick who to add to your ${name} on pfsear.ch. Only the names and home worlds of those you tick are sent, when you press Import. Nothing changes in the game.</span>${body}`);
 }
 
-function importPicker(friends, { disabled = false, all, button, unnamed = "", open = "Open Friend List" }) {
+function importPicker(friends, { disabled = false, all, button, unnamed = "", open = "Open Friend List", editing = null }) {
   const rows = friends.map((f, i) => {
     const [text, color] = STANDINGS[f.standing || "new"];
     const locked = disabled || ["friend", "blacklisted", "own", "waiting"].includes(f.standing);
-    return `<tr class="${i % 2 ? "alt" : ""}"><td style="padding:0;max-width:0"><table><tr><td style="${locked ? "opacity:.5" : ""}">${check(f.name, f.on)}</td><td class="dim" style="width:23%">${f.world}</td><td style="width:31%;color:${colour(color)}"><span id="standing-${i}">${text}</span></td><td style="width:26px;padding:0;${disabled ? "opacity:.5" : ""}">${["friend", "blacklisted"].includes(f.standing) && !(disabled && FRIENDS[i].standing !== f.standing) ? `<span class="btn" id="remove-${i}" style="padding:0;width:24px;height:22px;justify-content:center;display:inline-flex;align-items:center">${fa("times")}</span>` : ""}</td></tr></table>${["friend", "blacklisted"].includes(f.standing) ? groupsAndNote(f.name) : ""}</td></tr>`;
+    return `<tr class="${i % 2 ? "alt" : ""}"><td style="padding:0;max-width:0"><table><tr><td style="${locked ? "opacity:.5" : ""}">${check(f.name, f.on)}</td><td class="dim" style="width:23%">${f.world}</td><td style="width:37%;color:${colour(color)}"><div class="row" style="flex-wrap:nowrap;gap:4px;min-height:0"><span id="standing-${i}" class="grow">${text}</span>${["friend", "blacklisted"].includes(f.standing) && !(disabled && FRIENDS[i].standing !== f.standing) ? `${f.standing === "friend" ? rowBtn("users", `groups-${i}`) : ""}${rowBtn("pen", `pen-${i}`)}<span style="${disabled ? "opacity:.5" : ""}">${rowBtn("times", `remove-${i}`)}</span>` : ""}</div></td></tr></table>${editing?.name === f.name ? noteEditor(editing.text, 30, editing.error) : ["friend", "blacklisted"].includes(f.standing) ? groupsAndNote(f.name) : ""}</td></tr>`;
   }).join("");
   return `<div class="row"><span class="input hint grow">Search by name or world</span>${check("Hide those already listed", false)}</div>
     <div style="flex:1;min-height:0;border:1px solid var(--border);padding:8px;overflow:hidden"><table>${rows}</table></div>
@@ -869,14 +892,15 @@ function importPicker(friends, { disabled = false, all, button, unnamed = "", op
 }
 
 /** One of the groups: everyone in it on pfsear.ch, whether or not they're on the game's friend list. */
-function groupView(name) {
+function groupView(name, { form = null, members = [["Ann Smith", "Odin"], ["Avis Nim", "Shiva"], ["Vesper Lune", "Omega"]] } = {}) {
   const group = GROUPS.find(g => g.name === name);
-  const rows = [["Ann Smith", "Odin"], ["Avis Nim", "Shiva"], ["Vesper Lune", "Omega"]].map(([who, world], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="padding:0;max-width:0"><table><tr><td>${who}</td><td class="dim" style="width:58%">${world}</td></tr></table>${groupsAndNote(who, name).replace("0 4px 3px 30px", "0 4px 3px 4px")}</td></tr>`).join("");
-  return peopleWindow(700, 400, "Friend list", `${groupTiles(name)}
-    <span class="grey wrap">${group.note}</span>
-    <div class="row"><span class="input hint grow">Search by name or world</span></div>
-    <div style="flex:1;min-height:0;border:1px solid var(--border);padding:8px;overflow:hidden"><table>${rows}</table></div>
-    <div class="row">${iconBtn("rotate")}<span class="grow"></span><span id="edit-groups">${btn("Edit groups and notes", "", "up-right-from-square")}</span></div>`);
+  const rows = members.map(([who, world], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="padding:0;max-width:0"><table><tr><td>${who}</td><td class="dim" style="width:58%"><div class="row" style="flex-wrap:nowrap;gap:4px;min-height:0"><span class="grow">${world}</span>${rowBtn("pen", `pen-${i}`)}${rowBtn("user-minus", `out-${i}`)}</div></td></tr></table>${groupsAndNote(who, name).replace("0 4px 3px 30px", "0 4px 3px 4px")}</td></tr>`).join("");
+  const empty = `<span class="grey wrap">Nobody is in ${name} yet. Put some of your friends in it with Add friends, above.</span>`;
+  return peopleWindow(700, form ? 500 : 400, "Friend list", `${groupTiles(name)}
+    ${form || (group.note ? `<span class="grey wrap">${group.note}</span>` : "")}
+    <div class="row"><span class="input hint grow">Search by name or world</span><span id="add-friends">${btn("Add friends", "primary", "user-plus")}</span>${form ? "" : `<span id="edit-group">${iconBtn("pen")}</span>`}</div>
+    <div style="flex:1;min-height:0;border:1px solid var(--border);padding:8px;overflow:hidden">${rows ? `<table>${rows}</table>` : empty}</div>
+    <div class="row">${iconBtn("rotate")}<span class="grow"></span><span id="delete-group">${btn("Delete group", "decline", "trash-can")}</span></div>`);
 }
 
 const importing = () => `<div class="framed"><div style="position:relative;height:24px;background:var(--frame-bg);border-radius:3px;overflow:hidden;display:grid;place-items:center">
@@ -923,6 +947,7 @@ const SETTINGS = {
     <div class="row">${check("Party Finder: listings recruiting on pfsear.ch", true)}</div>
     <div class="grey wrap" style="padding-left:26px">Sends the listings you browse to pfsear.ch: their IDs, recruiters and home worlds. Off, it sends none.</div>
     <div class="row">${check("Friend List: who's on my pfsear.ch friend list", true)}</div>
+    <div class="row" style="padding-left:26px">${check("Say in the badge's tooltip that it can be clicked", true)}</div>
     ${section("Compact panel")}
     <div class="row">${check("Show it next to my party's Party Finder windows", true)}</div>
     <div class="row">${check("Detach it, and keep it open wherever I drag it", false)}</div>`,
@@ -1186,6 +1211,37 @@ switch (shot) {
   case "friends-group":
     stage.innerHTML = groupView("Static");
     break;
+  case "friends-write-note":
+    stage.innerHTML = importWindow(680, importPicker(FRIENDS, { all: "Select all (7)", button: "Import 6", editing: { name: "Avis Nim", text: "Knows FRU up to P4, happy to explain mechanics.\nPrefers voice chat, and needs a day's notice for anything after 22:00." } }));
+    break;
+  case "friends-note-failed":
+    stage.innerHTML = importWindow(680, importPicker(FRIENDS, { all: "Select all (7)", button: "Import 6", editing: { name: "Ann Smith", text: "Healer in our static. Can't do Fridays.", error: "Couldn't save your note on Ann Smith: pfsear.ch didn't answer within 15 s." } }));
+    break;
+  case "friends-pick-groups":
+    stage.innerHTML = importWindow(680, importPicker(FRIENDS, { all: "Select all (7)", button: "Import 6" }));
+    document.fonts.ready.then(() => popupBelow("groups-0", 280, `<span class="dim">Ann Smith's groups</span>${check("Learning raids", false)}${check("Static", true)}<div class="sep"></div><div class="row tight" style="flex-wrap:nowrap"><span class="input hint grow">New group's name</span>${btn("Make it (Enter)", "disabled")}</div>`));
+    break;
+  case "friends-no-groups":
+    GROUPS.length = 0;
+    stage.innerHTML = importWindow(300, importPicker(FRIENDS.slice(2, 4), { all: "Select all (2)", button: "Import 2" })).replace(/<span class="btn" id="group-Everyone.*?<\/span>/, "").replace(/(<span id="new-group">.*?<\/span><\/span>|<span id="new-group">.*?<\/span>)(?=<\/div>)/, `$1<span class="dim">Sort your friends into groups, like your static. Only you see them.</span>`);
+    break;
+  case "group-new":
+    stage.innerHTML = importWindow(560, importPicker(FRIENDS.slice(0, 6), { all: "Select all (3)", button: "Import 3" }), "friends", false, groupForm("static", "", "You have a group with that name already."));
+    break;
+  case "group-edit":
+    stage.innerHTML = groupView("Static", { form: groupForm("Static", GROUPS[1].note) });
+    break;
+  case "group-add-friends":
+    stage.innerHTML = groupView("Learning raids", { members: [["Avis Nim", "Shiva"], ["Luna Starfall", "Phoenix"]] });
+    document.fonts.ready.then(() => popupBelow("add-friends", 330, `<span class="input hint">Search by name or world</span>${[["Ann Smith", "Odin"], ["Avis Nim", "Shiva", 1], ["Luna Starfall", "Phoenix", 1], ["Solanène Dray", "Moogle"], ["Vesper Lune", "Omega"]].map(([n, w, on]) => `<div class="row">${check(n, on)}<span class="grow"></span><span class="dim">${w}</span></div>`).join("")}`));
+    break;
+  case "group-empty":
+    stage.innerHTML = groupView("Learning raids", { members: [] }).replace("(2)", "(0)");
+    break;
+  case "group-delete":
+    stage.innerHTML = groupView("Static");
+    document.fonts.ready.then(() => popupBelow("delete-group", 330, `<span class="orange wrap">Delete Static and its note? Its 3 members stay on your friend list.</span><div class="row">${btn("Delete it", "decline")}${btn("Cancel")}</div>`));
+    break;
   case "friends-note":
     stage.innerHTML = importWindow(680, importPicker(FRIENDS, { all: "Select all (7)", button: "Import 6" }));
     document.fonts.ready.then(() => tipBelow("note-Avis", `Groups: Learning raids, Static\n\n${NOTES["Avis Nim"].note.replace(". Prefers", ".\nPrefers")}`));
@@ -1215,7 +1271,21 @@ switch (shot) {
     break;
   case "friend-list-note":
     stage.innerHTML = gameFriendList({ "Ann Smith": "noted", "Avis Nim": "noted", "Luna Starfall": "noted" });
-    document.fonts.ready.then(() => tipBelow("badge-noted", `On your friend list on pfsear.ch\nGroup: Static\n\n${NOTES["Ann Smith"].note}`));
+    document.fonts.ready.then(() => tipBelow("badge-noted", `On your friend list on pfsear.ch\nGroup: Static\n\n${NOTES["Ann Smith"].note}\n\nClick to change your note and their groups.`));
+    break;
+  case "friend-list-edit":
+    stage.innerHTML = gameFriendList({ "Ann Smith": "noted", "Avis Nim": "noted", "Luna Starfall": "noted" });
+    document.fonts.ready.then(() => {
+      const r = document.getElementById("badge-noted").getBoundingClientRect();
+      const holder = document.createElement("div");
+      holder.style.cssText = `position:absolute;z-index:5;left:${r.left + 27}px;top:${r.top + 19}px`;
+      holder.innerHTML = win("Ann Smith", 358, 0, `${textArea(NOTES["Ann Smith"].note, 74, true)}
+        <div class="row">${btn("Save (Ctrl+Enter)", "primary")}${btn("Cancel")}<span class="dim">Only you see it.</span></div>
+        ${section("Groups")}${check("Learning raids", false)}${check("Static", true)}<div class="sep"></div>
+        <div class="row tight" style="flex-wrap:nowrap"><span class="input hint" style="width:170px">New group's name</span>${btn("Make it (Enter)", "primary disabled")}</div>`);
+      document.body.appendChild(holder);
+      cursorAt(r.left + 11, r.top + 11);
+    });
     break;
   case "registration-note":
     stage.innerHTML = mainWindow();
