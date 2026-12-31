@@ -2,7 +2,7 @@
 
 A Dalamud plugin for party leaders who fill their **Party Finder** listing through **pfsear.ch**.
 
-On pfsear.ch, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes and earliest start,
+On pfsear.ch, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes, earliest start and duration,
 and a party composition. Members reserve a spot by registering for a specific slot, and the leader accepts or declines
 them. A member leads or co-leads at most one open recruitment that's on now (like the game's one listing per character), and any
 number planned for later, with an earliest start still ahead. Each stays open until a leader closes it, or closes by itself 12 hours
@@ -107,7 +107,7 @@ game (with **Update pfsear.ch**). While neither is, the line at the bottom says 
 offers both. The rest has its own windows: **Friends and parties** (the button at the top), **Settings** (the cog in the
 title bar), and a debug window opened from there or with `/pfsearch debug`.
 
-- **Recruitment**: the open recruitment's title, duty, earliest start (if any), when it closes by itself (hover those for
+- **Recruitment**: the open recruitment's title, duty, earliest start and how long it goes on (if set), when it closes by itself (hover those for
   its notes), and a
   **[Full]** badge when every slot is taken, by an accepted member or an occupant (it stays open: a withdrawal, a
   release or a sync can reopen a slot). **Open in browser**, next to the title, opens the recruitment's page on the
@@ -115,7 +115,7 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   that link. People are always shown by character, never by a Discord name: "Led by" the leader's character (shown once there's a co-leader, or you're one), co-leaders by their first-claimed character (or "a
   member"), registrations by the character they registered with.
   **Recruitments (3)** at the top opens **Your recruitments**: all your open ones, on now and planned, with their duty,
-  start, how full they are and how many registrations are pending, and a search by title or duty. Click one and this
+  start, how long they go on (if set), how full they are and how many registrations are pending, and a search by title or duty. Click one and this
   window shows it, and everything you do here is about that one. Once it closes, the window is back to your party's.
   The compact panel, the notifications, `/pfsearch sync` and closing when the party fills up don't follow what you pick:
   they're always about the recruitment **your party is for**. That's the one your party's listing fills, else the one
@@ -450,7 +450,8 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   a received listing as its duty, duty type and description; a listing's details as a duty id and category, from
   which the duty type is inferred.
 - **Title** from the duty's name (or the comment's first line), **notes** from the comment, an optional **earliest
-  start** in your local time. You can edit all three in the preview.
+  start** in your local time, and optionally **how long** you plan to play, from 1 h to 6 h to click. It only informs: it
+  never changes when the recruitment closes. You can edit all of them in the preview.
 - **You**: your logged-in character, matched by name and home world against your claimed pfsear.ch characters. If it
   isn't claimed, the preview says so and links to pfsear.ch instead of sending.
 
@@ -464,7 +465,7 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
 (`GET /api/plugin/recruitments/by-listing?name=&world=&listingId=`): those with the listing's id ("this listing"),
 or by the same party leader ("same party leader", most likely the same listing posted again), oldest first. It
 doesn't stop you opening another. With none it says so above the form, with **Check again**. With some, each shows
-its title, leaders, how many slots are taken, when it opened, and a link to its page; the form folds away under
+its title, leaders, how many slots are taken, when it opened, its start and how long it goes on (if set), and a link to its page; the form folds away under
 **Open another recruitment for this listing**. **Join as co-leader** (`POST /api/plugin/recruitments/{id}/co-leaders/me`)
 makes you a co-leader of one, and the plugin follows it straight away. pfsear.ch only lets you when it sees you in that
 party: registered and accepted in it, or the listing's leader or one of the members a sync recorded, by name and home

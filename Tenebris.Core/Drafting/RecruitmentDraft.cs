@@ -390,6 +390,9 @@ public sealed class RecruitmentDraft
     /// <summary>The party won't start before this. Must be in the future when sent.</summary>
     public DateTimeOffset? EarliestStart { get; set; }
 
+    /// <summary>How long the party plans to play, in minutes, or null when the leader doesn't say.</summary>
+    public int? Duration { get; set; }
+
     /// <summary>The leader's position in <see cref="Slots"/>: always the first.</summary>
     public int LeaderPosition => 0;
 
@@ -464,6 +467,7 @@ public sealed class RecruitmentDraft
             DutyExternalId = this.Duty.ContentFinderConditionId,
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
+            Duration = this.Duration,
             Audience = this.Audience.Private ? this.Audience.ToRequest() : null,
             LeaderCharacterId = this.LedByPartyLeader ? null : this.FindLeaderCharacter(claimedCharacters!)!.Id,
             LeaderCharacter = this.LedByPartyLeader ? new CharacterName(this.Leader.Name, this.Leader.World) : null,

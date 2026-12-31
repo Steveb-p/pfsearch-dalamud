@@ -183,7 +183,7 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // ---- The made-up recruitment every shot shows ----------------------------------------------------------------------
 const R = {
   title: "FRU prog, P3 onwards",
-  details: "Futures Rewritten (Ultimate) · won't start before Tue 1 Dec 20:00 · closes by itself Wed 2 Dec 02:00",
+  details: `Futures Rewritten (Ultimate) · won't start before Tue 1 Dec 20:00${shot === "recruitment" ? ", for about 3 h" : ""} · closes by itself Wed 2 Dec 02:00`,
   leader: "Tessa Ulmo@Twintania",
   password: "4271",
   notes: "P3 onwards: know your clears up to Apocalypse. Strats from the usual toolbox, Discord voice optional.",
@@ -291,20 +291,20 @@ function slotTable(header, rows, hold, unnamed = false) {
 }
 
 /** Every open recruitment you lead or co-lead: a search over title and duty, soonest first. */
-const LED = [
+const LED = [ // title, duty, start, taken, pending, how long
   ["FRU prog, P3 onwards", "Futures Rewritten (Ultimate)", null, "5/8", 2],
-  ["M9S to M12S reclears, bring food and pots for the whole evening", "AAC Heavyweight M4 (Savage)", "Sat 26 Dec 20:00", "3/8", 1],
+  ["M9S to M12S reclears, bring food and pots for the whole evening", "AAC Heavyweight M4 (Savage)", "Sat 26 Dec 20:00", "3/8", 1, "3 h"],
   ["Alliance raid for the mount", "Windurst: The Third Walk", "Sun 27 Dec 18:30", "1/8", 0],
-  ["FRU prog, weekly static night", "Futures Rewritten (Ultimate)", "Tue 29 Dec 20:00", "7/8", 0],
+  ["FRU prog, weekly static night", "Futures Rewritten (Ultimate)", "Tue 29 Dec 20:00", "7/8", 0, "2 h 30 min"],
   ["Fresh to clear, FRU from the start", "Futures Rewritten (Ultimate)", "Sat 2 Jan 19:00", "2/8", 4],
 ];
 function recruitmentsWindow({ search = "", shown = 0, over = null } = {}) {
   const rows = LED.filter(([title, duty]) => `${title} ${duty}`.toLowerCase().includes(search.toLowerCase()));
   return win("Your recruitments", 560, null, `<div class="row"><span class="input ${search ? "" : "hint"} grow">${esc(search) || "Search by title or duty"}</span>${search ? iconBtn("xmark") : ""}</div>
-    ${rows.length ? `<table><tr><th>Recruitment</th><th style="width:128px">Starts</th><th style="width:48px">Party</th><th style="width:60px">Pending</th></tr>
-    ${rows.map(r => { const i = LED.indexOf(r), [title, duty, when, taken, pending] = r; return `<tr class="line" style="${i === over ? "background:#4a4a4a" : i === shown ? "background:#333" : ""}">
+    ${rows.length ? `<table><tr><th>Recruitment</th><th style="width:144px">Starts</th><th style="width:48px">Party</th><th style="width:60px">Pending</th></tr>
+    ${rows.map(r => { const i = LED.indexOf(r), [title, duty, when, taken, pending, long] = r; return `<tr class="line" style="${i === over ? "background:#4a4a4a" : i === shown ? "background:#333" : ""}">
       <td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis" id="led-${i}">${esc(title)}<br><span class="dim">${esc(duty)}</span></td>
-      <td style="white-space:nowrap" class="${when ? "grey" : "green"}">${when || "On now"}</td><td class="dim">${taken}</td><td>${pending ? chip(String(pending), "violet") : ""}</td></tr>`; }).join("")}</table>`
+      <td style="white-space:nowrap"><span class="${when ? "grey" : "green"}">${when || "On now"}</span>${long ? `<br><span class="dim">for about ${long}</span>` : ""}</td><td class="dim">${taken}</td><td>${pending ? chip(String(pending), "violet") : ""}</td></tr>`; }).join("")}</table>`
       : `<div class="dim" style="padding:14px 0">None of your ${LED.length} recruitments matches "${esc(search)}".</div><div>${btn("Clear search")}</div>`}
     <div class="sep"></div><div class="row"><span class="dim">${search ? `${rows.length} of ${LED.length}` : ""}</span><span class="grow"></span>${btn("Plan another on pfsear.ch", "", "up-right-from-square")}</div>`);
 }
@@ -584,6 +584,8 @@ function holdFor() {
     <div class="row"><span class="dim">Bob's seat:</span>${awaySeat(false)}</div>`)}`;
 }
 
+// Picked in one shot only: most recruitments opened from a listing don't say.
+const DURATION = shot === "open-hold" ? "3 h" : "Not set";
 function openPreview(answer, party = false, needsJob = false, replaces = false) {
   const label = t => `<span class="dim" style="width:96px;flex:none">${t}</span>`;
   const formRow = (t, inner) => `<div class="row">${label(t)}${inner}</div>`;
@@ -602,7 +604,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
     : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
-  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 862 : 800) : 642, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 890 : 828) : 670, `
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
@@ -611,6 +613,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
       ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>`)}
       ${formRow("Start", `${check("Not before", false)}<span class="dim">any time</span>`)}
+      ${formRow("How long", `<span class="row tight" style="flex:1">${["Not set", "1 h", "1 h 30 min", "2 h", "2 h 30 min", "3 h", "4 h", "5 h", "6 h"].map(l => btn(l, l === DURATION ? "primary" : "")).join("")}</span>`)}
       ${formRow("Visible by", `<span id="open-seen-by">${menuBtn("Everyone")}</span>`)}
       ${formRow("Notes", `<span class="input grow" style="height:64px;align-items:flex-start;padding-top:4px">Static night: one melee short.</span>`)}
       ${section("Slots", "", "positions are optional")}
@@ -639,7 +642,7 @@ function foundCard(r) {
 function openFound() {
   const cards = [
     { title: "FRU prog, P3 onwards", exact: true, join: true, leaders: "Led by Tessa Ulmo@Twintania, with Mira Vale@Shiva",
-      details: "Futures Rewritten (Ultimate) · 5 of 8 slots taken · opened 14 min ago · not before 20:00" },
+      details: "Futures Rewritten (Ultimate) · 5 of 8 slots taken · opened 14 min ago · not before 20:00, for about 3 h" },
     { title: "FRU reclears", exact: false, join: false, leaders: "Led by Solan Ambry@Cerberus",
       details: "Futures Rewritten (Ultimate) · 2 of 8 slots taken · opened 3 h ago",
       whyNot: "pfsear.ch doesn't see you in its party yet. Ask its leaders to sync it, or to make you a co-leader." },
@@ -974,7 +977,7 @@ switch (shot) {
     break;
   case "compact-planned":
     stage.innerHTML = listingWindow() + win("pfsear.ch", 370, null, `<span>None of your recruitments is on now.</span><span class="dim">Is this party for one of them?</span>
-      <table>${LED.slice(1, 4).map(([title, , when], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap">${esc(title)}<br><span class="dim">${when}</span></td><td style="width:140px">${btn("Use for this party")}</td></tr>`).join("")}</table>
+      <table>${LED.slice(1, 4).map(([title, , when, , , long], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap">${esc(title)}<br><span class="dim">${when}${long ? `<br>for about ${long}` : ""}</span></td><td style="width:140px">${btn("Use for this party")}</td></tr>`).join("")}</table>
       <span class="dim">1 more in the pfsear.ch window.</span><div class="sep"></div>
       <div class="row tight">${btn("Open from my listing", "primary")}</div>
       <div class="sep"></div><div class="row tight">${iconBtn("window-maximize")}${iconBtn("rotate")}<span class="dim">8 s ago</span></div>`, false);

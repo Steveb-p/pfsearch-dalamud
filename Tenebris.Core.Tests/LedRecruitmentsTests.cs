@@ -14,9 +14,9 @@ public class LedRecruitmentsTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
             { "recruitments": [
-              { "id": "0198c0de-0000-7000-8000-000000000001", "title": "On now", "duty": null, "earliestStart": null, "started": true, "yourRole": "leader", "slots": 8, "taken": 5, "pending": 2, "listingId": "9000000000000000001" },
+              { "id": "0198c0de-0000-7000-8000-000000000001", "title": "On now", "duty": null, "earliestStart": null, "duration": null, "started": true, "yourRole": "leader", "slots": 8, "taken": 5, "pending": 2, "listingId": "9000000000000000001" },
               { "id": "0198c0de-0000-7000-8000-000000000002", "title": "Later", "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
-                "earliestStart": "2026-12-25T18:00:00+00:00", "started": false, "yourRole": "coLeader", "slots": 8, "taken": 1, "pending": 0, "listingId": null }
+                "earliestStart": "2026-12-25T18:00:00+00:00", "duration": 150, "started": false, "yourRole": "coLeader", "slots": 8, "taken": 1, "pending": 0, "listingId": null }
             ] }
             """);
 
@@ -26,6 +26,7 @@ public class LedRecruitmentsTests
         Assert.Equal(["On now", "Later"], led.Select(r => r.Title));
         Assert.Equal([true, false], led.Select(r => r.HasStarted(Now)));
         Assert.True(led[1].HasStarted(Now.AddDays(1)));
+        Assert.Equal([null, 150], led.Select(r => r.Duration));
         Assert.Equal([2, 0], led.Select(r => r.Pending));
         Assert.Equal(["9000000000000000001", null], led.Select(r => r.ListingId));
         Assert.Equal("Later\nFutures Rewritten (Ultimate)\nYou co-lead it · 1 of 8 slots taken", led[1].Describe());

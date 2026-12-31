@@ -83,6 +83,7 @@ public class ApiClientTests
           "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
           "notes": "Bring P3 strats from the raidplan.",
           "earliestStart": "2026-11-03T19:00:00+00:00",
+          "duration": 180,
           "status": "open",
           "full": false,
           "openedAt": "2026-11-03T17:40:00+00:00",
@@ -108,7 +109,7 @@ public class ApiClientTests
 
     /// <summary>A minimal different recruitment (a new one opened after the first closed).</summary>
     public const string OtherRecruitmentJson = """
-        { "id": "4d2e8b61-0a7c-4f3e-b5d9-1c6a8e2f7b40", "title": "Savage reclears", "duty": null, "notes": null, "earliestStart": null,
+        { "id": "4d2e8b61-0a7c-4f3e-b5d9-1c6a8e2f7b40", "title": "Savage reclears", "duty": null, "notes": null, "earliestStart": null, "duration": null,
           "status": "open", "full": true, "openedAt": "2026-11-03T21:00:00+00:00", "closesAt": "2026-11-04T09:00:00+00:00",
           "closedAt": null, "revision": 2,
           "leader": { "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
@@ -140,6 +141,7 @@ public class ApiClientTests
         Assert.Equal(1006, recruitment.Duty!.ExternalId); // FRU's ContentFinderCondition row
         Assert.Equal("Bring P3 strats from the raidplan.", recruitment.Notes);
         Assert.Equal(new DateTimeOffset(2026, 11, 3, 19, 0, 0, TimeSpan.Zero), recruitment.EarliestStart);
+        Assert.Equal(180, recruitment.Duration);
         Assert.Equal(new DateTimeOffset(2026, 11, 3, 17, 40, 0, TimeSpan.Zero), recruitment.OpenedAt);
         Assert.Equal(new DateTimeOffset(2026, 11, 4, 7, 0, 0, TimeSpan.Zero), recruitment.ClosesAt);
         Assert.Null(recruitment.ClosedAt);
@@ -252,6 +254,7 @@ public class ApiClientTests
         Assert.Null(recruitment.Duty);
         Assert.Null(recruitment.Notes);
         Assert.Null(recruitment.EarliestStart);
+        Assert.Null(recruitment.Duration);
         Assert.True(recruitment.Full);
     }
 

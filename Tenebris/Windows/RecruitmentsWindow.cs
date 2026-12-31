@@ -141,7 +141,7 @@ internal sealed class RecruitmentsWindow : Window
 
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Recruitment", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Starts", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Wed 30 Dec 00:00").X);
+        ImGui.TableSetupColumn("Starts", ImGuiTableColumnFlags.WidthFixed, MathF.Max(ImGui.CalcTextSize("Wed 30 Dec 00:00").X, ImGui.CalcTextSize("for about 2 h 30 min").X));
         ImGui.TableSetupColumn("Party", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Party").X);
         ImGui.TableSetupColumn("Pending", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Pending").X);
         ImGui.TableHeadersRow();
@@ -168,6 +168,11 @@ internal sealed class RecruitmentsWindow : Window
             using (ImRaii.PushColor(ImGuiCol.Text, recruitment.IsOn(now) ? UiKit.Green : UiKit.Grey))
             {
                 ImGui.TextUnformatted(recruitment.Starts(now));
+            }
+
+            if (PlannedDuration.About(recruitment.Duration) is { } about)
+            {
+                ImGui.TextDisabled(about);
             }
 
             ImGui.TableNextColumn();

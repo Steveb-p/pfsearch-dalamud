@@ -298,7 +298,11 @@ internal sealed class OpenRecruitmentWindow : Window
         var details = $"{recruitment.Taken} of {recruitment.Slots} slots taken · opened {UiText.Ago(recruitment.OpenedAt)}";
         if (recruitment.EarliestStart is { } earliest)
         {
-            details += $" · not before {earliest.ToLocalTime():HH:mm}";
+            details += " · " + PlannedDuration.After($"not before {earliest.ToLocalTime():HH:mm}", recruitment.Duration);
+        }
+        else if (PlannedDuration.About(recruitment.Duration) is { } about)
+        {
+            details += $" · {about}";
         }
 
         UiText.Wrapped(UiKit.Grey, recruitment.Duty is { } duty ? $"{duty.Name} · {details}" : details);
@@ -361,7 +365,40 @@ internal sealed class OpenRecruitmentWindow : Window
         ImGui.SameLine(LabelWidth);
     }
 
-    /// <summary>Title, duty, you, the earliest start and the notes, each with where it came from.</summary>
+    /// <summary>How long the party plans to play, to click, on as many lines as it takes.</summary>
+    private static void DrawDuration(RecruitmentDraft d)
+    {
+        using var id = ImRaii.PushId("duration");
+        using var indent = ImRaii.PushIndent(LabelWidth, false);
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var x = ImGui.GetCursorPosX();
+        foreach (var minutes in PlannedDuration.Usual.Select(m => (int?)m).Prepend(null))
+        {
+            var label = minutes is { } m ? PlannedDuration.Label(m) : "Not set";
+            var width = UiKit.ButtonWidth(label);
+            if (minutes != null)
+            {
+                x += ImGui.GetStyle().ItemInnerSpacing.X;
+                if (x + width <= right)
+                {
+                    ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+                }
+                else
+                {
+                    x = ImGui.GetCursorPosX();
+                }
+            }
+
+            if (d.Duration == minutes ? UiKit.ColoredButton(label, UiKit.PrimaryButton) : ImGui.Button(label))
+            {
+                d.Duration = minutes;
+            }
+
+            x += width;
+        }
+    }
+
+    /// <summary>Title, duty, you, the earliest start, how long it goes on and the notes, each with where it came from.</summary>
     private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel)
     {
         UiText.Wrapped(UiKit.Grey, $"Read from {d.Source}. Nothing is sent until you press {openLabel}.");
@@ -448,6 +485,9 @@ internal sealed class OpenRecruitmentWindow : Window
             ImGui.SameLine();
             ImGui.TextDisabled("any time");
         }
+
+        Label("How long");
+        DrawDuration(d);
 
         Label("Visible by");
         var visibleBy = d.Audience.Describe();
@@ -801,7 +841,7 @@ internal sealed class OpenRecruitmentWindow : Window
         }
     }
 
-    /// <summary>Drafts it again with the other leader, keeping the title, notes and earliest start typed in.</summary>
+    /// <summary>Drafts it again with the other leader, keeping the title, notes, earliest start and duration given.</summary>
     private void Redraft(RecruitmentDraft current, bool leadYourself)
     {
         if (this.draftFactory.Build(out var error, leadYourself, this.picks) is not { } redrafted)
@@ -813,6 +853,7 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.Title = current.Title;
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
+        redrafted.Duration = current.Duration;
         redrafted.Audience = current.Audience;
         redrafted.KeepHolders(current);
         redrafted.KeepPositions(current);

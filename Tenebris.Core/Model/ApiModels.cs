@@ -184,6 +184,9 @@ public sealed record Recruitment
     /// <summary>The party won't start before this, if set.</summary>
     public DateTimeOffset? EarliestStart { get; init; }
 
+    /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
+    public int? Duration { get; init; }
+
     public string Status { get; init; } = "";
 
     /// <summary>Every slot has an accepted registration. A full recruitment stays open.</summary>
@@ -279,6 +282,10 @@ public sealed record LedRecruitment
     public string Title { get; init; } = "";
     public Duty? Duty { get; init; }
     public DateTimeOffset? EarliestStart { get; init; }
+
+    /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
+    public int? Duration { get; init; }
+
     public string YourRole { get; init; } = RecruitmentRole.Leader;
     public int Slots { get; init; }
     public int Taken { get; init; }
@@ -352,6 +359,9 @@ public sealed record CreateRecruitmentRequest
     public string? Notes { get; init; }
 
     public DateTimeOffset? EarliestStart { get; init; }
+
+    /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
+    public int? Duration { get; init; }
 
     /// <summary>Who sees it; left out for everyone.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -636,6 +646,10 @@ public sealed record ListingRecruitment
     public string Title { get; init; } = "";
     public Duty? Duty { get; init; }
     public DateTimeOffset? EarliestStart { get; init; }
+
+    /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
+    public int? Duration { get; init; }
+
     public DateTimeOffset OpenedAt { get; init; }
     public RecruitmentLeader Leader { get; init; } = new();
     public IReadOnlyList<User> CoLeaders { get; init; } = [];

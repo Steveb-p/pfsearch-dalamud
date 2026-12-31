@@ -17,6 +17,7 @@ public class ListingRecruitmentsApiTests
               "title": "FRU prog, P3 onwards",
               "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
               "earliestStart": null,
+              "duration": null,
               "openedAt": "2026-11-03T17:40:00+00:00",
               "leader": {
                 "user": { "id": 1, "character": { "id": 3, "name": "Tessa Ulmo", "world": "Twintania", "lodestoneId": "12345678" } },
@@ -35,6 +36,7 @@ public class ListingRecruitmentsApiTests
               "title": "Savage reclears",
               "duty": null,
               "earliestStart": "2026-11-03T19:00:00+00:00",
+              "duration": 90,
               "openedAt": "2026-11-03T17:50:00+00:00",
               "leader": { "user": null, "character": { "name": "Kestrel Ca'nor", "world": "Twintania" } },
               "coLeaders": [ { "id": 7, "character": { "id": 9, "name": "Some One", "world": "Omega", "lodestoneId": "87654321" } } ],
@@ -65,6 +67,8 @@ public class ListingRecruitmentsApiTests
             request.RequestUri!.AbsoluteUri);
         Assert.True(found.OthersHidden);
         Assert.Equal([TestData.RecruitmentId, TestData.OtherRecruitmentId], found.Recruitments.Select(r => r.Id));
+
+        Assert.Equal([null, 90], found.Recruitments.Select(r => r.Duration));
 
         var exact = found.Recruitments[0];
         Assert.True(exact.ExactListing);

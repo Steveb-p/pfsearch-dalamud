@@ -52,7 +52,7 @@ Screenshots of the plugin's windows drawn outside the game:
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.
 - `open-replace.png`: the same on another character than your recruitment is for, which opening this one closes.
-- `open-hold.png`: the same, holding them, with the answer's tooltip.
+- `open-hold.png`: the same, holding them, with the answer's tooltip, and how long the party plays picked.
 - `open-pick.png`: the same, picking who one of the seats is held for, from its **Pick who…** button.
 - `open-party.png`: the same, holding them for a saved party picked from pfsear.ch: three of its members coming, each
   held their seat by name with the jobs of theirs it takes, and one not, whose seat is

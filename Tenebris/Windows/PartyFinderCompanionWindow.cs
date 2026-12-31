@@ -377,6 +377,11 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
                     ImGui.TextUnformatted(recruitment.Title);
                     UiKit.Tooltip(recruitment.Describe());
                     ImGui.TextDisabled(recruitment.Starts(DateTimeOffset.UtcNow));
+                    if (PlannedDuration.About(recruitment.Duration) is { } about)
+                    {
+                        ImGui.TextDisabled(about);
+                    }
+
                     ImGui.TableNextColumn();
                     using (ImRaii.Disabled(snapshot.Acting))
                     {

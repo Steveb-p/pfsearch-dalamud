@@ -16,6 +16,7 @@ public class CreateRecruitmentApiTests
         DutyExternalId = 1006,
         Notes = "Bring P3 strats from the raidplan.",
         EarliestStart = DateTimeOffset.Parse("2026-11-09T19:00:00+00:00"),
+        Duration = 180,
         LeaderCharacterId = 3,
         Slots =
         [
@@ -63,6 +64,7 @@ public class CreateRecruitmentApiTests
         Assert.Equal(1006, root.GetProperty("dutyExternalId").GetInt32());
         Assert.Equal("Bring P3 strats from the raidplan.", root.GetProperty("notes").GetString());
         Assert.Equal("2026-11-09T19:00:00+00:00", root.GetProperty("earliestStart").GetString());
+        Assert.Equal(180, root.GetProperty("duration").GetInt32());
         Assert.Equal(3, root.GetProperty("leaderCharacterId").GetInt32());
         var slots = root.GetProperty("slots");
         Assert.Equal(3, slots.GetArrayLength());
@@ -79,7 +81,7 @@ public class CreateRecruitmentApiTests
         Assert.Equal("SAM", occupant.GetProperty("job").GetString());
         Assert.Equal("M2", occupant.GetProperty("label").GetString());
         Assert.Equal(4, occupant.EnumerateObject().Count());
-        Assert.Equal(9, root.EnumerateObject().Count());
+        Assert.Equal(10, root.EnumerateObject().Count());
     }
 
     [Fact]

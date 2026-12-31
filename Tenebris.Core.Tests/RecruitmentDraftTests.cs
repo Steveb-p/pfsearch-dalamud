@@ -344,6 +344,7 @@ public class RecruitmentDraftTests
     {
         var draft = Build(TypicalListing());
         draft.EarliestStart = DateTimeOffset.Parse("2026-11-09T19:00:00+00:00");
+        draft.Duration = 180;
 
         var request = draft.ToRequest(Now, Claimed);
 
@@ -351,6 +352,7 @@ public class RecruitmentDraftTests
         Assert.Equal(1006, request.DutyExternalId); // the listing's own duty id, as in the contract's example
         Assert.Equal("Bring P3 strats from the raidplan.", request.Notes);
         Assert.Equal(draft.EarliestStart, request.EarliestStart);
+        Assert.Equal(180, request.Duration);
         Assert.Equal(3, request.LeaderCharacterId);
         Assert.Equal(0, request.LeaderPosition);
         Assert.Equal("PLD", request.LeaderJob);
@@ -376,6 +378,7 @@ public class RecruitmentDraftTests
         Assert.Equal("FRU", request.Title);
         Assert.Null(request.Notes);
         Assert.Null(request.EarliestStart);
+        Assert.Null(request.Duration);
     }
 
     [Fact]

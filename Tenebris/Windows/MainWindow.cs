@@ -561,7 +561,7 @@ internal sealed class MainWindow : Window
         }
         else
         {
-            ImGui.TextUnformatted($"For \"{recruitment.Title}\"{(recruitment.EarliestStart is { } start && start > DateTimeOffset.UtcNow ? $", which starts {start.ToLocalTime():ddd d MMM HH:mm}" : "")}.");
+            ImGui.TextUnformatted($"For \"{recruitment.Title}\"{(recruitment.EarliestStart is { } start && start > DateTimeOffset.UtcNow ? $", which starts {PlannedDuration.After($"{start.ToLocalTime():ddd d MMM HH:mm}", recruitment.Duration)}" : "")}.");
             ImGui.TextUnformatted(recruitment.Password is { } password
                 ? $"pfsear.ch will message these accepted members (a Discord DM, if they allow it) that they can join now, with the password {password}:"
                 : "pfsear.ch will message these accepted members (a Discord DM, if they allow it) that they can join now. There's no password to send:");
@@ -707,7 +707,11 @@ internal sealed class MainWindow : Window
 
         if (recruitment.EarliestStart is { } earliest)
         {
-            details.Add($"won't start before {earliest.ToLocalTime():ddd d MMM HH:mm}");
+            details.Add(PlannedDuration.After($"won't start before {earliest.ToLocalTime():ddd d MMM HH:mm}", recruitment.Duration));
+        }
+        else if (PlannedDuration.About(recruitment.Duration) is { } about)
+        {
+            details.Add(about);
         }
 
         details.Add($"closes by itself {recruitment.ClosesAt.ToLocalTime():ddd d MMM HH:mm}");
