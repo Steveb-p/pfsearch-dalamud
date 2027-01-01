@@ -36,6 +36,13 @@ public class PartyRecruitmentTests
     }
 
     [Fact]
+    public void ALiveOneIsInTheWayOfANewLiveOne()
+    {
+        Assert.Equal(On, PartyRecruitment.InTheWayOf(null, [Later, On]));
+        Assert.Null(PartyRecruitment.InTheWayOf(null, [Later, Latest]));
+    }
+
+    [Fact]
     public void AnotherListingDoesNot()
         => Assert.Null(Choose([On, Later with { ListingId = "9000000000000000002" }], On.Id, listingId: Listing));
 

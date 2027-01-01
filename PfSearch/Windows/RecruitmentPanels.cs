@@ -1274,6 +1274,30 @@ internal sealed class RecruitmentPanels(
         }
     }
 
+    /// <summary>"Plan from my listing": the same preview, for a recruitment for later, whatever is on now.</summary>
+    /// <param name="error">Why the last press drafted nothing.</param>
+    public void DrawPlanFromListing(ref string? error)
+    {
+        var source = this.DraftSource();
+        var available = source.Kind != SyncSourceKind.None;
+        using (ImRaii.Disabled(!available))
+        {
+            if (ImGui.Button("Plan from my listing"))
+            {
+                if (draftFactory.Build(out error) is { } draft)
+                {
+                    error = null;
+                    openRecruitmentWindow.Show(draft, planning: true);
+                }
+            }
+        }
+
+        UiKit.Tooltip(available
+            ? "Draft a recruitment for later from your party's Party Finder listing,\n"
+              + "to check before anything is sent. One that's on now stays as it is.\n" + source.Reason
+            : source.Reason);
+    }
+
     /// <summary>The website's form, for when there's no listing to open one from.</summary>
     public void DrawOpenOnWebsite(string label)
     {

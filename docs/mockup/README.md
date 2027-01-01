@@ -6,6 +6,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `registration-note.png`: the same with a note on someone who's asking to join, in its icon's tooltip.
 - `recruitments.png`: the main window, and Your recruitments beside it to pick the one it shows.
 - `recruitments-search.png`, `recruitments-none-found.png`: that window searched, with and without a match.
+- `recruitments-plan.png`: the button that opens it, at the bottom of **Your recruitments**.
 - `history.png`: the main window, and the recruitment's History beside it, with the answers someone else gave marked (one's
   tooltip shown).
 - `history-loading.png`, `history-empty.png`, `history-failed.png`: that window while it loads, with nothing recorded yet,
@@ -59,6 +60,7 @@ Screenshots of the plugin's windows drawn outside the game:
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.
 - `open-later.png`, `open-not-before.png`: planning it for later, and opening it for a party that can't start right away.
+- `open-planning.png`: planning another from **Your recruitments** while one is on now: only **Later** can be picked.
 - `open-replace.png`: the same on another character than your recruitment is for, which opening this one closes.
 - `open-hold.png`: the same, holding them, with the answer's tooltip, and how long the party plays picked.
 - `open-pick.png`: the same, picking who one of the seats is held for, from its **Pick who…** button.

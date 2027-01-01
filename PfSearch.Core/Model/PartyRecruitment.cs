@@ -28,8 +28,8 @@ public static class PartyRecruitment
         return wanted == null || wanted.Id == current ? null : wanted.Id;
     }
 
-    /// <summary>The live one that keeps a planned one from starting: a member leads or co-leads one at a time.</summary>
-    public static LedRecruitment? InTheWayOf(Guid planned, IReadOnlyList<LedRecruitment> led) => led.FirstOrDefault(r => r.Live && r.Id != planned);
+    /// <summary>The live one that keeps a planned one from starting, or a new one (null) from opening live: a member leads or co-leads one at a time.</summary>
+    public static LedRecruitment? InTheWayOf(Guid? planned, IReadOnlyList<LedRecruitment> led) => led.FirstOrDefault(r => r.Live && r.Id != planned);
 
     /// <summary>
     /// The recruitment was for another of the token owner's characters than the one they're on, who has no part in it.

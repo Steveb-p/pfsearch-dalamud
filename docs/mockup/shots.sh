@@ -75,6 +75,8 @@ friend-list-problem 520,440
 open-ask 760,710
 open-audience 760,868
 open-later 760,710
+open-planning 760,710
+recruitments-plan 760,480
 open-not-before 760,710
 open-replace 760,710
 open-job 760,910

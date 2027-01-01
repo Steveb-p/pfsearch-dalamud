@@ -41,6 +41,8 @@ internal sealed class OpenRecruitmentWindow : Window
     private StartChoice startChoice;
     private string earliestStartText = "";
     private bool openAnother;
+    // Opened to plan one for later, whatever the listing recruits for now.
+    private bool planning;
     // Whether opening it turns auto-refresh on, asked while that's off.
     private bool keepChecking;
 
@@ -68,14 +70,16 @@ internal sealed class OpenRecruitmentWindow : Window
     /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
     public Action<int?>? OpenSavedParties { get; set; }
 
-    public void Show(RecruitmentDraft newDraft)
+    public void Show(RecruitmentDraft newDraft, bool planning = false)
     {
         this.draft = newDraft;
+        this.planning = planning;
+        newDraft.Planned = planning;
         this.picks.Clear();
         this.redraftError = null;
-        this.startChoice = StartChoice.Now;
+        this.startChoice = planning ? StartChoice.Later : StartChoice.Now;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
-        this.openAnother = false;
+        this.openAnother = planning;
         this.keepChecking = true;
         this.session.ResetCreateStatus();
         this.session.ResetListingLookup();
@@ -138,8 +142,16 @@ internal sealed class OpenRecruitmentWindow : Window
             problems.Add("Fix the time it won't start before, or pick another start.");
         }
 
+        var inTheWay = this.InTheWay(snapshot);
+        if (inTheWay != null && this.startChoice != StartChoice.Later)
+        {
+            problems.Add($"\"{inTheWay.Title}\" is on now: pick Later, or close it first.");
+        }
+
         var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
-        var existing = lookup.Found?.Recruitments ?? [];
+        // A planned one isn't for this listing, so what it recruits for already doesn't matter.
+        var checksListing = !(this.planning && d.Planned);
+        var existing = checksListing ? lookup.Found?.Recruitments ?? [] : [];
         var drafting = existing.Count == 0 || this.openAnother;
         var replaced = this.Replaced(d, snapshot);
         var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : d.Planned ? "Plan recruitment" : "Open recruitment";
@@ -154,7 +166,11 @@ internal sealed class OpenRecruitmentWindow : Window
         {
             if (body.Success)
             {
-                this.DrawExisting(d, lookup, snapshot);
+                if (checksListing)
+                {
+                    this.DrawExisting(d, lookup, snapshot);
+                }
+
                 if (existing.Count > 0)
                 {
                     ImGui.Spacing();
@@ -164,7 +180,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
                 if (drafting)
                 {
-                    this.DrawForm(d, snapshot, openLabel);
+                    this.DrawForm(d, snapshot, openLabel, inTheWay);
                     this.DrawSlots(d);
                 }
             }
@@ -208,15 +224,27 @@ internal sealed class OpenRecruitmentWindow : Window
         }
     }
 
-    private void DrawStartChoice(string label, StartChoice choice, string tooltip)
+    /// <param name="inTheWay">The live recruitment that leaves only Later to choose.</param>
+    private void DrawStartChoice(string label, StartChoice choice, string tooltip, LedRecruitment? inTheWay = null)
     {
-        if (ImGui.RadioButton(label, this.startChoice == choice))
+        using (ImRaii.Disabled(inTheWay != null))
         {
-            this.startChoice = choice;
+            if (ImGui.RadioButton(label, this.startChoice == choice))
+            {
+                this.startChoice = choice;
+            }
         }
 
-        UiKit.Tooltip(tooltip);
+        UiKit.Tooltip(inTheWay != null
+            ? $"\"{inTheWay.Title}\" is on now, and you can have one on at a time.\nPlan this one for later, or close that one first."
+            : tooltip);
     }
+
+    /// <summary>The live recruitment that keeps this one from opening live; not another character's, which opening this one closes.</summary>
+    private LedRecruitment? InTheWay(SessionSnapshot snapshot)
+        => snapshot.Recruitment is { Live: true } open && this.session.OtherCharacter(open) != null
+            ? null
+            : PartyRecruitment.InTheWayOf(null, snapshot.Recruitments);
 
     /// <summary>The recruitment left from another of the player's characters, which opening this one closes; not when this one is planned for later.</summary>
     private (Recruitment Recruitment, CharacterName Owner)? Replaced(RecruitmentDraft d, SessionSnapshot snapshot)
@@ -409,7 +437,7 @@ internal sealed class OpenRecruitmentWindow : Window
     }
 
     /// <summary>Title, duty, you, the earliest start, how long it goes on and the notes, each with where it came from.</summary>
-    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel)
+    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel, LedRecruitment? inTheWay)
     {
         UiText.Wrapped(UiKit.Grey, $"Read from {d.Source}. Nothing is sent until you press {openLabel}.");
         ImGui.Spacing();
@@ -471,9 +499,9 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         Label("Start");
-        this.DrawStartChoice("Now", StartChoice.Now, "Your party is up in the game, and starts once it's full.");
+        this.DrawStartChoice("Now", StartChoice.Now, "Your party is up in the game, and starts once it's full.", inTheWay);
         ImGui.SameLine();
-        this.DrawStartChoice("Not before", StartChoice.NotBefore, "Your party is up in the game, but can't start right away: someone is only free later, say.");
+        this.DrawStartChoice("Not before", StartChoice.NotBefore, "Your party is up in the game, but can't start right away: someone is only free later, say.", inTheWay);
         ImGui.SameLine();
         this.DrawStartChoice("Later", StartChoice.Later, "Plans it: members reserve their spots ahead, and you start it from the plugin once the party is up.");
         d.Planned = this.startChoice == StartChoice.Later;

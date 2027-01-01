@@ -128,6 +128,8 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   which the main window has for a planned one too (`POST /api/plugin/recruitment/live`): it's on now from then on, before
   its planned start as well. While another of yours is on, the button is off and says which. The plugin never starts one
   by itself. One whose start has passed says **Waiting to start**.
+  **Plan from my listing**, under **Your recruitments**, plans another while one is on (see below), and **Plan another on
+  pfsear.ch** opens the website's form.
   With none open, it says so and offers **Open from my listing** (a preview here, filled in from the game; see below).
   While your party's listing can't be read, it says why and offers **Open on pfsear.ch** too: the website's empty form.
 - **Visibility**: the button by the password says who sees the recruitment on pfsear.ch, and changes it
@@ -460,6 +462,8 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   never changes when the recruitment closes. You can edit all of them in the preview.
 - **Start**: **Now** or **Not before** a time, for a party that's up in the game, or **Later**, which plans the
   recruitment for a time (all in your local time). A planned one isn't tied to the listing it was drafted from.
+  While one of yours is on, **Plan from my listing** in **Your recruitments** opens the same preview, with only **Later**
+  to pick. The one that's on stays your party's.
 - **You**: your logged-in character, matched by name and home world against your claimed pfsear.ch characters. If it
   isn't claimed, the preview says so and links to pfsear.ch instead of sending.
 
