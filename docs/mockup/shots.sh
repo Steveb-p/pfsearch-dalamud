@@ -68,7 +68,8 @@ swap 760,720
 compact-swap 1340,640
 job 760,800
 compact-job 1340,640
-pf-list 720,520
+pf-list 872,636
+pf-list-compact 872,636
 friend-list 520,440
 friend-list-remove 520,440
 friend-list-note 520,440

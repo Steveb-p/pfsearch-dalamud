@@ -51,6 +51,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `open-job.png`: the same as the first before opening a recruitment, in its preview.
 - `pf-list.png`: the game's Party Finder list with the listings recruiting on pfsear.ch marked, one with spots open
   (hovered, its tooltip listing them) and one full.
+- `pf-list-compact.png`: the same with the list switched to its compact rows.
 - `settings-refresh-off.png`: the Behaviour tab with auto-refresh off.
 - `settings.png`: the Settings window's three tabs.
 - `debug.png`: the debug window.
@@ -105,7 +106,8 @@ Screenshots of the plugin's windows drawn outside the game:
 The job and role icons and the job names come from the game data, and each slot shows its icons the way the plugin
 does (`JobIconSet`). The windows follow Dalamud's default style as it looks in game, with the plugin's own colours (`UiKit`), and the
 text is the plugin's. The recruitment, the saved parties, their members and names are made up, the Recruitment Criteria window is a bare stand-in, and the listing's details window
-beside the compact panel and the Party Finder's list are only approximations of the game's.
+beside the compact panel is only an approximation of the game's. The Party Finder's list is drawn after in-game
+screenshots of the Clear Grey theme, with the game's own textures and made-up listings.
 
 Regenerate them with the game installed (XIVLauncher.Core's default path shown):
 
