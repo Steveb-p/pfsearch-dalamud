@@ -54,6 +54,9 @@ internal sealed class JoinSync
         tracker.HandlesJoins = this.Observe;
     }
 
+    /// <summary>A join is being taken care of: waited out, or on its way to pfsear.ch.</summary>
+    public bool IsHandlingJoin => this.rule.IsWaiting(DateTimeOffset.UtcNow) || this.sending;
+
     public void Update()
     {
         var utcNow = DateTime.UtcNow;
@@ -108,7 +111,7 @@ internal sealed class JoinSync
             zoning ? null : view?.Party.Members.Select(m => m.NameWithWorld).ToList(),
             view?.Party.IsLocalPlayerLeader == true,
             DateTimeOffset.UtcNow);
-        return this.rule.IsWaiting(DateTimeOffset.UtcNow) || this.sending;
+        return this.IsHandlingJoin;
     }
 
     private void TrySync(ListingView view)

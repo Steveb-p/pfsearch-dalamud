@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PfSearch.Core.Browsing;
 using PfSearch.Core.Model;
+using PfSearch.Core.Reconciliation;
 
 namespace PfSearch.Core.Api;
 
@@ -148,9 +149,14 @@ public sealed partial class PfSearchApiClient : IDisposable
     /// </summary>
     /// <param name="recruitmentId">Which one, or null for the one that starts first.</param>
     /// <param name="etag">The ETag of the copy the caller already has (sent as <c>If-None-Match</c>), or null.</param>
-    public async Task<RecruitmentFetchResult> GetRecruitmentAsync(PfSearchConnection connection, Guid? recruitmentId, string? etag, CancellationToken cancellationToken)
+    public async Task<RecruitmentFetchResult> GetRecruitmentAsync(PfSearchConnection connection, Guid? recruitmentId, string? etag, CancellationToken cancellationToken, ListingState? listing = null)
     {
         var path = recruitmentId is { } id ? RecruitmentPath("", id) : "/api/plugin/recruitment";
+        if (listing is { } state)
+        {
+            path += (recruitmentId == null ? "?" : "&") + "listing=" + state.ToString().ToLowerInvariant();
+        }
+
         using var response = await this.SendAsync(connection, HttpMethod.Get, path, etag, null, cancellationToken).ConfigureAwait(false);
         return response.StatusCode switch
         {

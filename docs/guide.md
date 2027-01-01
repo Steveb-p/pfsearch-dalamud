@@ -7,8 +7,9 @@ Everything the plugin does, in detail. The [README](../README.md) has the short 
 On pfsear.ch, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes, earliest start and duration,
 and a party composition. Members reserve a spot by registering for a specific slot, and the leader accepts or declines
 them. A member leads or co-leads at most one open recruitment that's on now (like the game's one listing per character), and any
-number planned for later. One is on now once the plugin says its party is up in the game, and planned until then, past its start too. Each stays open until a leader closes it, or closes by itself 12 hours
-after opening (or after its earliest start, if later).
+number planned for later. One is on now once the plugin says its party is up in the game, and planned until then, past its start too. Each stays open until a leader closes it, or closes by itself an hour
+after its start (when it was opened, or its earliest start if later). Each sign of life from its leaders, such as this
+plugin checking it, keeps it open for another hour, up to 12 hours after the start.
 
 This plugin runs on the leader's game client and:
 
@@ -67,6 +68,8 @@ else needs a token.
    registrations say so, with **Turn on**, and the preview offers it with **Check for new registrations
    automatically** (ticked), which turns it on once the recruitment is open. It doesn't check by itself
    while you're logged out, or on another of your characters than the recruitment is for, so one left behind closes.
+   While the recruitment's listing is yours, each check also says whether it's up (see
+   [below](#whether-your-listing-is-up)).
    It sends `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
 The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/PfSearchCompanion.json` on
@@ -512,6 +515,20 @@ slot, and any reserved ones.
   the body (`422`), it says so.
 - Between syncs, an occupant who has left the party leaves a stale slot: the plugin treats it as open with that slot's
   jobs and suggests a sync.
+
+#### Whether your listing is up
+
+While you're on the character whose listing the recruitment has, and lead the party, each check of it tells pfsear.ch how
+the listing is doing (`GET /api/plugin/recruitment?recruitment=<id>&listing=…`), read locally from your online status:
+
+- `up`: at once, and at least every 5 minutes while it is. Without it, or xivpf.com seeing the listing, pfsear.ch warns
+  after 15 minutes that the party may not be up any more.
+- `down`: once it's been down for 2 minutes, as you may be posting it again. pfsear.ch then warns right away.
+- `filled`: when it's down because everyone is in the party. Someone who just joined is recorded first (below). Once
+  someone leaves without the listing going up again, it's `down` after the same 2 minutes.
+
+With **Auto-refresh** off, this only goes with the checks you make yourself, so the warning can show while your listing is
+up. Nothing is said between areas, or about a co-leader's or another character's listing.
 
 #### When someone joins
 

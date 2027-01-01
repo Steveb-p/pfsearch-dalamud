@@ -165,6 +165,9 @@ internal sealed class PfSearchSession : IDisposable
     private StartStatus start = StartStatus.Idle;
     // The recruitment the leader said their party is for, before its start or listing says so.
     private Guid? chosenForParty;
+    private ListingReport? listing;
+    // The last one told of at once, so that each change makes for one check.
+    private ListingReport? checkedListing;
     private bool loggedIn;
     // The character logged in, or the last one that was.
     private CharacterName? character;
@@ -481,6 +484,24 @@ internal sealed class PfSearchSession : IDisposable
         {
             this.Picked.Unpick();
         }
+    }
+
+    /// <summary>What to say of the party's listing with each check, from now on. A change is told of at once while checking in the background.</summary>
+    /// <param name="report">Null when there's nothing to tell.</param>
+    public void ReportListing(ListingReport? report)
+    {
+        lock (this.gate)
+        {
+            this.listing = report;
+            if (report == null || report == this.checkedListing)
+            {
+                return;
+            }
+
+            this.checkedListing = report;
+        }
+
+        this.poller.Reschedule();
     }
 
     private void Switch(Guid id)
@@ -2012,9 +2033,18 @@ internal sealed class PfSearchSession : IDisposable
     private PollTarget? GetPollTarget()
     {
         var connection = this.config.GetConnection();
-        return connection.IsComplete && (this.party == null || this.poller.Selected != null)
-            ? new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.ChecksInBackground(), this.IsLive())
-            : null;
+        if (!connection.IsComplete || (this.party != null && this.poller.Selected == null))
+        {
+            return null;
+        }
+
+        ListingReport? report;
+        lock (this.gate)
+        {
+            report = this.listing is { } own && own.RecruitmentId == this.recruitment?.Id ? own : null;
+        }
+
+        return new PollTarget(connection, TimeSpan.FromSeconds(this.config.GetPollIntervalSeconds()), this.ChecksInBackground(), this.IsLive(), report);
     }
 
     /// <summary>Whose changes to follow: the token owner's, while either session checks in the background.</summary>

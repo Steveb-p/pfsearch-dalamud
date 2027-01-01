@@ -1,5 +1,6 @@
 using System.Net;
 using PfSearch.Core.Api;
+using PfSearch.Core.Reconciliation;
 
 namespace PfSearch.Core.Tests;
 
@@ -43,6 +44,59 @@ public class RecruitmentPollerTests
         Assert.Equal(TimeSpan.FromMinutes(5), RecruitmentPoller.ComputeDelay(target with { Live = true }, 0, false));
         Assert.Equal(TimeSpan.FromSeconds(60), RecruitmentPoller.ComputeDelay(target with { Live = true }, 1, false));
         Assert.Equal(TimeSpan.FromMinutes(10), RecruitmentPoller.ComputeDelay(target with { Live = true, Interval = TimeSpan.FromMinutes(10) }, 0, false));
+    }
+
+    [Fact]
+    public void AListingThatsUpIsCheckedAtLeastEveryFiveMinutes()
+    {
+        var target = new PollTarget(Connection, TimeSpan.FromMinutes(10), Listing: new ListingReport(TestData.RecruitmentId, ListingState.Up));
+        Assert.Equal(TimeSpan.FromMinutes(5), RecruitmentPoller.ComputeDelay(target, 0, false));
+        Assert.Equal(TimeSpan.FromMinutes(5), RecruitmentPoller.ComputeDelay(target with { Live = true }, 0, false));
+        Assert.Equal(TimeSpan.FromSeconds(30), RecruitmentPoller.ComputeDelay(target with { Interval = TimeSpan.FromSeconds(30) }, 0, false));
+        Assert.Equal(TimeSpan.FromMinutes(10), RecruitmentPoller.ComputeDelay(target with { Listing = new ListingReport(TestData.RecruitmentId, ListingState.Down) }, 0, false));
+    }
+
+    [Theory]
+    [InlineData(ListingState.Up, "up")]
+    [InlineData(ListingState.Down, "down")]
+    [InlineData(ListingState.Filled, "filled")]
+    public async Task TheListingsStateGoesWithTheRecruitmentItsFor(ListingState state, string expected)
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.NotModified);
+        using var client = new PfSearchApiClient(handler, "test");
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(30), Listing: new ListingReport(TestData.RecruitmentId, state)));
+
+        await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal($"/api/plugin/recruitment?recruitment={TestData.RecruitmentId:D}&listing={expected}", handler.Requests[0].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task TheListingsStateIsLeftOutForAnotherRecruitment()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.NotModified);
+        using var client = new PfSearchApiClient(handler, "test");
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(30), Listing: new ListingReport(TestData.RecruitmentId, ListingState.Up)));
+        poller.Select(TestData.OtherRecruitmentId);
+
+        await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal($"/api/plugin/recruitment?recruitment={TestData.OtherRecruitmentId:D}", handler.Requests[0].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task OnceTheListingsRecruitmentIsGoneTheNextOneIsFollowedWithoutItsState()
+    {
+        var handler = new StubHandler()
+            .Respond(HttpStatusCode.NoContent)
+            .Respond(HttpStatusCode.OK, ApiClientTests.OtherRecruitmentJson, TestData.OtherETag(2));
+        using var client = new PfSearchApiClient(handler, "test");
+        using var poller = new RecruitmentPoller(client, () => new PollTarget(Connection, TimeSpan.FromSeconds(30), Listing: new ListingReport(TestData.RecruitmentId, ListingState.Up)));
+
+        var update = await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal(TestData.OtherRecruitmentId, update!.Fresh!.Recruitment.Id);
+        Assert.Equal("/api/plugin/recruitment", handler.Requests[1].RequestUri!.PathAndQuery);
     }
 
     [Fact]

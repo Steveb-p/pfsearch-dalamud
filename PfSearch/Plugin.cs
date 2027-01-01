@@ -61,6 +61,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ListingIndicator listingIndicator;
     private readonly FullPartyCloser fullPartyCloser;
     private readonly JoinSync joinSync;
+    private readonly ListingReporter listingReporter;
     private readonly IChatGui chatGui;
     private readonly IFontHandle titleFont;
 
@@ -125,6 +126,7 @@ public sealed class Plugin : IDalamudPlugin
         this.chatGui = chatGui;
         this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks);
         this.joinSync = new JoinSync(this.config, this.session, this.tracker, this.gameSync, this.applier, condition, this.notifications);
+        this.listingReporter = new ListingReporter(this.session, this.tracker, this.joinSync, condition);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         this.listingBrowser = new ListingBrowser(partyFinderGui, this.config, this.session, log);
         this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);
@@ -371,6 +373,7 @@ public sealed class Plugin : IDalamudPlugin
         this.ownListing.Update();
         this.tracker.Update();
         this.joinSync.Update();
+        this.listingReporter.Update();
         this.fullPartyCloser.Update();
         this.listingBrowser.Update();
         this.friendListMenu.Update();
