@@ -12,6 +12,7 @@ namespace PfSearch.Windows;
 internal sealed class PeopleWindow : Window
 {
     private readonly Configuration config;
+    private readonly ConnectPanel connect;
     private readonly SavedPartiesPanel parties;
     private readonly CharacterListsPanel lists;
 
@@ -21,10 +22,11 @@ internal sealed class PeopleWindow : Window
     // A tab to switch to on the next draw.
     private Tab? select;
 
-    public PeopleWindow(Configuration config, SavedPartiesPanel parties, CharacterListsPanel lists)
+    public PeopleWindow(Configuration config, ConnectPanel connect, SavedPartiesPanel parties, CharacterListsPanel lists)
         : base("Friends and parties###TenebrisPeople")
     {
         this.config = config;
+        this.connect = connect;
         this.parties = parties;
         this.lists = lists;
         this.SizeConstraints = new WindowSizeConstraints
@@ -71,7 +73,7 @@ internal sealed class PeopleWindow : Window
     {
         if (!this.config.GetConnection().IsComplete)
         {
-            UiText.Wrapped(UiKit.Orange, "Paste your plugin token in Settings first (/pfsearch settings).");
+            this.connect.DrawInstead("use your saved parties, friend list and blacklist");
             return;
         }
 

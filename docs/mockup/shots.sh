@@ -61,6 +61,11 @@ none-no-listing 760,460
 reopen 760,460
 settings 540,1300
 settings-refresh-off 540,440
+settings-connect 540,440
+settings-waiting 540,440
+settings-token 540,440
+settings-revoked 540,440
+not-connected 760,240
 debug 900,540
 compact 1340,640
 compact-hold 1340,760

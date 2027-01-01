@@ -33,7 +33,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Debug override of pfsear.ch's URL, e.g. http://localhost:8124; empty uses pfsear.ch.</summary>
     public string BaseUrl { get; set; } = "";
 
-    /// <summary>Personal plugin token from the pfsear.ch Settings page. Stored in plain text in the plugin config file.</summary>
+    /// <summary>The plugin token, from connecting through the browser or pasted from the pfsear.ch Settings page. Stored in plain text in the plugin config file.</summary>
     public string Token { get; set; } = "";
 
     /// <summary>

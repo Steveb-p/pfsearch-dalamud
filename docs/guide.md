@@ -42,21 +42,25 @@ put the slot back.
 ## Setup
 
 Only the badges on [listings recruiting on pfsear.ch](#listings-recruiting-on-pfsearch) work without this; everything
-else needs a token.
+else needs the plugin connected to your pfsear.ch account.
 
-1. On [pfsear.ch](https://pfsear.ch), open **Settings** and create a **plugin token**. It's shown once; copy it. (With
-   no token yet, **Create one on pfsear.ch** in the plugin's settings opens that page, `/me/settings#plugin`.)
-2. In game, type `/pfsearch settings` (or press the cog in the `/pfsearch` window's title bar, or open the plugin's
-   settings from `/xlplugins`).
-3. Under **Connection**, paste the token. Press **Test**: it calls `/api/plugin/me` and shows who the token belongs to,
-   by their first-claimed character ("a member" with none).
+1. In game, type `/pfsearch` and press **Connect to pfsear.ch**. The same button is under **Connection** in the settings
+   (`/pfsearch settings`, the cog in the window's title bar, or the plugin's settings in `/xlplugins`).
+2. Your browser opens pfsear.ch. Sign in with Discord if it asks, check that it's you, and press **Allow**. The page then
+   says **Connected**, and the plugin shows who it's connected as, by their first-claimed character ("a member" with none).
+
+   The plugin waits 5 minutes for your answer, on a port of your own computer that the browser comes back to, so it has to be
+   a browser on the same computer. If it can't get back to the game, open **Connect with a token instead** in the
+   settings, press **Create one**, make a token on the page that opens, and paste it there. It's shown only once.
+
+   **Disconnect** revokes the plugin's access. So does **Revoke** in your pfsear.ch Settings.
 
    For debugging, **Override URLs** in the debug window (**Open the debug window**, under Connection) replaces
    pfsear.ch with another server, which has its own tokens: **API URL** is where the game reaches it (say
    `http://localhost:8124` under Wine), and **Website URL** where your browser is signed in (say
    `https://tenebris-server.wip`), for every link the plugin opens; empty means the API URL. While either is set,
    Settings says so.
-4. Open your recruitment on pfsear.ch, or straight from the game with **Open from my listing** (below). The
+3. Open your recruitment on pfsear.ch, or straight from the game with **Open from my listing** (below). The
    plugin shows the open recruitment you lead or co-lead that starts first (`/api/plugin/recruitment`), or the one you
    pick in **Your recruitments** (`?recruitment=<id>`; `/api/plugin/recruitments` lists them). It checks by default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
    **Refresh**, and after your own actions in the plugin. Tick **Auto-refresh** under
@@ -73,7 +77,7 @@ else needs a token.
    It sends `If-None-Match`, so an unchanged recruitment costs an empty `304`, and no open one an empty `204`.
 
 The token is stored in plain text in the plugin's config file (`~/.xlcore/pluginConfigs/PfSearchCompanion.json` on
-XIVLauncher.Core). Revoke it in pfsear.ch if that file leaks.
+XIVLauncher.Core). Press **Disconnect**, or revoke it in pfsear.ch, if that file leaks.
 
 The plugin was called Tenebris before (`/tenebris`, InternalName `Tenebris`). Dalamud sees pfsear.ch as a new
 plugin: install it from the repository and remove Tenebris. On its first start it takes over Tenebris's settings
@@ -645,5 +649,8 @@ pfsear.ch order, and omits every remaining seat (reserved slots, and seats the c
 ## Troubleshooting
 
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
-- "Token invalid or revoked": create a new token in pfsear.ch (**Create one on pfsear.ch** in the settings opens the page).
+- "pfsear.ch doesn't accept the plugin's token any more": it was revoked. Press **Connect to pfsear.ch** again.
+- "Your browser didn't answer within 5 minutes", though you pressed **Allow**: something keeps the browser from reaching
+  `127.0.0.1`, such as a browser that runs in a sandbox or on another computer. Connect with a token instead (see
+  [Setup](#setup)).
 - "Not allowed …": a `403`. The token's owner doesn't lead or co-lead the recruitment.

@@ -14,13 +14,15 @@ namespace PfSearch.Windows;
 internal sealed class HistoryWindow : Window
 {
     private readonly Configuration config;
+    private readonly ConnectPanel connect;
     private readonly PfSearchSession session;
     private readonly HistoryLoader history;
 
-    public HistoryWindow(Configuration config, PfSearchSession session, HistoryLoader history)
+    public HistoryWindow(Configuration config, ConnectPanel connect, PfSearchSession session, HistoryLoader history)
         : base("History###TenebrisHistory")
     {
         this.config = config;
+        this.connect = connect;
         this.session = session;
         this.history = history;
         this.Size = new Vector2(560, 340);
@@ -44,7 +46,7 @@ internal sealed class HistoryWindow : Window
     {
         if (!this.config.GetConnection().IsComplete)
         {
-            UiText.Wrapped(UiKit.Orange, "Paste your plugin token in Settings first (/pfsearch settings).");
+            this.connect.DrawInstead("see who did what");
             return;
         }
 

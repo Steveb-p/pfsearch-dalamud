@@ -3,10 +3,13 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
+using Dalamud.Utility;
 using PfSearch.Core.Api;
 using PfSearch.Core.Reconciliation;
+using PfSearch.Core.Ui;
 using PfSearch.Services;
 
 namespace PfSearch.Windows;
@@ -18,15 +21,20 @@ internal sealed class SettingsWindow : Window
     private readonly Action saveConfig;
     private readonly PfSearchSession session;
     private readonly RecruitmentPanels panels;
+    private readonly ConnectPanel connect;
     private readonly ListingBrowser listingBrowser;
 
-    public SettingsWindow(Configuration config, Action saveConfig, PfSearchSession session, RecruitmentPanels panels, ListingBrowser listingBrowser)
+    // The token being typed, used once it's done.
+    private string? typedToken;
+
+    public SettingsWindow(Configuration config, Action saveConfig, PfSearchSession session, RecruitmentPanels panels, ConnectPanel connect, ListingBrowser listingBrowser)
         : base("pfsear.ch settings###TenebrisSettings")
     {
         this.config = config;
         this.saveConfig = saveConfig;
         this.session = session;
         this.panels = panels;
+        this.connect = connect;
         this.listingBrowser = listingBrowser;
         this.Size = new Vector2(500, 400);
         this.SizeCondition = ImGuiCond.FirstUseEver;
@@ -78,58 +86,37 @@ internal sealed class SettingsWindow : Window
 
     private void DrawConnection(SessionSnapshot snapshot)
     {
-        var configured = this.config.GetConnection().IsComplete;
         ImGui.Spacing();
         this.DrawOverrideWarning();
-
-        Label("Plugin token");
-        var token = this.config.Token;
-        ImGui.SetNextItemWidth(300 * UiKit.Scale);
-        if (ImGui.InputText("##token", ref token, 512, ImGuiInputTextFlags.Password))
+        if (this.config.GetConnection().IsInsecure)
         {
-            this.config.Token = token;
+            UiText.Warning("That URL is plain http: your token would be sent unencrypted.");
         }
 
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        if (!this.config.GetConnection().HasToken || snapshot.TokenRejected || this.connect.Status.WaitingAt != null)
         {
-            this.SettingsChanged();
+            if (snapshot.TokenRejected)
+            {
+                UiText.Error("pfsear.ch doesn't accept the plugin's token any more: it was revoked, or isn't from there.");
+            }
+            else
+            {
+                UiText.Wrapped(UiKit.Grey, "Connect your pfsear.ch account to run recruitments from the game, and to use your saved parties, friend list and blacklist.");
+            }
+
+            this.connect.Draw();
+        }
+        else
+        {
+            this.DrawConnected(snapshot);
         }
 
-        UiKit.Tooltip("Create one in pfsear.ch under Settings → Plugin tokens. It's shown only once.");
-        ImGui.SameLine();
-        using (ImRaii.Disabled(!configured || snapshot.MeBusy))
+        ImGui.Spacing();
+        using (var other = ImRaii.TreeNode("Connect with a token instead"))
         {
-            if (ImGui.Button("Test"))
+            if (other.Success)
             {
-                this.session.TestConnection();
-            }
-        }
-
-        using (ImRaii.PushIndent(LabelWidth, false))
-        {
-            if (snapshot.MeBusy)
-            {
-                ImGui.TextDisabled("Checking…");
-            }
-            else if (snapshot.MeError != null)
-            {
-                UiText.Error(snapshot.MeError);
-            }
-            else if (snapshot.Me != null)
-            {
-                UiKit.Icon(FontAwesomeIcon.Check, UiKit.Green);
-                ImGui.SameLine();
-                ImGui.TextColored(UiKit.Green, $"Connected as {snapshot.Me.User.Describe()}");
-                if (snapshot.Me.Characters.Count > 0)
-                {
-                    UiText.Wrapped(UiKit.Grey, "Characters: " + string.Join(", ", snapshot.Me.Characters.Select(c => c.NameWithWorld)));
-                }
-            }
-
-            this.panels.DrawTokenLink(snapshot);
-            if (this.config.GetConnection().IsInsecure)
-            {
-                UiText.Warning("That URL is plain http: your token would be sent unencrypted.");
+                this.DrawToken();
             }
         }
 
@@ -141,6 +128,73 @@ internal sealed class SettingsWindow : Window
 
         ImGui.SameLine();
         ImGui.TextDisabled("Logs, dumps and URL overrides.");
+    }
+
+    /// <summary>Who the plugin is connected as, or why that can't be told.</summary>
+    private void DrawConnected(SessionSnapshot snapshot)
+    {
+        if (snapshot.Me != null)
+        {
+            UiKit.Icon(FontAwesomeIcon.Check, UiKit.Green);
+            ImGui.SameLine();
+            ImGui.TextColored(UiKit.Green, $"Connected as {snapshot.Me.User.Describe()}");
+            if (snapshot.Me.Characters.Count > 0)
+            {
+                UiText.Wrapped(UiKit.Grey, "Characters: " + string.Join(", ", snapshot.Me.Characters.Select(c => c.NameWithWorld)));
+            }
+        }
+        else if (snapshot.MeBusy)
+        {
+            ImGui.TextDisabled("Checking…");
+        }
+        else if (snapshot.MeError != null)
+        {
+            UiText.Error(snapshot.MeError);
+            if (ImGui.Button("Try again"))
+            {
+                this.session.TestConnection();
+            }
+
+            ImGui.SameLine();
+        }
+        else
+        {
+            this.session.EnsureMe();
+        }
+
+        this.connect.DrawDisconnect();
+        this.connect.DrawError();
+    }
+
+    /// <summary>For when the browser can't get back to the game: a token made on the website.</summary>
+    private void DrawToken()
+    {
+        Label("Plugin token");
+        var token = this.typedToken ?? this.config.Token;
+        ImGui.SetNextItemWidth(220 * UiKit.Scale);
+        if (ImGui.InputText("##token", ref token, 512, ImGuiInputTextFlags.Password))
+        {
+            this.typedToken = token;
+        }
+
+        if (ImGui.IsItemDeactivated())
+        {
+            this.typedToken = null;
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            this.config.Token = token.Trim();
+            this.saveConfig();
+            this.session.OnAccountChanged();
+        }
+
+        UiKit.Tooltip("Create it in pfsear.ch under Settings → Dalamud plugin. It's shown only once.");
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Create one"))
+        {
+            Util.OpenLink(WebsiteLinks.PluginTokens(this.config.GetWebsiteUrl()));
+        }
     }
 
     private void DrawBehaviour()

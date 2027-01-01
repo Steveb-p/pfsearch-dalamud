@@ -64,6 +64,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ListingReporter listingReporter;
     private readonly IChatGui chatGui;
     private readonly IFontHandle titleFont;
+    private readonly AccountConnection account;
 
     public Plugin(
         IDalamudPluginInterface pluginInterface,
@@ -144,6 +145,8 @@ public sealed class Plugin : IDalamudPlugin
         this.openRecruitmentWindow.SetBackgroundChecks = panels.SetBackgroundChecks;
         var picked = this.session.Picked!;
         var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyChanges, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, new QuickHolds(picked, icons), this.shareable, friendNotes, this.titleFont);
+        this.account = new AccountConnection(this.config, this.SaveConfig, this.session, framework, log);
+        var connect = new ConnectPanel(this.config, this.account);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -152,7 +155,8 @@ public sealed class Plugin : IDalamudPlugin
             this.applier,
             partyProvider,
             panels,
-            pickedPanels);
+            pickedPanels,
+            connect);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.openRecruitmentWindow);
         this.companionWindow = new PartyFinderCompanionWindow(this.config, this.SaveConfig, this.session, panels, gameGui, addonLifecycle, this.listingCapture, new SavedPartyListingWriter(gameGui, partyProvider, this.config), () =>
@@ -163,6 +167,7 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(this.companionWindow);
         this.peopleWindow = new PeopleWindow(
             this.config,
+            connect,
             new SavedPartiesPanel(this.config, this.session, icons, partyProvider),
             new CharacterListsPanel(this.config, this.session, this.listImport, friendListReader, new BlacklistReader(playerState)));
         this.windowSystem.AddWindow(this.peopleWindow);
@@ -186,10 +191,10 @@ public sealed class Plugin : IDalamudPlugin
             this.listingBrowser,
             friendListRows);
         this.windowSystem.AddWindow(this.debugWindow);
-        this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, this.listingBrowser) { OpenDebug = this.debugWindow.Show };
+        this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, connect, this.listingBrowser) { OpenDebug = this.debugWindow.Show };
         this.windowSystem.AddWindow(this.settingsWindow);
         this.mainWindow.OpenSettings = this.settingsWindow.Show;
-        var recruitmentsWindow = new RecruitmentsWindow(this.config, this.session, panels, () =>
+        var recruitmentsWindow = new RecruitmentsWindow(this.config, connect, this.session, panels, () =>
         {
             this.mainWindow.IsOpen = true;
             this.mainWindow.BringToFront();
@@ -197,7 +202,7 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(recruitmentsWindow);
         this.mainWindow.OpenRecruitments = recruitmentsWindow.Show;
         this.history = new HistoryLoader(this.config, log, this.session.Api);
-        var historyWindow = new HistoryWindow(this.config, this.session, this.history);
+        var historyWindow = new HistoryWindow(this.config, connect, this.session, this.history);
         this.windowSystem.AddWindow(historyWindow);
         this.mainWindow.OpenHistory = historyWindow.Show;
         this.mainWindow.OpenPeople = this.peopleWindow.Show;
@@ -252,6 +257,7 @@ public sealed class Plugin : IDalamudPlugin
         this.listImport.Dispose();
         this.shareable.Dispose();
         this.history.Dispose();
+        this.account.Dispose();
         this.session.Dispose();
         this.titleFont.Dispose();
     }
@@ -343,7 +349,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!this.config.GetConnection().IsComplete)
             {
-                this.chatGui.PrintError("Paste your plugin token first (/pfsearch settings).", "pfsear.ch");
+                this.chatGui.PrintError("Connect the plugin to pfsear.ch first (/pfsearch settings).", "pfsear.ch");
                 return;
             }
 

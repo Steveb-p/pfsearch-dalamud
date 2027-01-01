@@ -27,6 +27,12 @@ public class WebsiteLinksTests
     [Theory]
     [InlineData("https://pfsearch.example")]
     [InlineData("https://pfsearch.example/ ")]
+    public void ThePageToAllowThePlugin(string websiteBase)
+        => Assert.Equal("https://pfsearch.example/plugin/connect?port=50123&state=abc&challenge=xyz", WebsiteLinks.Connect(websiteBase, 50123, "abc", "xyz"));
+
+    [Theory]
+    [InlineData("https://pfsearch.example")]
+    [InlineData("https://pfsearch.example/ ")]
     public void ThePluginTokensSection(string websiteBase)
         => Assert.Equal("https://pfsearch.example/me/settings#plugin", WebsiteLinks.PluginTokens(websiteBase));
 }

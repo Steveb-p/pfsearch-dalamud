@@ -349,6 +349,15 @@ public sealed record UpdatesSubscription
     public override string ToString() => nameof(UpdatesSubscription);
 }
 
+/// <summary><c>POST /api/plugin/token</c>: the plugin token, in this answer only.</summary>
+public sealed record NewPluginToken
+{
+    public required string Token { get; init; }
+
+    /// <summary>Without the token, to keep it out of logs.</summary>
+    public override string ToString() => nameof(NewPluginToken);
+}
+
 /// <summary>The body of every non-2xx response other than 204 and 304.</summary>
 public sealed record ApiError
 {

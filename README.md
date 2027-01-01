@@ -23,7 +23,7 @@ It changes your listing only when you press a button, never by itself.
 1. Sign in on pfsear.ch and copy the plugin repository's address from [its downloads page](https://pfsear.ch/plugin/downloads).
 2. In game, open `/xlsettings` → **Experimental**, and add it under **Custom Plugin Repositories**.
 3. Install **pfsear.ch** from `/xlplugins`.
-4. Type `/pfsearch settings`, press **Create one on pfsear.ch** to make a plugin token, and paste it under **Connection**.
+4. Type `/pfsearch`, press **Connect to pfsear.ch**, and allow it in the browser window that opens.
 
 Then type `/pfsearch` to open the main window. If you used the plugin while it was called Tenebris, remove that one: your
 settings and token are taken over.

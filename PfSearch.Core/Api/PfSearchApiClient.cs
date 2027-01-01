@@ -583,7 +583,7 @@ public sealed partial class PfSearchApiClient : IDisposable
     {
         if (needsToken && !connection.HasToken)
         {
-            throw new PfSearchApiException(PfSearchErrorKind.NotConfigured, "Paste your plugin token first (pfsear.ch → Settings → Plugin tokens).");
+            throw new PfSearchApiException(PfSearchErrorKind.NotConfigured, "Connect the plugin to pfsear.ch first (/pfsearch settings).");
         }
 
         using var request = new HttpRequestMessage(method, connection.Resolve(path));
@@ -661,7 +661,7 @@ public sealed partial class PfSearchApiClient : IDisposable
         return status switch
         {
             HttpStatusCode.Unauthorized => new PfSearchApiException(PfSearchErrorKind.Unauthorized,
-                "Token invalid or revoked. Create a new one on your pfsear.ch Settings page and paste it here.", status, serverError),
+                "pfsear.ch doesn't accept the plugin's token any more. Connect again in the settings (/pfsearch settings).", status, serverError),
             HttpStatusCode.Forbidden => new PfSearchApiException(PfSearchErrorKind.Forbidden,
                 serverError ?? "Not allowed: the recruitment isn't led by the token's owner, or the owner isn't a member of the pfsear.ch Discord server.",
                 status, serverError),

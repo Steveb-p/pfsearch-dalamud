@@ -1548,38 +1548,6 @@ internal sealed class RecruitmentPanels(
            + "no pfsear.ch window open. It also keeps your recruitment from closing early.\n"
            + "Off: fetch only when a pfsear.ch window opens, when you press Refresh, and after your own actions here.";
 
-    /// <summary>Where to create a plugin token, while there's none or pfsear.ch turned it down.</summary>
-    public void DrawTokenLink(SessionSnapshot snapshot)
-    {
-        var missing = string.IsNullOrWhiteSpace(config.Token);
-        if (!missing && !snapshot.TokenRejected)
-        {
-            return;
-        }
-
-        var website = config.GetWebsiteUrl();
-        if (!Uri.TryCreate(website, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-        {
-            ImGui.TextDisabled("The website URL override isn't a valid http(s) URL, so there's no link to its Settings page.");
-            return;
-        }
-
-        var url = WebsiteLinks.PluginTokens(website);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(missing ? "No token yet?" : "Token not accepted?");
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Create one on pfsear.ch"))
-        {
-            Util.OpenLink(url);
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Opens Settings → Plugin tokens on pfsear.ch (sign in there first):\n" + url
-                             + "\nCreate a token and paste it into Plugin token in Settings here. It's shown only once.");
-        }
-    }
-
     // ---- Closing ---------------------------------------------------------------------------------------------------
 
     public bool CloseRequested(Recruitment recruitment) => this.closeRequestedFor == recruitment.Id;
