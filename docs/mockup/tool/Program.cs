@@ -60,6 +60,21 @@ foreach (var id in needed)
     File.WriteAllBytes(Path.Combine(outDir, "icons", $"{id}.png"), Png(tex.Header.Width, tex.Header.Height, tex.ImageData));
 }
 
+// The textures of the game's Party Finder list (ui/uld/LFG.uld), and its duty categories' icons in the order of their tabs.
+string[] textures = ["LFG", "LFG2", "PartyFinder", "CircleButtons", "ToggleButton"];
+uint[] categories = [61807, 61801, 61803, 61804, 61802, 61832, 61806, 61820, 61809, 61808, 61819, 61815, 61824, 61837, 61846];
+foreach (var (path, name) in textures.Select(t => ($"ui/uld/{t}_hr1.tex", $"uld-{t}"))
+    .Concat(categories.Select(id => ($"ui/icon/{id / 1000 * 1000:D6}/{id:D6}_hr1.tex", $"{id}"))))
+{
+    if (game.GetFile<TexFile>(path) is not { } tex)
+    {
+        Console.Error.WriteLine($"no texture {path}");
+        continue;
+    }
+
+    File.WriteAllBytes(Path.Combine(outDir, "icons", $"{name}.png"), Png(tex.Header.Width, tex.Header.Height, tex.ImageData));
+}
+
 File.WriteAllText(Path.Combine(outDir, "data.js"), "window.GAME = " + JsonSerializer.Serialize(new { jobs, icons }) + ";");
 Console.Error.WriteLine($"{needed.Count} icons, {sets.Length} job sets");
 

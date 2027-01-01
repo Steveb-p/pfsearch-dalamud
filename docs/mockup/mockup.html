@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pfsear.ch mockup</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500&family=Noto+Serif:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500&family=Noto+Serif:wght@500&family=Mukta&family=Pathway+Gothic+One&family=Michroma&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="data.js"></script>
 <style>
@@ -134,14 +134,46 @@
   .pfwin .seat.dps { background: #6a2a2a; }
   .pfwin .btns { display: flex; gap: 40px; justify-content: center; margin-top: 14px; }
   .pfwin .gbtn { width: 136px; text-align: center; padding: 4px 0; border-radius: 3px; background: linear-gradient(#6e6e6e, #4a4a4a); border: 1px solid #2a2a2a; color: #fff; }
-  .pflist { width: 640px; margin-left: 24px; padding: 14px 16px 16px; }
-  .pflist .row1, .pflist .row2 { display: flex; align-items: center; gap: 10px; }
-  .pflist .listing { position: relative; border-top: 1px solid rgba(255,255,255,.12); padding: 7px 6px 8px; height: 74px; }
-  .pflist .row1 .d { flex: 1; font-size: 16px; color: #96bed3; }
-  .pflist .row2 { color: #c9cdd1; font-size: 12px; margin-top: 6px; }
-  .pflist .row2 .c { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pflist .seat { width: 22px; height: 22px; border-width: 1px; }
-  .pflist .seats { margin: 0; gap: 3px; }
+  /* The game's Party Finder list on the Clear Grey theme, measured from in-game screenshots, with the game's own textures. */
+  .pflist { position: relative; width: 820px; height: 596px; margin-left: 12px; font-family: "Mukta", "Noto Sans", sans-serif; font-size: 15px; line-height: 20px; color: #e4ebeb; text-shadow: 0 1px 1px rgba(0,0,0,.55);
+    background: linear-gradient(rgba(122,126,126,.9), rgba(70,76,80,.93) 46px, rgba(62,67,72,.93) 130px, rgba(76,77,81,.93) 75%, rgba(88,90,94,.93)); border: 1px solid rgba(190,196,200,.45); box-shadow: inset 0 0 14px rgba(190,196,200,.18), 0 6px 18px rgba(0,0,0,.5); }
+  .pflist > * { position: absolute; white-space: nowrap; }
+  .pflist .name { left: 7px; top: 5px; font: 400 22px/24px "Pathway Gothic One", sans-serif; }
+  .pflist .scope { top: 31px; height: 19px; line-height: 20px; text-align: center; background: linear-gradient(rgba(132,136,140,.55), rgba(84,88,92,.55)); border: 1px solid rgba(30,32,34,.5); }
+  .pflist .scope.on { top: 30px; height: 21px; border: 2px solid #f6cf94; box-shadow: 0 0 4px rgba(255,190,100,.7); background: linear-gradient(rgba(140,150,160,.6), rgba(92,100,110,.6)); }
+  .pflist .scope b { position: absolute; right: 5px; top: 2px; font-weight: 400; font-size: 13px; }
+  .pflist .cat { top: 57px; height: 42px; background: rgba(28,30,33,.42); border: 1px solid rgba(20,21,23,.45); text-align: center; }
+  .pflist .cat img { position: absolute; left: 2px; top: 1px; opacity: .85; }
+  .pflist .cat span { position: absolute; inset: auto 0 -3px; font-size: 14px; }
+  .pflist .cat em { position: absolute; left: 2px; right: 2px; top: 1px; height: 24px; line-height: 25px; font-style: normal; background: linear-gradient(rgba(120,123,126,.7), rgba(88,91,94,.7)); }
+  .pflist .cat i { position: absolute; left: 4px; top: 19px; width: 6px; height: 6px; background: rgba(40,42,44,.75); border: 1px solid rgba(20,20,20,.6); }
+  .pflist .col { top: 103px; font-size: 13px; color: #b9ab95; }
+  .pflist .dash { left: 10px; right: 10px; border-top: 1px dashed rgba(215,220,222,.6); }
+  .pflist .rows { left: 9px; top: 121px; width: 782px; height: 401px; overflow: hidden; }
+  .pflist .listing { position: relative; height: 43.2px; }
+  .pflist .listing:nth-child(even) { background: linear-gradient(90deg, rgba(140,146,152,.17), rgba(140,146,152,.17) 85%, rgba(140,146,152,.08)); }
+  .pflist .listing > * { position: absolute; top: 3px; }
+  .pflist .duty { left: 35px; margin: 0; font-size: 16px; color: #83c3e4; }
+  .pflist .text { left: 35px; top: 22px; max-width: 735px; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; line-height: 19px; color: #c6cacc; }
+  .pflist .t-practice { color: #4fdc9b; } .pflist .t-completion { color: #56d3ef; } .pflist .t-loot { color: #f0b73c; }
+  .pflist .listing .roles { left: 335px; top: 6px; display: flex; gap: .55px; }
+  .pflist .empty { left: 483px; top: 5px; display: flex; gap: 3px; }
+  .pflist .empty span { width: 16.5px; height: 16.5px; border: 1px solid; border-color: rgba(20,22,24,.6) rgba(160,166,170,.3) rgba(160,166,170,.35) rgba(20,22,24,.45); }
+  .pflist .who { gap: 0; }
+  .pflist .who i { color: #b9b4ff; font-size: 11px; margin: 0 3px 0 2px; filter: drop-shadow(0 0 2px #5a4dff); }
+  .pflist .listing.small { height: 21.6px; }
+  .pflist .small > * { top: 1px; }
+  .pflist .small .duty { left: 24px; }
+  .pflist .small .roles { top: 4px; }
+  .pflist .small .text { left: 513px; top: 1px; max-width: 263px; }
+  .pflist .view { left: 738px; top: 92px; width: 58px; height: 23px; border: 1px solid #cdb78f; border-radius: 4px; background: rgba(30,31,33,.5); }
+  .pflist .view span { position: absolute; top: 2px; width: 26px; height: 17px; background: linear-gradient(rgba(110,112,115,.5), rgba(70,72,75,.5)); display: grid; place-items: center; }
+  .pflist .view span.on { background: linear-gradient(#b98a2c, #8f6716); }
+  .pflist .scroll { right: 10px; width: 5px; background: rgba(190,194,196,.75); }
+  .pflist .pages { right: 11px; top: 530px; font: 12px/20px "Michroma", sans-serif; color: #fff6e6; text-shadow: 0 0 4px #ff9a3c, 0 0 2px #ff9a3c; }
+  .pflist .main { left: 8px; top: 563px; width: 148px; height: 25px; line-height: 27px; text-align: center; font-size: 16px; background: linear-gradient(#b97d0a, #c98a0c 60%, #e0a01b); border: 1px solid #e2ab35; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  .pflist .total { right: 12px; top: 565px; width: 79px; height: 20px; line-height: 22px; text-align: center; font-size: 16px; background: rgba(30,32,35,.55); border: 1px solid rgba(20,21,23,.5); }
+  .spr { display: block; background-repeat: no-repeat; }
   .badge { position: absolute; left: -28px; top: 26px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.75); display: grid; place-items: center; font-size: 10px; color: #fff; background: var(--accept); }
   .badge.full { background: var(--muted); }
   .tip .spot { display: flex; align-items: center; gap: 8px; height: 24px; }
@@ -843,20 +875,56 @@ function sharing() {
 }
 
 // ---- The game's Party Finder list, with the listings recruiting on pfsear.ch marked -----------------------------------
-function partyFinderList() {
-  const seat = role => `<div class="seat ${role[0]}"><img class="job" src="icons/${role[1]}.png" width="16" height="16"></div>`;
-  const T = ["", 62581], H = ["healer", 62582], D = ["dps", 62583];
-  const listing = (duty, comment, recruiter, seats, badge = "") => `<div class="listing">${badge}
-    <div class="row1"><span class="d">${esc(duty)}</span><span class="seats" style="display:flex">${seats.map(seat).join("")}</span></div>
-    <div class="row2"><span class="c">${esc(comment)}</span><span>${esc(recruiter)}</span></div></div>`;
-  return `<div class="pfwin pflist"><span class="close">✕</span>
-    <div class="leader" style="margin-bottom:12px">Party Finder</div>
-    ${listing("AAC Heavyweight M4 (Savage)", "Reclear, 1 chest. Know your spots.", "Bram Ashford", [H, D, D])}
-    ${listing("Futures Rewritten (Ultimate)", R.notes, "Tessa Ulmo", [H, D, D], `<span class="badge" id="badge">${fa("user-plus")}</span>`)}
-    ${listing("The Unending Coil of Bahamut (Ultimate)", "Fresh prog, learning party.", "Luna Starfall", [T, H, D, D, D])}
-    ${listing("Dragonsong's Reprise (Ultimate)", "Static fill, private.", "Solan Ambry", [D], `<span class="badge full">${fa("users")}</span>`)}
-    ${listing("Treasure Hunt", "8 maps, bring your own.", "Kaito Rin", [H, D, D, D])}
-    <div class="note">The game's Party Finder list, approximated for this mockup: only the round badges are the plugin's.</div></div>`;
+const DUTY_TABS = [[61807, 0], [61801, 2], [61803, 0], [61804, 17], [61802, 9], [61832, 68], [61806, 0], [61820, 0], [61809, 2], [61808, 1], [61819, 4], [61815, 0], [61824, 0], [61837, 0], [61846, 0]];
+// Part of one of the game's textures, by its place in the texture's .uld (half the size of the _hr1 file's pixels).
+const TEXTURES = { LFG: [132, 316], LFG2: [64, 60], PartyFinder: [156, 178], CircleButtons: [252, 160], ToggleButton: [320, 136] };
+const sprite = (texture, u, v, w, h, scale = 1, style = "") => `<span class="spr" style="width:${w * scale}px;height:${h * scale}px;background-image:url(icons/uld-${texture}.png);background-size:${TEXTURES[texture].map(x => x * scale + "px").join(" ")};background-position:${-u * scale}px ${-v * scale}px;${style}"></span>`;
+const ROLE = { t: [0, 0], d: [16, 0], h: [0, 20] };
+/** Seats as a string, one letter each: t, h or d for an open one, in capitals for a taken one. */
+const roleSeat = r => `<span style="position:relative;width:12px;height:16px">${sprite("LFG2", ...ROLE[r.toLowerCase()], 16, 20, .92, "position:absolute;left:-1px;top:-1px")}${r < "a" ? sprite("LFG", 112, 52, 16, 16, .88, "position:absolute;left:-1px;top:1px") : ""}</span>`;
+const TAGS = { practice: "[Practice]", completion: "[Duty Completion]", loot: "[Loot]" };
+const initials = name => name.split(" ").map(w => w[0] + ".").join(" ");
+const PF_ROWS = [
+  { duty: "AAC Heavyweight M4 (Savage)", tab: 61804, tag: "completion", one: true, comment: "Reclear, 1 chest. Know your spots.", who: "Bram Ashford", seats: "TTHDDhdd", level: 780 },
+  { duty: "Futures Rewritten (Ultimate)", tab: 61832, tag: "practice", one: true, comment: R.notes, who: R.leader.split("@")[0], visiting: true, seats: "THDhdd", level: 730, badge: "open" },
+  { duty: "The Unending Coil of Bahamut (Ultimate)", tab: 61832, tag: "practice", comment: "Fresh prog, learning party", who: "Luna Starfall", visiting: true, seats: "THDthddd" },
+  { duty: "AAC Heavyweight M2 (Savage)", tab: 61804, tag: "loot", one: true, comment: "2 chests, weapon coffer free roll", who: "Corin Hale", seats: "THHDDtdd", level: 770 },
+  { duty: "Dragonsong's Reprise (Ultimate)", tab: 61832, tag: "practice", one: true, comment: "Static fill, P6 to clear", who: "Solan Ambry", visiting: true, seats: "TTHHDDDd", badge: "full" },
+  { duty: "The Omega Protocol (Ultimate)", tab: 61832, tag: "practice", one: true, comment: "P3 cleanup into P4, macros ready", who: "Mira Vale", visiting: true, seats: "TDDthhdd" },
+  { duty: "The Epic of Alexander (Ultimate)", tab: 61832, tag: "completion", comment: "Clear party, one lockout", who: "Avis Nim", seats: "THHDDtdd" },
+  { duty: "Futures Rewritten (Ultimate)", tab: 61832, tag: "practice", comment: "P1 from the start, new players welcome", who: "Isolde Wren", visiting: true, seats: "HDtthddd" },
+  { duty: "Treasure Hunt", tab: 61808, comment: "8 maps, bring your own", who: "Kaito Rin", seats: "TDDhdddd" },
+  { duty: "AAC Heavyweight M1 (Savage)", tab: 61804, tag: "practice", comment: "Blind, no spoilers please", who: "Asha Nea", visiting: true, seats: "THDDthdd" },
+  { duty: "The Weapon's Refrain (Ultimate)", tab: 61832, tag: "completion", one: true, comment: "Kill party, no Suppression deaths", who: "Nyx Ulmo", visiting: true, seats: "THHDDDtd" },
+  { duty: "AAC Heavyweight M3 (Savage)", tab: 61804, tag: "practice", comment: "Second half, know the towers", who: "Ann Smith", seats: "TTHDhddd", level: 760 },
+  { duty: "Dragonsong's Reprise (Ultimate)", tab: 61832, tag: "practice", one: true, comment: "P2 to P3, relaxed", who: "Maple Bistorum", visiting: true, seats: "TtHhDddd" },
+  { duty: "The Omega Protocol (Ultimate)", tab: 61832, tag: "practice", comment: "P1 and P2, teaching", who: "Erahn Vae", seats: "THtdhddd" },
+];
+function partyFinderList(small) {
+  const tab = ([icon, count], i) => `<div class="cat" style="left:${75 + i * 34.3}px;width:31px"><img src="icons/${icon}.png" width="26" height="26"><i></i><span>${count}</span></div>`;
+  const wide = (label, count, left, width) => `<div class="cat" style="left:${left}px;width:${width}px"><em>${label}</em><i></i><span>${count}</span></div>`;
+  const text = r => `<span class="text">${r.tag ? `<span class="t-${r.tag}">${TAGS[r.tag]}${r.one ? "[One Player per Job]" : ""}</span> ` : ""}${esc(r.comment)}</span>`;
+  const row = r => `<div class="listing ${small ? "small" : ""}"><img src="icons/${r.tab}.png" style="left:2px;top:${small ? 1 : 7}px" width="${small ? 20 : 28}" height="${small ? 20 : 28}">
+    <span class="duty">${esc(r.duty)}</span><span class="roles">${[...r.seats].map(roleSeat).join("")}</span>
+    ${small ? "" : `<span style="left:438px">${r.level || "None"}</span><span class="empty">${"<span></span>".repeat(4)}</span>`}
+    <span class="who" style="left:${small ? 443 : 571}px">${r.visiting ? fa("fan") : ""}${esc(small ? initials(r.who) : r.who)}</span>${text(r)}</div>`;
+  const shown = small ? PF_ROWS : PF_ROWS.slice(0, 9), height = small ? 21.6 : 43.2;
+  const badges = shown.map((r, i) => r.badge ? `<span class="badge ${r.badge === "full" ? "full" : ""}" ${r.badge === "open" ? `id="badge"` : ""} style="left:-15px;top:${121 + (i + .5) * height - 11}px">${fa(r.badge === "full" ? "users" : "user-plus")}</span>` : "").join("");
+  const columns = small ? [["Duty", 158], ["Role", 348], ["Recruiter", 450], ["Comment", 515]] : [["Duty", 158], ["Role", 348], ["Avg. Item Lv.", 431], ["Recruiter", 578]];
+  return `<div class="pflist"><span class="name">Party Finder</span><span style="right:11px;top:4px;font-size:19px">✕</span>
+    <div class="scope on" style="left:12px;width:259px;border-radius:11px 0 0 11px">Data Center<b>133</b></div><div class="scope" style="left:275px;width:257px">World<b>5</b></div><div class="scope" style="left:538px;width:257px;border-radius:0 10px 10px 0">Private<b>6</b></div>
+    ${wide("All", 133, 12, 59)}${DUTY_TABS.map(tab).join("")}${wide("Other", 30, 590, 58)}
+    ${[[28, 0, .45], [56, 0, 1], [0, 0, 1]].map(([u, v, o], i) => `<span style="left:${660 + i * 23.5}px;top:61px;opacity:${o}">${sprite("CircleButtons", u, v, 28, 28, .8)}</span>`).join("")}
+    <span style="left:737px;top:59px">${sprite("PartyFinder", 72, 114, 36, 36, .8)}</span><span style="left:767px;top:59px">${sprite("PartyFinder", 0, 114, 36, 36, .8)}</span>
+    ${columns.map(([name, left]) => `<span class="col" style="left:${left}px">${name}</span>`).join("")}
+    <div class="view"><span class="${small ? "" : "on"}" style="left:2px">${sprite("ToggleButton", small ? 80 : 100, 96, 20, 20, .85)}</span><span class="${small ? "on" : ""}" style="left:28px">${sprite("ToggleButton", small ? 140 : 120, 96, 20, 20, .85)}</span></div>
+    <div class="dash" style="top:120px"></div><div class="rows">${shown.map(row).join("")}</div>
+    ${small ? "" : `<div class="scroll" style="top:124px;height:255px"></div>`}
+    <div class="dash" style="top:526px"></div>
+    <span style="left:374px;top:532px;opacity:.5">${sprite("PartyFinder", 0, 36, 36, 26, .8)}</span><span style="left:412px;top:532px;opacity:.5;transform:scaleX(-1)">${sprite("PartyFinder", 0, 36, 36, 26, .8)}</span>
+    <span class="pages">1-${PF_ROWS.length}</span><div class="dash" style="top:555px"></div>
+    <div class="main">Recruitment Criteria</div><span style="left:693px;top:565px">${sprite("CircleButtons", 112, 0, 28, 28, .8)}</span><div class="total">${PF_ROWS.length}(133)</div>
+    ${badges}</div>`;
 }
 
 function badgeTooltip() {
@@ -1140,7 +1208,8 @@ switch (shot) {
     document.fonts.ready.then(swapPopup);
     break;
   case "pf-list":
-    stage.innerHTML = partyFinderList();
+  case "pf-list-compact":
+    stage.innerHTML = partyFinderList(shot === "pf-list-compact");
     document.fonts.ready.then(badgeTooltip);
     break;
   case "settings":
