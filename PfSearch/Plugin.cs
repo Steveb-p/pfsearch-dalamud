@@ -137,7 +137,7 @@ public sealed class Plugin : IDalamudPlugin
         var friendListReader = new FriendListReader(playerState, gameData);
         var friendPicker = new FriendPicker(this.config, this.SaveConfig, this.session, this.listImport, friendListReader, icons);
         var holdForm = new HoldForm(friendPicker, icons);
-        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory, this.shareable, holdForm, this.titleFont);
+        this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory, this.shareable, holdForm, new DutyPicker(gameData), this.titleFont);
         var quickHolds = new QuickHolds(this.session, icons);
         var friendNotes = new FriendNotes(this.listImport);
         var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyChanges, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, quickHolds, this.shareable, friendNotes, this.titleFont);

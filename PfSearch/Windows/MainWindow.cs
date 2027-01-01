@@ -818,7 +818,7 @@ internal sealed class MainWindow : Window
         }
     }
 
-    /// <summary>With no recruitment open: a way to open one, from the listing or on the website.</summary>
+    /// <summary>With no recruitment open: a way to open one from the listing, or plan one for later.</summary>
     private void DrawNoRecruitment(SessionSnapshot snapshot)
     {
         this.Panels.DrawClosed(snapshot);
@@ -836,23 +836,15 @@ internal sealed class MainWindow : Window
         UiKit.Center(width);
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         UiText.Wrapped(UiKit.Grey, "Put your Party Finder listing up, then open a recruitment for it on pfsear.ch. "
-                                   + "The plugin can draft one from the listing for you to check first.");
+                                   + "The plugin can draft one from the listing for you to check first. Or plan one for later, for any duty.");
         ImGui.PopTextWrapPos();
 
         ImGui.Spacing();
         const string fromListing = "Open from my listing";
-        const string onWebsite = "Open on pfsear.ch";
-        var withWebsite = source.Kind == SyncSourceKind.None;
-        UiKit.Center(UiKit.ButtonWidth(fromListing) + (withWebsite
-            ? ImGui.GetStyle().ItemSpacing.X + UiKit.IconButtonWidth(FontAwesomeIcon.ExternalLinkAlt)
-              + ImGui.CalcTextSize(onWebsite).X + ImGui.GetStyle().ItemInnerSpacing.X
-            : 0));
+        UiKit.Center(UiKit.ButtonWidth(fromListing) + ImGui.GetStyle().ItemSpacing.X + UiKit.ButtonWidth(RecruitmentPanels.PlanLabel));
         this.Panels.DrawOpenFromListing(source, primary: true);
-        if (withWebsite)
-        {
-            ImGui.SameLine();
-            this.Panels.DrawOpenOnWebsite(onWebsite);
-        }
+        ImGui.SameLine();
+        this.Panels.DrawPlan();
 
         UiKit.Center(MathF.Min(ImGui.CalcTextSize(source.Reason).X, ImGui.GetContentRegionAvail().X));
         UiText.Wrapped(source.Kind == SyncSourceKind.None ? UiKit.Orange : UiKit.Grey, source.Reason);

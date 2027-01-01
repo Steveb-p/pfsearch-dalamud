@@ -7,7 +7,7 @@ Members register for a slot of your recruitment there, and the plugin keeps your
 
 ## What it does
 
-- Opens a recruitment from the listing you have up, or plans one for later and asks your party first.
+- Opens a recruitment from the listing you have up, or plans one for any duty for later and asks your party first.
 - Shows who registered, to accept or decline.
 - Compares your listing with the recruitment, and changes it when you press **Apply to Party Finder**. Slots of members who
   haven't joined yet are left out of it, so nobody else takes them.

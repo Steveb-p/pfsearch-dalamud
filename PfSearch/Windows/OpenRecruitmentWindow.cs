@@ -21,7 +21,8 @@ namespace PfSearch.Windows;
 /// Preview of a recruitment drafted from the party's listing as this client has it (your own, or for a member the
 /// party's Recruitment Criteria or the party leader's listing). The leader checks the slots and edits the title,
 /// notes, earliest start and positions; its "Open recruitment" button is the only thing that opens one. Above it, the
-/// recruitments already open for the listing, which can be joined as a co-leader instead.
+/// recruitments already open for the listing, which can be joined as a co-leader instead. Also plans one for later for any
+/// duty, which takes no listing.
 /// </summary>
 internal sealed class OpenRecruitmentWindow : Window
 {
@@ -31,6 +32,7 @@ internal sealed class OpenRecruitmentWindow : Window
     private readonly DraftFactory draftFactory;
     private readonly AudiencePicker audiencePicker;
     private readonly HoldForm holdForm;
+    private readonly DutyPicker dutyPicker;
     private readonly IFontHandle titleFont;
 
     private readonly JobPicks picks = new();
@@ -41,15 +43,16 @@ internal sealed class OpenRecruitmentWindow : Window
     private StartChoice startChoice;
     private string earliestStartText = "";
     private bool openAnother;
-    // Opened to plan one for later, whatever the listing recruits for now.
+    // Opened to plan one for later, for any duty and without a listing.
     private bool planning;
+    private PlannableDuty? duty;
     // For a member: who leads one for now, kept while it's one for later, which they lead themselves.
     private bool leadYourself;
     // Whether opening it turns auto-refresh on, asked while that's off.
     private bool keepChecking;
 
-    public OpenRecruitmentWindow(Configuration config, PfSearchSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable, HoldForm holdForm, IFontHandle titleFont)
-        : base("Open a pfsear.ch recruitment from your listing###TenebrisOpenRecruitment")
+    public OpenRecruitmentWindow(Configuration config, PfSearchSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable, HoldForm holdForm, DutyPicker dutyPicker, IFontHandle titleFont)
+        : base(Title("Open a pfsear.ch recruitment from your listing"))
     {
         this.config = config;
         this.session = session;
@@ -57,6 +60,7 @@ internal sealed class OpenRecruitmentWindow : Window
         this.draftFactory = draftFactory;
         this.audiencePicker = new AudiencePicker(shareable);
         this.holdForm = holdForm;
+        this.dutyPicker = dutyPicker;
         this.titleFont = titleFont;
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -72,8 +76,22 @@ internal sealed class OpenRecruitmentWindow : Window
     /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
     public Action<int?>? OpenSavedParties { get; set; }
 
-    public void Show(RecruitmentDraft newDraft, bool planning = false)
+    private static string Title(string text) => text + "###TenebrisOpenRecruitment";
+
+    /// <summary>Plans one for later, starting with the duty to pick.</summary>
+    public void ShowPlan()
     {
+        this.duty = null;
+        this.picks.Clear();
+        this.Show(this.draftFactory.Plan(null, this.picks), planning: true);
+        this.dutyPicker.Open();
+    }
+
+    public void Show(RecruitmentDraft newDraft) => this.Show(newDraft, planning: false);
+
+    private void Show(RecruitmentDraft newDraft, bool planning)
+    {
+        this.WindowName = Title(planning ? "Plan a recruitment" : "Open a pfsear.ch recruitment from your listing");
         this.draft = newDraft;
         this.planning = planning;
         this.leadYourself = false;
@@ -88,7 +106,11 @@ internal sealed class OpenRecruitmentWindow : Window
         this.session.EnsureMe();
         this.session.RecheckSupport(ApiVersions.AskFirst);
         this.session.LoadParties();
-        this.LookUp(newDraft);
+        if (!planning)
+        {
+            this.LookUp(newDraft);
+        }
+
         this.IsOpen = true;
     }
 
@@ -151,8 +173,7 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
-        // A planned one isn't for this listing, so what it recruits for already doesn't matter.
-        var checksListing = !(this.planning && d.Planned);
+        var checksListing = !this.planning;
         var existing = checksListing ? lookup.Found?.Recruitments ?? [] : [];
         var drafting = existing.Count == 0 || this.openAnother;
         var replaced = this.Replaced(d, snapshot);
@@ -223,6 +244,30 @@ internal sealed class OpenRecruitmentWindow : Window
         if (ImGui.Button("Cancel"))
         {
             this.IsOpen = false;
+        }
+    }
+
+    /// <summary>Whether it's for now or for later; one planned from scratch is always for later.</summary>
+    private void DrawStartChoices(RecruitmentDraft d, LedRecruitment? inTheWay)
+    {
+        this.DrawStartChoice("Now", StartChoice.Now, "Your party is up in the game, and starts once it's full.", inTheWay);
+        ImGui.SameLine();
+        this.DrawStartChoice("Not before", StartChoice.NotBefore, "Your party is up in the game, but can't start right away: someone is only free later, say.", inTheWay);
+        ImGui.SameLine();
+        this.DrawStartChoice("Later", StartChoice.Later, "Plans it: members reserve their spots ahead, and you start it from the plugin once the party is up.");
+        var later = this.startChoice == StartChoice.Later;
+        if (later != d.Planned)
+        {
+            this.Redraft(d, later || this.leadYourself, later);
+            if (this.draft == d)
+            {
+                this.startChoice = d.Planned ? StartChoice.Later : StartChoice.Now;
+            }
+        }
+
+        if (this.startChoice != StartChoice.Now)
+        {
+            ImGui.SameLine();
         }
     }
 
@@ -441,8 +486,19 @@ internal sealed class OpenRecruitmentWindow : Window
     /// <summary>Title, duty, you, the earliest start, how long it goes on and the notes, each with where it came from.</summary>
     private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel, LedRecruitment? inTheWay)
     {
-        UiText.Wrapped(UiKit.Grey, $"{(d.Planned ? "Drafted" : "Read")} from {d.Source}. Nothing is sent until you press {openLabel}.");
+        UiText.Wrapped(UiKit.Grey, $"{(this.planning ? "" : $"{(d.Planned ? "Drafted" : "Read")} from {d.Source}. ")}Nothing is sent until you press {openLabel}.");
         ImGui.Spacing();
+
+        if (this.planning)
+        {
+            Label("Duty");
+            if (this.dutyPicker.Draw(this.duty) is (true, var picked))
+            {
+                this.duty = picked;
+                this.Redraft(d, leadYourself: true);
+                d = this.draft!;
+            }
+        }
 
         Label("Title");
         var title = d.Title;
@@ -452,14 +508,17 @@ internal sealed class OpenRecruitmentWindow : Window
             d.Title = title;
         }
 
-        UiKit.Tooltip("Prefilled from the duty, or the comment's first line.");
+        UiKit.Tooltip(this.planning ? "The duty's name, until you change it." : "Prefilled from the duty, or the comment's first line.");
 
-        Label("Duty");
-        ImGui.TextUnformatted(d.Duty.Name ?? "none");
-        if (d.Duty.Explanation.Length > 0)
+        if (!this.planning)
         {
-            using var indent = ImRaii.PushIndent(LabelWidth, false);
-            UiText.Wrapped(UiKit.Grey, d.Duty.Explanation);
+            Label("Duty");
+            ImGui.TextUnformatted(d.Duty.Name ?? "none");
+            if (d.Duty.Explanation.Length > 0)
+            {
+                using var indent = ImRaii.PushIndent(LabelWidth, false);
+                UiText.Wrapped(UiKit.Grey, d.Duty.Explanation);
+            }
         }
 
         // The job is the leader's seat's in the listing (what they joined as) unless it records none; both shown when they differ.
@@ -502,24 +561,13 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         Label("Start");
-        this.DrawStartChoice("Now", StartChoice.Now, "Your party is up in the game, and starts once it's full.", inTheWay);
-        ImGui.SameLine();
-        this.DrawStartChoice("Not before", StartChoice.NotBefore, "Your party is up in the game, but can't start right away: someone is only free later, say.", inTheWay);
-        ImGui.SameLine();
-        this.DrawStartChoice("Later", StartChoice.Later, "Plans it: members reserve their spots ahead, and you start it from the plugin once the party is up.");
-        var later = this.startChoice == StartChoice.Later;
-        if (later != d.Planned)
+        if (!this.planning)
         {
-            this.Redraft(d, later || this.leadYourself, later);
-            if (this.draft == d)
-            {
-                this.startChoice = d.Planned ? StartChoice.Later : StartChoice.Now;
-            }
+            this.DrawStartChoices(d, inTheWay);
         }
 
         if (this.startChoice != StartChoice.Now)
         {
-            ImGui.SameLine();
             ImGui.SetNextItemWidth(150 * UiKit.Scale);
             ImGui.InputText("##earliest", ref this.earliestStartText, 32);
             ImGui.SameLine();
@@ -562,7 +610,7 @@ internal sealed class OpenRecruitmentWindow : Window
             d.Notes = notes;
         }
 
-        UiKit.Tooltip("Prefilled from the listing's comment.");
+        UiKit.Tooltip(this.planning ? null : "Prefilled from the listing's comment.");
     }
 
     /// <summary>The slots, then the occupants (each a slot of their own on pfsear.ch, taken by them), with positions.</summary>
@@ -944,29 +992,32 @@ internal sealed class OpenRecruitmentWindow : Window
         }
     }
 
-    /// <summary>Drafts it again with the other leader, keeping the title, notes, earliest start and duration given.</summary>
+    /// <summary>Drafts it again with the other leader or duty, keeping the title, notes, earliest start and duration given.</summary>
     /// <param name="later">Whether it's for later now; as it was when null.</param>
     private void Redraft(RecruitmentDraft current, bool leadYourself, bool? later = null)
     {
-        if (this.draftFactory.Build(out var error, leadYourself, this.picks) is not { } redrafted)
+        RecruitmentDraft? redrafted;
+        string? error = null;
+        if (this.planning)
+        {
+            redrafted = this.draftFactory.Plan(this.duty, this.picks);
+        }
+        else
+        {
+            redrafted = this.draftFactory.Build(out error, leadYourself, this.picks);
+            if (later ?? current.Planned)
+            {
+                redrafted = redrafted?.ForLater();
+            }
+        }
+
+        if (redrafted == null)
         {
             this.redraftError = error;
             return;
         }
 
-        if (later ?? current.Planned)
-        {
-            redrafted = redrafted.ForLater();
-        }
-
-        redrafted.Title = current.Title;
-        redrafted.Notes = current.Notes;
-        redrafted.EarliestStart = current.EarliestStart;
-        redrafted.Duration = current.Duration;
-        redrafted.Audience = current.Audience;
-        redrafted.AskFirst = current.AskFirst;
-        redrafted.KeepHolders(current);
-        redrafted.KeepPositions(current);
+        redrafted.KeepDetails(current);
         this.draft = redrafted;
         this.redraftError = null;
         this.session.ResetCreateStatus();

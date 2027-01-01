@@ -29,8 +29,4 @@ public class WebsiteLinksTests
     [InlineData("https://pfsearch.example/ ")]
     public void ThePluginTokensSection(string websiteBase)
         => Assert.Equal("https://pfsearch.example/me/settings#plugin", WebsiteLinks.PluginTokens(websiteBase));
-
-    [Fact]
-    public void TheNewRecruitmentForm()
-        => Assert.Equal("https://pfsearch.example/recruitments/new", WebsiteLinks.NewRecruitment("https://pfsearch.example/"));
 }

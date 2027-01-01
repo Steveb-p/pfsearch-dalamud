@@ -9,9 +9,6 @@ public static class WebsiteLinks
     public static string Base(string? websiteUrl, string? apiUrl)
         => (string.IsNullOrWhiteSpace(websiteUrl) ? apiUrl ?? "" : websiteUrl).Trim().TrimEnd('/');
 
-    /// <summary>The form that opens a new recruitment.</summary>
-    public static string NewRecruitment(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/recruitments/new";
-
     /// <summary>The Settings page's plugin tokens section, where a member creates their token.</summary>
     public static string PluginTokens(string websiteBase) => websiteBase.Trim().TrimEnd('/') + "/me/settings#plugin";
 
