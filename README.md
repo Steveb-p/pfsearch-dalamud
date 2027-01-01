@@ -128,6 +128,11 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   which the main window has for a planned one too (`POST /api/plugin/recruitment/live`): it's on now from then on, before
   its planned start as well. While another of yours is on, the button is off and says which. The plugin never starts one
   by itself. One whose start has passed says **Waiting to start**.
+  While you **ask the party first**, **Asking the party** takes the place of the pending registrations (nobody else can
+  register yet): how many confirmed, are tentative, haven't answered or can't make it, and **Open to everyone**
+  (`POST /api/plugin/recruitment/open-to-everyone`), which lists it for the rest. The slots say each one's answer. The arrow
+  next to it answers for someone who told you themself (`POST /api/plugin/invitations/{id}/answer`), also after it's open to
+  everyone. Those who took their slot on pfsear.ch change it there.
   **Plan from my listing**, under **Your recruitments**, plans another while one is on (see below), and **Plan another on
   pfsear.ch** opens the website's form.
   With none open, it says so and offers **Open from my listing** (a preview here, filled in from the game; see below).
@@ -464,6 +469,13 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   recruitment for a time (all in your local time). A planned one isn't tied to the listing it was drafted from.
   While one of yours is on, **Plan from my listing** in **Your recruitments** opens the same preview, with only **Later**
   to pick. The one that's on stays your party's.
+- **One for later isn't about the party you have now**: with **Later** picked, only you are in it (you lead it, as a member
+  too), and its other seats are the standard setup's, whatever the listing has open or who's in the party. Each is open to
+  anyone until you hold it: for a saved party under **Hold for**, or one at a time with **Pick who…**. **Open to anyone**
+  in that popup lets go of it. For any other party size, the seats are the listing's.
+- **Ask the party first**, for one for later with a seat held for someone: pfsear.ch asks each whether they can make it, and
+  only they see it listed until you open it to everyone. Anyone with its link can see it meanwhile. It needs API version 3
+  of pfsear.ch; with an older one the box is off and says so.
 - **You**: your logged-in character, matched by name and home world against your claimed pfsear.ch characters. If it
   isn't claimed, the preview says so and links to pfsear.ch instead of sending.
 
@@ -935,6 +947,10 @@ Check, roughly in this order:
 69. **Starting a planned one**: with only planned recruitments and a party up, the panel should list them. Press **Start
     with this party**: pfsear.ch should show it under Now, and the plugin should compare your party with it. With one on
     now, show a planned one in the main window: the button should be off, its tooltip naming the one that's on.
+70. **Asking the party first**: plan one for **Later** with a saved party held for, and tick **Ask the party first**. pfsear.ch
+    should show it as asking the party, and not list it for others. Answer as one of them on the website: their slot says so in
+    the main window. Pick an answer for someone else with the arrow next to theirs, "can't make it" too: their slot opens. Press **Open
+    to everyone**: the section goes, the pending registrations are back, and it's listed.
 
 ## Troubleshooting
 

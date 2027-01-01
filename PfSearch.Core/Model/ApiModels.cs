@@ -229,6 +229,12 @@ public sealed record Recruitment
     /// <summary>Who sees it on pfsear.ch, or null when the server doesn't say.</summary>
     public Audience? Audience { get; init; }
 
+    /// <summary>Its leader asks the party first: nobody else sees it listed or can register, until it's opened to everyone.</summary>
+    public bool AskingParty { get; init; }
+
+    /// <summary>Those asked, also once it's open to everyone; empty when nobody was.</summary>
+    public IReadOnlyList<Invitation> Invitations { get; init; } = [];
+
     public IReadOnlyList<Slot> Slots { get; init; } = [];
     public IReadOnlyList<Registration> Registrations { get; init; } = [];
 
@@ -377,6 +383,10 @@ public sealed record CreateRecruitmentRequest
     /// <summary>Who sees it; left out for everyone.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AudienceRequest? Audience { get; init; }
+
+    /// <summary>Asks those its slots are held for whether they can make it, before anyone else sees it; for a planned one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AskFirst { get; init; }
 
     /// <summary>One of the token owner's characters, who leads it; null when <see cref="LeaderCharacter"/> names the party's leader instead.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

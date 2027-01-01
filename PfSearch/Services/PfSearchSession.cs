@@ -111,6 +111,7 @@ internal sealed record SessionSnapshot(
     CreateStatus Sync,
     ActionStatus Password,
     ActionStatus Audience,
+    ActionStatus Asking,
     ActionStatus CallIn,
     ActionStatus Labels,
     ActionStatus Job,
@@ -126,7 +127,7 @@ internal sealed record SessionSnapshot(
     PartyManagementStatus PartyManagement)
 {
     /// <summary>Something is being sent about the recruitment shown.</summary>
-    public bool Acting => this.Deciding.Count > 0 || this.Sync.Busy || this.Password.Busy || this.Audience.Busy || this.CallIn.Busy || this.Labels.Busy
+    public bool Acting => this.Deciding.Count > 0 || this.Sync.Busy || this.Password.Busy || this.Audience.Busy || this.Asking.Busy || this.CallIn.Busy || this.Labels.Busy
                           || this.Job.Busy || this.Held.Busy || this.Slots.Busy || this.Close.Busy || this.Start.Busy;
 }
 
@@ -173,6 +174,7 @@ internal sealed class PfSearchSession : IDisposable
     private CreateStatus sync = CreateStatus.Idle;
     private ActionStatus password = ActionStatus.Idle;
     private ActionStatus audience = ActionStatus.Idle;
+    private ActionStatus asking = ActionStatus.Idle;
     private ActionStatus callIn = ActionStatus.Idle;
     private ActionStatus labels = ActionStatus.Idle;
     private ActionStatus job = ActionStatus.Idle;
@@ -276,7 +278,7 @@ internal sealed class PfSearchSession : IDisposable
                 this.me, this.meError, this.meBusy,
                 this.state, this.recruitment, this.recruitments, this.reopenable, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt, isLive,
-                this.poller.IsRefreshing, new Dictionary<int, bool>(this.deciding), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
+                this.poller.IsRefreshing, new Dictionary<int, bool>(this.deciding), this.actionError, this.create, this.sync, this.password, this.audience, this.asking, this.callIn, this.labels, this.job,
                 this.held, this.slots, this.close, this.reopen, this.start, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
@@ -392,6 +394,7 @@ internal sealed class PfSearchSession : IDisposable
             this.held = ActionStatus.Idle;
             this.slots = ActionStatus.Idle;
             this.audience = ActionStatus.Idle;
+            this.asking = ActionStatus.Idle;
             this.state = RecruitmentState.Unknown;
             this.recruitment = null;
             this.recruitments = [];
@@ -902,6 +905,20 @@ internal sealed class PfSearchSession : IDisposable
             (connection, id, ct) => this.api.SetAudienceAsync(connection, id, audience.ToRequest(), ct),
             _ => null);
 
+    /// <summary><c>POST /api/plugin/recruitment/open-to-everyone</c>: the leader is done asking the party first, on their click only.</summary>
+    public void OpenToEveryone()
+        => this.Change(
+            "who was asked first", () => this.asking, s => this.asking = s,
+            (connection, id, ct) => this.api.OpenToEveryoneAsync(connection, id, ct),
+            _ => null);
+
+    /// <summary><c>POST /api/plugin/invitations/{id}/answer</c>: whether someone asked can make it, as they told the leader.</summary>
+    public void AnswerFor(Invitation invitation, string answer)
+        => this.Change(
+            "an answer", () => this.asking, s => this.asking = s,
+            (connection, _, ct) => this.api.AnswerForAsync(connection, invitation.Id, answer, ct),
+            _ => null);
+
     /// <summary>Changes one thing about the recruitment, one change of it at a time.</summary>
     private void Change(
         string what,
@@ -1130,9 +1147,10 @@ internal sealed class PfSearchSession : IDisposable
                 this.Follow(result);
                 // A server that doesn't know the audience ignores it.
                 var seenByAll = request.Audience is { Private: true } && result.Recruitment.Audience is not { Private: true };
+                var notAsked = request.AskFirst && !result.Recruitment.AskingParty;
                 lock (this.gate)
                 {
-                    this.create = new CreateStatus(false, true, seenByAll ? "pfsear.ch opened it visible by everyone: it doesn't support opening a private one yet. Change its visibility on the website." : null, [], result.Recruitment.Id);
+                    this.create = new CreateStatus(false, true, notAsked ? "pfsear.ch opened it visible by everyone: it doesn't support asking the party first from the plugin yet." : seenByAll ? "pfsear.ch opened it visible by everyone: it doesn't support opening a private one yet. Change its visibility on the website." : null, [], result.Recruitment.Id);
                 }
 
                 this.log.Information($"Opened recruitment {result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");

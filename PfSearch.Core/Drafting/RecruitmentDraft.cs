@@ -37,8 +37,11 @@ public sealed class RecruitmentDraft
         IReadOnlyList<SeatJob>? occupantSeatJobs = null,
         DraftLeader? partyLeader = null,
         bool ledByPartyLeader = false,
-        ulong? listingId = null)
+        ulong? listingId = null,
+        IReadOnlyList<HeldDraftSlot>? plannedSeats = null)
     {
+        this.partySize = partySize;
+        this.Planned = plannedSeats != null;
         this.ListingId = listingId is 0 ? null : listingId;
         this.PartyLeader = partyLeader;
         this.LedByPartyLeader = ledByPartyLeader;
@@ -56,7 +59,7 @@ public sealed class RecruitmentDraft
         this.Source = source;
 
         var taken = slots.Select(s => s.Jobs).Concat(occupants.Select(o => (IReadOnlyList<string>)[o.Job])).ToList();
-        this.HeldSlots = StandardHolds.Missing(taken, partySize);
+        this.HeldSlots = plannedSeats ?? StandardHolds.Missing(taken, partySize);
 
         // Positions: guessed over the slots, the occupants, then the slots to hold, in the order they're sent (8-seat parties only).
         var guessed = Positions.Guess(taken.Concat(this.HeldSlots.Select(h => h.Jobs)).ToList(), partySize);
@@ -65,10 +68,12 @@ public sealed class RecruitmentDraft
     }
 
     private readonly string?[] labels;
+    private readonly int? partySize;
 
     /// <summary>
     /// The seats of the standard setup the listing leaves out, which can be held on pfsear.ch for the rest of the party
-    /// (by job alone, for whoever plays them): empty unless it's an 8-seat party some of them are missing from.
+    /// (by job alone, for whoever plays them): empty unless it's an 8-seat party some of them are missing from. For a
+    /// planned one, every seat but the leader's: open to anyone until it's held for someone.
     /// </summary>
     public IReadOnlyList<HeldDraftSlot> HeldSlots { get; }
 
@@ -78,7 +83,38 @@ public sealed class RecruitmentDraft
     /// <summary>The leader's answer to holding <see cref="HeldSlots"/>: null until they give one.</summary>
     public bool? HoldRest { get; set; }
 
-    private bool Holds => this.HoldRest == true && this.HeldSlots.Count > 0;
+    /// <summary>Whether <see cref="HeldSlots"/> are sent: always for a planned one, whose seats they are.</summary>
+    public bool Holds => (this.Planned || this.HoldRest == true) && this.HeldSlots.Count > 0;
+
+    /// <summary>For a planned one: asks those its seats are held for whether they can make it, before anyone else sees it.</summary>
+    public bool AskFirst { get; set; }
+
+    /// <summary>Whether a planned one has anyone to ask: a seat held for someone.</summary>
+    public bool HasAnyoneToAsk => this.Planned && this.HeldSlots.Where((_, i) => this.HolderOf(i) != null).Any();
+
+    private bool Asks => this.Planned && this.AskFirst;
+
+    /// <summary>
+    /// The same recruitment for a later time: only the leader is in it, and none of its seats depend on who's in the party
+    /// now or what the listing recruits for. An 8-seat one has the standard setup, others the seats of the listing.
+    /// </summary>
+    public RecruitmentDraft ForLater()
+    {
+        var leaderSlot = this.Slots[this.LeaderPosition];
+        IReadOnlyList<HeldDraftSlot> seats = StandardHolds.Missing([leaderSlot.Jobs], this.partySize);
+        if (seats.Count == 0)
+        {
+            seats = this.Slots.Where(s => !s.IsLeader && s.Jobs.Count > 0).Select(s => s.Jobs)
+                .Concat(this.Occupants.Select(o => RoleOf(o.Job)))
+                .Select((jobs, i) => new HeldDraftSlot($"seat {i + 1}", jobs)).ToList();
+        }
+
+        return new RecruitmentDraft([leaderSlot], [], this.Leader, this.LeaderJob, this.Duty, this.LeaderJob == null ? this.Blockers : [], [],
+            this.Title, this.Notes, this.partySize, this.Source, this.LeaderSeatJob, plannedSeats: seats);
+    }
+
+    private static IReadOnlyList<string> RoleOf(string job)
+        => Positions.All.Select(Positions.JobsOf).FirstOrDefault(jobs => jobs.Contains(job, StringComparer.OrdinalIgnoreCase)) ?? [job];
 
     /// <summary>The saved party the held seats are held for members of, or null to hold them for whoever plays their jobs.</summary>
     public SavedParty? SavedParty { get; private set; }
@@ -183,12 +219,24 @@ public sealed class RecruitmentDraft
         this.PlaceSavedParty();
     }
 
+    /// <summary>Opens seat <paramref name="index"/> of a planned one to anyone again. A saved party's member it was held for isn't coming then.</summary>
+    public void OpenSeat(int index)
+    {
+        var holder = this.HolderOf(index);
+        this.picks.Remove(this.HeldSlots[index].Standard);
+        var members = this.SavedPartyToHold.Where(m => this.SeatOf(index)?.Member.Id == m.Id || (holder != null && IsSame(holder, m.Name, m.World))).Select(m => m.Id).ToList();
+        this.Coming = this.Coming.Except(members).ToHashSet();
+        this.Guests = this.Guests.Except(members).ToHashSet();
+        this.PlaceSavedParty();
+    }
+
     /// <summary>Takes over who an earlier draft of the same listing has seats held for, but for who's in the party by now.</summary>
     public void KeepHolders(RecruitmentDraft earlier)
     {
         this.picks.Clear();
         this.HoldRest = earlier.HoldRest;
-        this.HoldFor(earlier.SavedParty, earlier.SavedParty != null ? earlier.Coming : null, earlier.Guests);
+        var away = earlier.SavedPartyToHold.Select(m => m.Id).Except(earlier.Coming).ToHashSet();
+        this.HoldFor(earlier.SavedParty, earlier.SavedParty?.Members.Select(m => m.Id).Where(id => !away.Contains(id)), earlier.Guests);
         foreach (var (standard, holder) in earlier.picks)
         {
             if (this.HeldSlots.Any(h => h.Standard == standard) && !this.InParty().Any(c => IsSame(holder, c.Name, c.World)))
@@ -204,7 +252,7 @@ public sealed class RecruitmentDraft
     public Occupant? HolderOf(int index)
         => this.picks.TryGetValue(this.HeldSlots[index].Standard, out var picked) ? picked
             : this.HeldFor(index) is { } hold ? HolderOn(hold.Member.Name, hold.Member.World, hold.Jobs)
-            : this.SeatOf(index) is { Use: SeatUse.Open } ? null
+            : this.SeatOf(index) is { Use: SeatUse.Open } || (this.Planned && this.SeatOf(index) == null) ? null
             : HolderOn(null, null, this.HeldSlots[index].Jobs);
 
     /// <summary>Where a friend is already, other than in held seat <paramref name="index"/>: in the party, or held a seat they'd leave for this one.</summary>
@@ -293,7 +341,7 @@ public sealed class RecruitmentDraft
     public bool IsLabelFree(string? label, int labelIndex)
         => label == null || !this.labels.Where((l, i) => i != labelIndex && this.IsSent(i) && l == label).Any();
 
-    /// <summary>Whether the slot at <paramref name="labelIndex"/> is sent: a held one only once the leader says to hold them.</summary>
+    /// <summary>Whether the slot at <paramref name="labelIndex"/> is sent: a held one of a listing only once the leader says to hold them.</summary>
     private bool IsSent(int labelIndex) => labelIndex < this.HeldLabelIndex(0) || this.Holds;
 
     /// <summary>Takes over the positions of an earlier draft of the same listing, for every slot that's the same in both.</summary>
@@ -391,7 +439,7 @@ public sealed class RecruitmentDraft
     public DateTimeOffset? EarliestStart { get; set; }
 
     /// <summary>For a party that isn't up in the game yet, which starts at <see cref="EarliestStart"/>.</summary>
-    public bool Planned { get; set; }
+    public bool Planned { get; }
 
     /// <summary>How long the party plans to play, in minutes, or null when the leader doesn't say.</summary>
     public int? Duration { get; set; }
@@ -435,7 +483,12 @@ public sealed class RecruitmentDraft
             problems.Add($"The notes are {this.Notes.Length} characters long; {NotesMaxLength} at most.");
         }
 
-        if (this.HeldSlots.Count > 0 && this.HoldRest == null)
+        if (this.Asks && !this.HasAnyoneToAsk)
+        {
+            problems.Add("There's nobody to ask first: hold a seat for someone, or untick \"Ask the party first\".");
+        }
+
+        if (!this.Planned && this.HeldSlots.Count > 0 && this.HoldRest == null)
         {
             problems.Add($"Say whether to hold the seats your listing leaves out ({StandardHolds.Describe(this.HeldSlots)}) for the rest of your party.");
         }
@@ -477,7 +530,8 @@ public sealed class RecruitmentDraft
             EarliestStart = this.EarliestStart,
             Live = !this.Planned,
             Duration = this.Duration,
-            Audience = this.Audience.Private ? this.Audience.ToRequest() : null,
+            Audience = this.Audience.Private && !this.Asks ? this.Audience.ToRequest() : null,
+            AskFirst = this.Asks,
             LeaderCharacterId = this.LedByPartyLeader ? null : this.FindLeaderCharacter(claimedCharacters!)!.Id,
             LeaderCharacter = this.LedByPartyLeader ? new CharacterName(this.Leader.Name, this.Leader.World) : null,
             Slots = this.SlotRequests(this.Holds),

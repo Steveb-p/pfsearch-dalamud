@@ -674,16 +674,17 @@ internal sealed class MainWindow : Window
             });
         }
 
-        var pending = recruitment.Registrations.Count(r => r.IsPending);
-        UiKit.SectionStart("Pending registrations");
-        ImGui.SameLine();
-        UiKit.Chip(pending.ToString(), pending > 0 ? UiKit.Violet : UiKit.Grey);
-        if (!this.Panels.DrawAutoRefreshOff(recruitment))
+        if (recruitment.AskingParty)
         {
-            UiKit.SectionEnd();
+            this.Panels.DrawAsking(recruitment, snapshot);
         }
 
-        this.Panels.DrawRegistrations(recruitment, snapshot);
+        var pending = recruitment.Registrations.Count(r => r.IsPending);
+        // Nobody can register while the party is asked first.
+        if (!recruitment.AskingParty || pending > 0)
+        {
+            this.DrawPending(recruitment, pending, snapshot);
+        }
 
         // Below the applicants: it comes and goes with the party, and would move their buttons under the pointer.
         if (view != null)
@@ -696,6 +697,19 @@ internal sealed class MainWindow : Window
         this.Panels.DrawSlotCounts(recruitment);
         UiKit.SectionEnd();
         this.Panels.DrawSlotsTable(recruitment, snapshot);
+    }
+
+    private void DrawPending(Recruitment recruitment, int pending, SessionSnapshot snapshot)
+    {
+        UiKit.SectionStart("Pending registrations");
+        ImGui.SameLine();
+        UiKit.Chip(pending.ToString(), pending > 0 ? UiKit.Violet : UiKit.Grey);
+        if (!this.Panels.DrawAutoRefreshOff(recruitment))
+        {
+            UiKit.SectionEnd();
+        }
+
+        this.Panels.DrawRegistrations(recruitment, snapshot);
     }
 
     /// <summary>The title and its status, when and where, who leads (when it isn't only you), and the password. The notes are on hover.</summary>

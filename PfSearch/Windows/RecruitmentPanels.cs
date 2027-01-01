@@ -118,7 +118,9 @@ internal sealed class RecruitmentPanels(
                     : new SlotState(a.Job, WithFlexJobs(a.Character.NameWithWorld, a.Character.Name, a.FlexJobs), "Reserved", UiKit.Yellow, SlotGroup.Waiting, "Accepted, not joined yet.");
             }
 
-            return slot.Occupant is { } o
+            return slot.Occupant is { Held: true, InParty: false } held
+                ? new SlotState(held.Job, WithFlexJobs(held.NameWithWorld, held.Name, held.OtherJobs), "Reserved", UiKit.Yellow, SlotGroup.Waiting, "Held for them, not joined yet.")
+                : slot.Occupant is { } o
                 ? new SlotState(o.Job, WithFlexJobs(o.NameWithWorld, o.Name, o.OtherJobs), "Taken", ImGuiColors.DalamudWhite, SlotGroup.In, null)
                 : new SlotState(null, null, "Open", UiKit.Grey, SlotGroup.Open, null);
         }
@@ -147,6 +149,107 @@ internal sealed class RecruitmentPanels(
                 return desired.StaleOccupant != null
                     ? new SlotState(null, null, "Not synced", UiKit.Orange, SlotGroup.Open, $"{desired.StaleOccupant} left; pfsear.ch still has them here. Update pfsear.ch from the game.")
                     : new SlotState(null, null, "Open", UiKit.Grey, SlotGroup.Open, null);
+        }
+    }
+
+    /// <summary>A slot's status with what whoever was asked about it said, until they're in the party.</summary>
+    private static SlotState WithAnswer(SlotState state, Invitation? invitation)
+    {
+        if (invitation == null)
+        {
+            return state;
+        }
+
+        if (state is { Group: SlotGroup.Open, Status: "Open" })
+        {
+            return state with
+            {
+                Detail = invitation.Is(InvitationAnswer.Declined)
+                    ? $"{invitation.Who} can't make it."
+                    : $"It isn't held for {invitation.Who} any more, but they can still take it.",
+            };
+        }
+
+        if (state.Status != "Reserved")
+        {
+            return state;
+        }
+
+        var (status, color, said) = invitation.Is(InvitationAnswer.Confirmed) ? ("Confirmed", UiKit.Green, "They'll be there.")
+            : invitation.Is(InvitationAnswer.Tentative) ? ("Tentative", UiKit.Yellow, "They might make it. Their slot stays held.")
+            : ("No answer yet", UiKit.Grey, "You asked whether they can make it. Their slot is held meanwhile.");
+        return state with { Status = status, Color = color, Detail = said + "\n" + state.Detail };
+    }
+
+    /// <summary>While the party is asked first: how many answered what, and opening it to everyone.</summary>
+    public void DrawAsking(Recruitment recruitment, SessionSnapshot snapshot)
+    {
+        UiKit.SectionStart("Asking the party");
+        foreach (var (answer, text, color) in new[]
+                 {
+                     (InvitationAnswer.Confirmed, "confirmed", UiKit.Green),
+                     (InvitationAnswer.Tentative, "tentative", UiKit.Yellow),
+                     (InvitationAnswer.Waiting, "to answer", UiKit.Grey),
+                     (InvitationAnswer.Declined, "can't", UiKit.Red),
+                 })
+        {
+            ImGui.SameLine(0, 4 * UiKit.Scale);
+            UiKit.Chip($"{recruitment.Invitations.Count(i => i.Is(answer))} {text}", color);
+        }
+
+        UiKit.SectionEnd();
+        UiText.Wrapped(UiKit.Grey, "It isn't listed for anyone else yet. Those on pfsear.ch are asked on Discord. For the others, pick their answer next to their slot.");
+        this.DrawOpenToEveryone(recruitment, snapshot);
+    }
+
+    private void DrawOpenToEveryone(Recruitment recruitment, SessionSnapshot snapshot)
+    {
+        using (ImRaii.Disabled(snapshot.Acting || recruitment.IsClosedAt(DateTimeOffset.UtcNow)))
+        {
+            if (UiKit.ColoredButton("Open to everyone", UiKit.PrimaryButton))
+            {
+                session.OpenToEveryone();
+            }
+        }
+
+        UiKit.Tooltip("Everyone sees it then, and can ask for the open slots.\nSlots of those who are tentative or haven't answered stay held for them.");
+    }
+
+    /// <summary>For someone asked whether they can make it: what they told the leader, picked from a menu.</summary>
+    private void DrawAnswerButton(Invitation? invitation, bool busy)
+    {
+        if (invitation is not { Choices.Count: > 0 })
+        {
+            return;
+        }
+
+        ImGui.SameLine(0, 4 * UiKit.Scale);
+        using (ImRaii.Disabled(busy))
+        {
+            if (UiKit.IconButton("##answer", FontAwesomeIcon.CaretDown, $"Answer for {invitation.Who}"))
+            {
+                ImGui.OpenPopup("##answerPopup");
+            }
+        }
+
+        using var popup = ImRaii.Popup("##answerPopup");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        ImGui.TextDisabled($"{char.ToUpperInvariant(invitation.Who[0])}{invitation.Who[1..]} told you:");
+        foreach (var (answer, text) in new[]
+                 {
+                     (InvitationAnswer.Confirmed, invitation.IsLetGo ? "They can make it after all: hold it for them" : "They'll be there"),
+                     (InvitationAnswer.Tentative, "They might make it: their slot stays held"),
+                     (InvitationAnswer.Declined, "They can't make it: open their slot"),
+                 })
+        {
+            if (invitation.Choices.Contains(answer) && ImGui.Selectable(text))
+            {
+                session.AnswerFor(invitation, answer);
+            }
         }
     }
 
@@ -192,9 +295,14 @@ internal sealed class RecruitmentPanels(
             UiText.Error(slotsMessage);
         }
 
+        if (snapshot.Asking is { Failed: true, Message: { } askingMessage })
+        {
+            UiText.Error(askingMessage);
+        }
+
         this.DrawSwapError(view, snapshot);
 
-        var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: StateOf(s, view))).ToList();
+        var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: WithAnswer(StateOf(s, view), Invitation.For(s, recruitment.Invitations)))).ToList();
         var taken = rows.Where(r => r.State.Name != null).ToList();
         var open = rows.Where(r => r.State.Name == null).ToList();
         if (taken.Count > 0)
@@ -230,7 +338,8 @@ internal sealed class RecruitmentPanels(
             ImGui.TableSetupColumn("Hold for", ImGuiTableColumnFlags.WidthStretch, 2);
         }
 
-        ImGui.TableSetupColumn("##status", ImGuiTableColumnFlags.WidthFixed, 92 * UiKit.Scale);
+        var answerable = editPositions && rows.Any(r => Invitation.For(r.Slot, recruitment.Invitations) is { Choices.Count: > 0 });
+        ImGui.TableSetupColumn("##status", ImGuiTableColumnFlags.WidthFixed, (answerable ? 128 : 92) * UiKit.Scale);
         ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, (editPositions ? 60 : 30) * UiKit.Scale);
         if (editPositions)
         {
@@ -281,6 +390,10 @@ internal sealed class RecruitmentPanels(
 
             ImGui.TableNextColumn();
             UiKit.Chip(state.Status, state.Color, state.Detail);
+            if (editPositions)
+            {
+                this.DrawAnswerButton(Invitation.For(slot, recruitment.Invitations), snapshot.Acting);
+            }
 
             ImGui.TableNextColumn();
             if (editPositions)
@@ -468,7 +581,7 @@ internal sealed class RecruitmentPanels(
             ImGui.TableSetupColumn("##hold", ImGuiTableColumnFlags.WidthFixed, 56 * UiKit.Scale);
         }
 
-        var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: StateOf(s, view))).OrderBy(r => r.State.Name == null).ToList();
+        var rows = recruitment.Slots.OrderBy(s => s.Position).Select(s => (Slot: s, State: WithAnswer(StateOf(s, view), Invitation.For(s, recruitment.Invitations)))).OrderBy(r => r.State.Name == null).ToList();
         foreach (var (slot, state) in rows)
         {
             using var rowId = ImRaii.PushId(slot.Position);
@@ -624,6 +737,16 @@ internal sealed class RecruitmentPanels(
     {
         const int MaxRows = 4;
         var closed = recruitment.IsClosedAt(DateTimeOffset.UtcNow);
+        if (recruitment.AskingParty)
+        {
+            UiText.Wrapped(UiKit.Orange, "Only those you asked see it on pfsear.ch, and nobody else can register.");
+            this.DrawOpenToEveryone(recruitment, snapshot);
+            if (snapshot.Asking is { Failed: true, Message: { } askingMessage })
+            {
+                UiText.Error(askingMessage);
+            }
+        }
+
         var pending = recruitment.Registrations.Where(r => r.IsPending).OrderBy(r => r.CreatedAt).ToList();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Pending");
@@ -974,8 +1097,9 @@ internal sealed class RecruitmentPanels(
     /// <summary>Who sees the recruitment on pfsear.ch, and changing that.</summary>
     public void DrawAudience(Recruitment recruitment, SessionSnapshot snapshot)
     {
-        var unsupported = recruitment.Audience == null ? "pfsear.ch doesn't support this from the plugin yet. Change the visibility on the website." : null;
-        var label = recruitment.Audience is { } audience ? "Visible by " + audience.Describe() : "Visibility";
+        var unsupported = recruitment.AskingParty ? "You're asking the party first: nobody else sees it listed until you open it to everyone. Anyone with its link can see it."
+            : recruitment.Audience == null ? "pfsear.ch doesn't support this from the plugin yet. Change the visibility on the website." : null;
+        var label = recruitment.AskingParty ? "Visible by those asked" : recruitment.Audience is { } audience ? "Visible by " + audience.Describe() : "Visibility";
         if (this.audiencePicker.Draw(label, recruitment.Audience, unsupported, snapshot.Audience.Busy, "Save") is { } picked)
         {
             session.SetAudience(picked);
@@ -1284,10 +1408,10 @@ internal sealed class RecruitmentPanels(
         {
             if (ImGui.Button("Plan from my listing"))
             {
-                if (draftFactory.Build(out error) is { } draft)
+                if (draftFactory.Build(out error, leadYourself: true) is { } draft)
                 {
                     error = null;
-                    openRecruitmentWindow.Show(draft, planning: true);
+                    openRecruitmentWindow.Show(draft.ForLater(), planning: true);
                 }
             }
         }

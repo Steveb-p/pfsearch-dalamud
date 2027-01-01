@@ -370,9 +370,7 @@ public class RecruitmentDraftTests
     [Fact]
     public void APlannedOneNeedsAStartAndLeavesTheListingOut()
     {
-        var draft = RecruitmentDraftBuilder.Build(TypicalListing(), [new SeatedMember(Leader.Name, Leader.World, Leader.JobCode, Leader.ContentId, IsLocalPlayer: true), Member], Fru, listingId: 9000000000000000001);
-        draft.HoldRest = false;
-        draft.Planned = true;
+        var draft = RecruitmentDraftBuilder.Build(TypicalListing(), [new SeatedMember(Leader.Name, Leader.World, Leader.JobCode, Leader.ContentId, IsLocalPlayer: true), Member], Fru, listingId: 9000000000000000001).ForLater();
 
         Assert.Contains("Say when it starts.", draft.Problems(Now, Claimed));
 

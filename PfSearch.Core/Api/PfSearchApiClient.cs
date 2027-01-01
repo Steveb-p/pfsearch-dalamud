@@ -286,6 +286,31 @@ public sealed partial class PfSearchApiClient : IDisposable
             : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/open-to-everyone</c>: ends asking the party first.
+    /// <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 when it
+    /// isn't asking them any more.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> OpenToEveryoneAsync(PfSearchConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/open-to-everyone", recruitmentId), null, null, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? RecruitmentFetchResult.None
+            : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// <c>POST /api/plugin/invitations/{id}/answer</c>: answers for someone who's asked (one of
+    /// <see cref="Invitation.Choices"/>); 409 when their slot isn't held for them any more.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> AnswerForAsync(PfSearchConnection connection, int invitationId, string answer, CancellationToken cancellationToken)
+    {
+        var path = $"/api/plugin/invitations/{invitationId.ToString(CultureInfo.InvariantCulture)}/answer";
+        var json = JsonSerializer.SerializeToUtf8Bytes(new AnswerRequest(answer), PfSearchJson.Options);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, path, null, json, cancellationToken).ConfigureAwait(false);
+        return new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
     /// <summary><c>GET /api/plugin/recruitments/{id}/history</c>: what was done in it, as much of it as the token owner may see, the latest first.</summary>
     public async Task<RecruitmentHistory> GetHistoryAsync(PfSearchConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
     {
