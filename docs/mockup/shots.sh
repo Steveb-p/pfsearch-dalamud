@@ -39,7 +39,9 @@ hold 760,960
 hold-group 760,960
 hold-empty 760,840
 change-held 760,860
-attention 760,900
+attention 760,920
+auto-update 760,720
+someone-left 760,840
 either-way 760,820
 sync-confirm 760,900
 waiting 760,760

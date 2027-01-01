@@ -215,6 +215,11 @@ Check, roughly in this order:
     every Party Finder window closed since before they joined. Repeat with someone who
     has a pending registration (accepted), with **Auto-refresh** off, and with the listing differing from the
     recruitment (no update; "out of date" about 35 s later).
+    Then have someone without a registration leave, with every Party Finder window closed: the orange block should say it
+    waits for the Party Finder, and "Updated pfsear.ch" should follow once you open it and your listing's details, with no
+    "Your listing differs" before. The slot should be open for the jobs the listing's seat takes. Repeat with an accepted
+    member (their slot stays reserved, and it updates after **Apply to Party Finder**), and from a full party, posting the
+    listing again. Untick **Update pfsear.ch automatically**, have someone join, tick it: it updates about 5 s later.
 65. **Adding and removing from the Friend List**: right-click a friend without a badge and pick **Add to pfsear.ch friends**: an
     hourglass, then the check and a notification naming them, and the website lists them. Add three more in quick succession, close the Friend List and
     open it again after about 15 s: all have the check. A friend with the check has **Remove from pfsear.ch friends**

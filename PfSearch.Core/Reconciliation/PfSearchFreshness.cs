@@ -40,6 +40,9 @@ public sealed record StaleChange(StaleKind Kind, int? Position, string Descripti
     /// <summary>Someone joined, and a sync records them.</summary>
     public bool IsJoin => this.Kind is StaleKind.JoinedOpenSlot or StaleKind.NoSlot or StaleKind.NotJoinedOnPfSearch;
 
+    /// <summary>Someone left, and a sync records it.</summary>
+    public bool IsLeave => this.Kind is StaleKind.LeftOnPfSearch or StaleKind.OccupantLeft;
+
     /// <summary>The held slots their name fits, to ask the leader about.</summary>
     public IEnumerable<HeldIdentity> LikelyIdentities => this.Identities.Where(i => i.Likely);
 }

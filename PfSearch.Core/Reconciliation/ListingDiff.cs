@@ -62,6 +62,16 @@ public sealed record ListingComparison(
 {
     public bool Matches => this.Compared && this.Mismatches.Count == 0;
 
+    /// <summary>
+    /// The same, but for the seats of those a sync recorded who left: pfsear.ch has their slot for the job they played,
+    /// and the game opened the seat for the jobs it took before.
+    /// </summary>
+    public bool MatchesButForLeavers => this.Compared && this.Mismatches.All(IsLeavers);
+
+    /// <summary>Whether a free seat only differs as someone a sync recorded left it: it takes their slot's jobs, and more.</summary>
+    public static bool IsLeavers(SeatMismatch mismatch)
+        => mismatch is { Kind: ChangeKind.JobsDiffer, Slot.StaleOccupant: not null } && (mismatch.Actual & mismatch.Expected) == mismatch.Expected;
+
     public static ListingComparison NotCompared(string problem) => new(false, problem, [], 0, 0);
 
     /// <summary>The differences as what the listing's owner changes.</summary>
@@ -220,6 +230,12 @@ public static class ListingDiff
         => seats.OrderBy(s => s.Index)
             .Select(s => new LiveSeat(s.Mask, s.MemberContentId != 0 && (partyContentIds.Count == 0 || partyContentIds.Contains(s.MemberContentId))))
             .ToList();
+
+    /// <summary>
+    /// Whether a seat is still someone's who left: the game doesn't say which jobs it's open for until the Party Finder is opened.
+    /// </summary>
+    public static bool HasLeaver(IEnumerable<ListingSeat> seats, IReadOnlyCollection<ulong> partyContentIds)
+        => seats.Any(s => s.MemberContentId != 0 && !partyContentIds.Contains(s.MemberContentId));
 
     /// <summary>
     /// The seats of a listing as the Party Finder showed it: filled seats (a job present) are occupied; seats beyond the

@@ -11,15 +11,15 @@ using PfSearch.Game;
 namespace PfSearch.Services;
 
 /// <summary>
-/// Updates pfsear.ch from the game (<see cref="GameSync"/>) once someone joined the party (<see cref="JoinRule"/>), while
-/// <see cref="Configuration.SyncWhenSomeoneJoins"/> is on. Reads the party locally and only talks to pfsear.ch; framework thread.
+/// Updates pfsear.ch from the game (<see cref="GameSync"/>) once someone joined or left the party (<see cref="PartyChangeRule"/>),
+/// while <see cref="Configuration.SyncWhenPartyChanges"/> is on. Reads the party locally and only talks to pfsear.ch; framework thread.
 /// </summary>
 /// <remarks>
-/// Stricter than the button, as nobody looks at what it sends: only when the join is all that changed. When the listing
-/// also differs from the recruitment, open slots would go, or the newcomer may be who a slot is held for, it's left to
+/// Stricter than the button, as nobody looks at what it sends: only when who's in the party is all that changed. When the
+/// listing also differs from the recruitment, open slots would go, or a newcomer may be who a slot is held for, it's left to
 /// the player, and they're told as they'd be with the setting off.
 /// </remarks>
-internal sealed class JoinSync
+internal sealed class PartyChangeSync
 {
     private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(1);
 
@@ -30,19 +30,23 @@ internal sealed class JoinSync
     private readonly PartyFinderApplier applier;
     private readonly ICondition condition;
     private readonly NotificationService notifications;
-    private readonly JoinRule rule = new();
+    private readonly IPluginLog log;
+    private readonly PartyChangeRule rule = new();
     private DateTimeOffset? refreshedFor;
     private bool sending;
+    private bool turnedOn;
+    private string? loggedWait;
     private DateTime nextUpdate = DateTime.MinValue;
 
-    public JoinSync(
+    public PartyChangeSync(
         Configuration config,
         PfSearchSession session,
         ListingTracker tracker,
         GameSync gameSync,
         PartyFinderApplier applier,
         ICondition condition,
-        NotificationService notifications)
+        NotificationService notifications,
+        IPluginLog log)
     {
         this.config = config;
         this.session = session;
@@ -51,11 +55,42 @@ internal sealed class JoinSync
         this.applier = applier;
         this.condition = condition;
         this.notifications = notifications;
-        tracker.HandlesJoins = this.Observe;
+        this.log = log;
+        tracker.HandlesPartyChanges = this.Observe;
     }
 
-    /// <summary>A join is being taken care of: waited out, or on its way to pfsear.ch.</summary>
-    public bool IsHandlingJoin => this.rule.IsWaiting(DateTimeOffset.UtcNow) || this.sending;
+    /// <summary>Someone joining or leaving is being taken care of: waited out, or on its way to pfsear.ch.</summary>
+    public bool IsHandling => this.rule.IsWaiting(DateTimeOffset.UtcNow) || this.sending;
+
+    /// <summary>The player turned it on: what changed before goes too.</summary>
+    public void OnTurnedOn() => this.turnedOn = true;
+
+    /// <summary>For who joined or left and isn't on pfsear.ch yet: what an update by itself waits for. Null when it's off, or there's nothing to say.</summary>
+    public string? WaitsFor(ListingView view)
+    {
+        var changes = PartyChanges(view);
+        if (!this.config.SyncWhenPartyChanges || changes.Count == 0 || changes.Any(this.MayBeHeldFor) || this.sending)
+        {
+            return null;
+        }
+
+        if (!this.IsAllowed(view))
+        {
+            return !view.IsOwner ? "Updates by itself only from the party leader's plugin, until the party is full."
+                : changes.Any(c => c.IsLeave) && this.rule.MayRepost(DateTimeOffset.UtcNow) ? "Updates by itself once your listing is up."
+                : null;
+        }
+
+        if (!this.rule.Pending)
+        {
+            return null;
+        }
+
+        return !view.ListingActive || IsReady(view) ? "Updating by itself in a moment…"
+            : view.CriteriaWindowOpen ? "Updates by itself once Recruitment Criteria is closed."
+            : view.HasLeaversSeat || view.Comparison is not { Compared: true } ? "Updates by itself once you open the Party Finder: only then does the game say which seats are open."
+            : "Updates by itself once your listing matches the recruitment.";
+    }
 
     public void Update()
     {
@@ -93,53 +128,91 @@ internal sealed class JoinSync
             return;
         }
 
+        this.LogWait(this.WaitsFor(view));
         this.TrySync(view);
     }
 
+    private void LogWait(string? waits)
+    {
+        if (waits != this.loggedWait && waits != null)
+        {
+            this.log.Information("[Party change] {Waits}", waits);
+        }
+
+        this.loggedWait = waits;
+    }
+
     /// <summary>Follows the party on every update of the tracker's, before it tells of anything.</summary>
-    /// <returns>Whether a join is being taken care of, so there's nothing to tell the player yet.</returns>
+    /// <returns>Whether who joined and left is being taken care of, so there's nothing to tell the player yet.</returns>
     private bool Observe(ListingView? view)
     {
-        if (!this.config.SyncWhenSomeoneJoins)
+        if (!this.config.SyncWhenPartyChanges)
         {
             view = null;
         }
 
+        var now = DateTimeOffset.UtcNow;
         var zoning = this.condition[ConditionFlag.BetweenAreas] || this.condition[ConditionFlag.BetweenAreas51];
         this.rule.Observe(
             view?.Recruitment.Id,
             zoning ? null : view?.Party.Members.Select(m => m.NameWithWorld).ToList(),
             view?.Party.IsLocalPlayerLeader == true,
-            DateTimeOffset.UtcNow);
-        return this.IsHandlingJoin;
+            now);
+        if (this.turnedOn && view != null && !zoning)
+        {
+            this.turnedOn = false;
+            this.rule.CatchUp(now);
+        }
+
+        return this.IsHandling || (this.rule.Pending && view is { ListingActive: true } && IsReady(view));
     }
 
     private void TrySync(ListingView view)
     {
-        var joins = view.Freshness?.Changes.Where(c => c.IsJoin).ToList() ?? [];
-        if (joins.Count == 0 || joins.Any(this.MayBeHeldFor) || !this.IsAllowed(view))
+        var changes = PartyChanges(view);
+        if (changes.Count == 0 || changes.Any(this.MayBeHeldFor))
         {
             this.rule.Finish();
             return;
         }
 
-        // The seats in Recruitment Criteria aren't posted yet, or it can't be told which seat they took until the player
-        // opens the Party Finder, or the listing differs from the recruitment in more than who joined. Tried again.
-        if (view.CriteriaWindowOpen || (view.ListingActive && view.Comparison is not { Matches: true }))
+        if (!this.IsAllowed(view))
+        {
+            // A full party's listing is closed by the game: once someone leaves, its owner posts it again.
+            if (!view.IsOwner || !changes.Any(c => c.IsLeave) || !this.rule.MayRepost(DateTimeOffset.UtcNow))
+            {
+                this.rule.Finish();
+            }
+
+            return;
+        }
+
+        if (view.ListingActive ? !IsReady(view) : view.CriteriaWindowOpen)
         {
             return;
         }
 
-        var who = string.Join(", ", joins.Select(c => c.Short));
+        var who = string.Join(", ", changes.Select(c => c.Short));
         var start = this.gameSync.Start((outcome, ok) => this.Report(who, outcome, ok));
         if (start.Refusal != null)
         {
             return;
         }
 
+        this.log.Information("[Party change] {Who}: {Outcome}", who, start.Losses == null ? "updating pfsear.ch" : "left to the player, as open slots would go");
         this.rule.Finish();
         this.sending = start.Losses == null;
     }
+
+    private static List<StaleChange> PartyChanges(ListingView view) => view.Freshness?.Changes.Where(c => c.IsJoin || c.IsLeave).ToList() ?? [];
+
+    /// <summary>
+    /// Whether the listing can be gone by. Not while the seats in Recruitment Criteria aren't posted yet, nor while it
+    /// can't be told which seat someone took or left open until the player opens the Party Finder, nor when it differs from the
+    /// recruitment in more than who's in the party.
+    /// </summary>
+    private static bool IsReady(ListingView view)
+        => view is { CriteriaWindowOpen: false, HasLeaversSeat: false, Comparison.MatchesButForLeavers: true };
 
     /// <summary>
     /// The party leader with their listing up; or, once the party fills the recruitment, anyone who can update it, if

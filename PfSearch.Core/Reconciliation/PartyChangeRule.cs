@@ -5,14 +5,14 @@ using System.Linq;
 namespace PfSearch.Core.Reconciliation;
 
 /// <summary>
-/// When to update pfsear.ch because someone joined the party: once the party has stayed the same for a while, and again
-/// until it's done. The player isn't told for <see cref="Patience"/>, after which they may have to do something about it.
+/// When to update pfsear.ch because someone joined or left the party: once the party has stayed the same for a while, and
+/// again until it's done. The player isn't told for <see cref="Patience"/>, after which they may have to do something about it.
 /// </summary>
 /// <remarks>
-/// Whoever was in the party when the recruitment was opened (or first seen) didn't join. Nor did a party the local
-/// player joined themselves.
+/// Whoever was in the party when the recruitment was opened (or first seen) didn't join. Nor is the local player joining
+/// or leaving someone else's party a change to theirs.
 /// </remarks>
-public sealed class JoinRule
+public sealed class PartyChangeRule
 {
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(5);
 
@@ -21,14 +21,18 @@ public sealed class JoinRule
 
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private readonly HashSet<string> joined = [];
+    /// <summary>How long a change waits for the listing to go up again: the game closes a full party's, and someone leaving doesn't bring it back.</summary>
+    public static readonly TimeSpan RepostWithin = TimeSpan.FromMinutes(10);
+
     private Guid? recruitment;
     private HashSet<string> party = [];
+    private HashSet<string> handled = [];
+    private bool catchingUp;
     private bool leads;
     private DateTimeOffset changedAt;
 
-    /// <summary>Someone joined, and it's not done yet.</summary>
-    public bool Pending => this.joined.Count > 0;
+    /// <summary>Someone joined or left, and it's not done yet.</summary>
+    public bool Pending => this.recruitment != null && (this.catchingUp || !this.party.SetEquals(this.handled));
 
     /// <summary>When the party last changed.</summary>
     public DateTimeOffset ChangedAt => this.changedAt;
@@ -41,7 +45,7 @@ public sealed class JoinRule
         if (openRecruitment == null)
         {
             this.recruitment = null;
-            this.joined.Clear();
+            this.catchingUp = false;
             return;
         }
 
@@ -52,16 +56,16 @@ public sealed class JoinRule
 
         var current = members.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var joinedAnother = !isLeader && this.party.Count <= 1 && current.Count > 1;
-        if (this.recruitment != openRecruitment || joinedAnother)
+        var leftAnother = !this.leads && this.party.Count > 1 && current.Count <= 1;
+        if (this.recruitment != openRecruitment || joinedAnother || leftAnother)
         {
             this.recruitment = openRecruitment;
-            this.joined.Clear();
+            this.handled = current;
+            this.catchingUp = false;
             this.changedAt = now;
         }
         else if (!current.SetEquals(this.party))
         {
-            this.joined.UnionWith(current.Except(this.party, StringComparer.OrdinalIgnoreCase));
-            this.joined.IntersectWith(current);
             this.changedAt = now;
         }
 
@@ -69,14 +73,28 @@ public sealed class JoinRule
         this.leads = isLeader;
     }
 
+    /// <summary>Takes care of what changed before, too: the player just asked for it.</summary>
+    public void CatchUp(DateTimeOffset now)
+    {
+        this.catchingUp = true;
+        this.changedAt = now;
+    }
+
     /// <summary>Whether it's time to update pfsear.ch, or to try again.</summary>
     public bool IsDue(DateTimeOffset now) => this.Pending && now - this.changedAt >= this.SettleTime;
 
-    /// <summary>Whether a join may still be taken care of without the player.</summary>
+    /// <summary>Whether a change may still be taken care of without the player.</summary>
     public bool IsWaiting(DateTimeOffset now) => this.Pending && now - this.changedAt < this.SettleTime + Patience;
 
+    /// <summary>Whether the listing going up again would still be for this change.</summary>
+    public bool MayRepost(DateTimeOffset now) => this.Pending && now - this.changedAt < RepostWithin;
+
     /// <summary>Done, or left to the player.</summary>
-    public void Finish() => this.joined.Clear();
+    public void Finish()
+    {
+        this.handled = this.party;
+        this.catchingUp = false;
+    }
 
     private TimeSpan SettleTime => this.leads ? Settle : MemberSettle;
 }

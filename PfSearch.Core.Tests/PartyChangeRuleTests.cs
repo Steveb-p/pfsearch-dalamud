@@ -2,7 +2,7 @@ using PfSearch.Core.Reconciliation;
 
 namespace PfSearch.Core.Tests;
 
-public class JoinRuleTests
+public class PartyChangeRuleTests
 {
     private const string Me = "Tessa Ulmo@Twintania";
     private const string Mina = "Mina Vari@Odin";
@@ -10,7 +10,7 @@ public class JoinRuleTests
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 27, 20, 0, 0, TimeSpan.Zero);
 
-    private readonly JoinRule rule = new();
+    private readonly PartyChangeRule rule = new();
 
     private static DateTimeOffset At(double seconds) => T0.AddSeconds(seconds);
 
@@ -54,15 +54,60 @@ public class JoinRuleTests
     }
 
     [Fact]
-    public void SomeoneLeavingIsNoJoin()
+    public void SomeoneLeavingIsDueOnceThePartySettled()
+    {
+        this.Observe(0, Me, Mina);
+        Assert.False(this.Observe(1, Me));
+        Assert.True(this.Observe(6, Me));
+
+        this.rule.Finish();
+        Assert.False(this.Observe(7, Me));
+    }
+
+    [Fact]
+    public void JoiningAndLeavingAgainChangesNothing()
+    {
+        this.Observe(0, Me);
+        this.Observe(1, Me, Rowan);
+        this.Observe(2, Me);
+        Assert.False(this.rule.Pending);
+    }
+
+    [Fact]
+    public void TurningItOnTakesCareOfWhatChangedBefore()
+    {
+        this.Observe(0, Me, Mina);
+        this.rule.CatchUp(At(10));
+        Assert.False(this.Observe(11, Me, Mina));
+        Assert.True(this.Observe(15, Me, Mina));
+
+        this.rule.Finish();
+        Assert.False(this.rule.Pending);
+    }
+
+    [Fact]
+    public void TheListingMayGoUpAgainForAWhile()
     {
         this.Observe(0, Me, Mina);
         this.Observe(1, Me);
-        Assert.False(this.Observe(20, Me));
+        Assert.True(this.rule.MayRepost(At(600)));
+        Assert.False(this.rule.MayRepost(At(601)));
+    }
 
-        this.Observe(21, Me, Rowan);
-        this.Observe(22, Me);
+    [Fact]
+    public void LeavingSomeoneElsesPartyIsNoChange()
+    {
+        this.ObserveAs(false, 0, Me, Mina, Rowan);
+        this.ObserveAs(true, 1, Me);
         Assert.False(this.rule.Pending);
+    }
+
+    [Fact]
+    public void LeavingYourOwnPartyAsItsLeaderIsAChange()
+    {
+        this.ObserveAs(true, 0, Me, Mina, Rowan);
+        this.ObserveAs(true, 1, Me);
+        Assert.True(this.rule.Pending);
     }
 
     [Fact]
@@ -93,7 +138,7 @@ public class JoinRuleTests
         this.ObserveAs(false, 1, Me, Mina, Rowan);
         Assert.False(this.ObserveAs(false, 8, Me, Mina, Rowan));
         Assert.True(this.ObserveAs(false, 9, Me, Mina, Rowan));
-        Assert.True(JoinRule.MemberSettle < FullPartyRule.Settle);
+        Assert.True(PartyChangeRule.MemberSettle < FullPartyRule.Settle);
     }
 
     [Fact]

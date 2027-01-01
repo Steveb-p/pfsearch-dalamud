@@ -11,7 +11,7 @@ Members register for a slot of your recruitment there, and the plugin keeps your
 - Shows who registered, to accept or decline.
 - Compares your listing with the recruitment, and changes it when you press **Apply to Party Finder**. Slots of members who
   haven't joined yet are left out of it, so nobody else takes them.
-- Updates pfsear.ch when someone joins your party through the listing.
+- Updates pfsear.ch when someone joins or leaves your party, unless you untick it.
 - Calls accepted members in, with the password of your private listing.
 - Holds slots for friends and saved parties.
 - Marks listings recruiting on pfsear.ch in the game's Party Finder.
@@ -34,8 +34,8 @@ The plugin only talks to pfsear.ch. Besides what you do in it yourself, by defau
 
 - the listings you browse in the Party Finder (their id, and the recruiter's name and home world), to mark the ones
   recruiting on pfsear.ch;
-- who's in your party (names, home worlds and jobs) and which seats are open, when someone joins while you have a
-  recruitment open;
+- who's in your party (names, home worlds and jobs) and which seats are open, when someone joins or leaves
+  while you have a recruitment open;
 - whether your listing is up, when it checks the recruitment it belongs to, so pfsear.ch can warn others when it isn't.
 
 You can turn the first two off in the settings. Your token is stored in plain text in the plugin's settings file, so
