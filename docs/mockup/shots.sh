@@ -2,6 +2,11 @@
 # Renders every screenshot of the mockup into this folder, four at a time; or only those named, as in: shots.sh settings none
 cd "$(dirname "$0")" || exit 1
 
+if [ ! -f data.js ] || [ ! -d icons ]; then
+  echo "data.js or icons/ is missing, so the shots would be blank or lack icons. Extract them from the game first: see README.md." >&2
+  exit 1
+fi
+
 shot() {
   local profile
   profile=$(mktemp -d)
