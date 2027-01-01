@@ -12,7 +12,7 @@ design is:
 - **Checking pfsear.ch only ever talks to pfsear.ch**, over HTTP, and only runs in the background if you turned that on,
   in Settings or when opening a recruitment.
   It never touches the game. Neither does closing the recruitment once the party is full, or updating it
-  when someone joins: the party is read locally, and the rest are pfsear.ch calls too.
+  when someone joins or leaves: the party is read locally, and the rest are pfsear.ch calls too.
 - **Every game-affecting action happens only because you pressed a button**: "Apply to Party Finder" drives the game's
   own Party Finder windows the way you would by hand (open your listing, Edit, set the slots, Recruit Members), and
   "Open Recruitment Criteria" opens the Party Finder and presses its Recruit Members button (opening, nothing more).

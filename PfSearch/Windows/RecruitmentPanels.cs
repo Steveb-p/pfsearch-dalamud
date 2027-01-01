@@ -43,6 +43,7 @@ internal sealed class RecruitmentPanels(
     PfSearchSession session,
     ListingTracker tracker,
     GameSync gameSync,
+    PartyChangeSync partyChanges,
     PartyFinderOpener opener,
     PartyFinderApplier applier,
     DraftFactory draftFactory,
@@ -54,6 +55,9 @@ internal sealed class RecruitmentPanels(
     FriendNotes notes,
     IFontHandle titleFont)
 {
+    /// <summary>The checkbox's label beside the party; Settings says when.</summary>
+    public const string PartyChangesLabel = "Update pfsear.ch automatically";
+
     private const float SlotPickerWidth = 190;
 
     private readonly Dictionary<int, int> pickedSlots = [];
@@ -1208,6 +1212,7 @@ internal sealed class RecruitmentPanels(
             }
         }
 
+        this.DrawWaitsFor(view);
         if (snapshot.Job is { Failed: true, Message: { } jobError })
         {
             UiText.Error(jobError);
@@ -1262,6 +1267,7 @@ internal sealed class RecruitmentPanels(
             ImGui.TextDisabled($"and {count - 2} more in the pfsear.ch window");
         }
 
+        this.DrawWaitsFor(view);
         if (snapshot.Job is { Failed: true, Message: { } jobError })
         {
             UiText.Error(jobError);
@@ -1515,6 +1521,35 @@ internal sealed class RecruitmentPanels(
         }
 
         UiKit.Tooltip(this.BackgroundChecksExplained());
+    }
+
+    /// <summary>The <see cref="Configuration.SyncWhenPartyChanges"/> checkbox, saved and applied on change.</summary>
+    public void DrawPartyChangesToggle(string label)
+    {
+        var on = config.SyncWhenPartyChanges;
+        if (ImGui.Checkbox(label, ref on))
+        {
+            config.SyncWhenPartyChanges = on;
+            saveConfig();
+            if (on)
+            {
+                partyChanges.OnTurnedOn();
+            }
+        }
+
+        UiKit.Tooltip("When someone joins or leaves your party, the recruitment follows a few seconds later.\n"
+                      + "Whoever joins is recorded by name, home world and job, and accepted if they registered.\n"
+                      + "Works while you lead the party with your listing up, or once it's full.\n"
+                      + "If anything else differs, it tells you instead. Your listing never changes.");
+    }
+
+    /// <summary>What an update by itself waits for, under what's out of date.</summary>
+    private void DrawWaitsFor(ListingView view)
+    {
+        if (partyChanges.WaitsFor(view) is { } waits)
+        {
+            UiText.Wrapped(UiKit.Grey, waits);
+        }
     }
 
     public void SetBackgroundChecks(bool on)

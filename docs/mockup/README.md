@@ -17,6 +17,8 @@ Screenshots of the plugin's windows drawn outside the game:
 - `planned-blocked.png`: that button while another recruitment is on now, and why it's off.
 - `attention.png`: the main window while the listing differs from the recruitment and pfsear.ch is behind the game, each with
   the buttons that fix it.
+- `auto-update.png`: the checkbox that has pfsear.ch updated by itself when someone joins or leaves, with its tooltip.
+- `someone-left.png`: someone left, and what the update by itself waits for.
 - `either-way.png`: the same while only the listing and the recruitment differ, to change either one.
 - `sync-confirm.png`: Update pfsear.ch pressed while that would take open slots away, asked first.
 - `answered.png`: the main window just after accepting someone: the row stays where it was for a moment, and what the

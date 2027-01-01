@@ -265,8 +265,8 @@ const refreshOff = () => `<span class="grow"></span><span class="orange" id="ref
 const answer = (p, buttons) => p.outcome ? `<span class="row tight" style="color:${colour(p.outcome === "Accepted" ? "green" : "grey")}">${p.outcome}</span>` : buttons;
 
 /** What's out of date, each with the buttons that fix it. */
-const attention = items => `<div class="attn">${items.map(({ title, changes, buttons }) => `<div class="item"><div class="grow"><span class="orange">${title}</span>
-    ${changes.length ? `<ul>${changes.map(c => `<li>${c}</li>`).join("")}</ul>` : ""}</div><div class="acts">${buttons}</div></div>`).join("")}</div>`;
+const attention = items => `<div class="attn">${items.map(({ title, changes, buttons, waits }) => `<div class="item"><div class="grow"><span class="orange">${title}</span>
+    ${changes.length ? `<ul>${changes.map(c => `<li>${c}</li>`).join("")}</ul>` : ""}${waits ? `<div class="grey wrap">${waits}</div>` : ""}</div><div class="acts">${buttons}</div></div>`).join("")}</div>`;
 
 const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}<span id="seen-by" style="margin-left:10px">${SEEN_BY()}</span>` : ""}</div>`;
 const SEEN_BY = () => shot === "audience-unsupported" ? menuBtn("Visibility", "disabled")
@@ -274,6 +274,7 @@ const SEEN_BY = () => shot === "audience-unsupported" ? menuBtn("Visibility", "d
 
 // The saved parties' members to hold each open slot for in one click: the job shown, their name, and how many more there are.
 const QUICK = {
+  M1: [["SAM", "Ann Smith"]],
   H2: [["SCH", "Isolde Wren"], ["SGE", "Ann Smith"]], R1: [["MCH", "Corin Hale"], ["BRD", "Ann Smith"]],
   R2: [["PCT", "Bob Stone"], ["BLM", "Ann Smith"], ["RDM", "Corin Hale"], ["SMN", "Rin Okabe"]], M2: [["VPR", "Avis Nim"], ["MCH", "Corin Hale"]],
 };
@@ -344,6 +345,8 @@ const waitingRows = () => `<div class="row"><span>Waiting without a slot (${WAIT
     <table>${WAITING.map(p => `<tr><td>${member(p.job, p.name, null, 22)}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
       <td style="width:360px"><span class="row tight" style="flex-wrap:nowrap">${combo(p.slot, 190)}${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>`;
 
+const COUNTS = () => chip(`${counts.in} in`, "green") + chip(`${counts.reserved} reserved`, "yellow") + chip(`${counts.open} open`, "grey");
+
 function recruitmentBody(hold, unnamed = false, needs = null, another = false) {
   return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}${shot === "planned-waiting" ? chip("Waiting to start", "orange") : shot.startsWith("planned") ? chip("Planned", "grey") : ""}<span class="grow"></span><span class="row" style="gap:4px"><span id="history">${iconBtn("clock-rotate-left", shot.startsWith("history") ? "hover" : "")}</span>${linkButtons()}</span></div>
     <div class="grey wrap">${esc(R.details)}</div>
@@ -357,7 +360,7 @@ function recruitmentBody(hold, unnamed = false, needs = null, another = false) {
       <td style="width:190px">${answer(p, `<span class="row tight" id="answer-${i}">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span>`)}</td></tr>`).join("")}</table>
     ${shot === "waiting" ? waitingRows() : ""}
     ${needs && !another ? attention(needs) : ""}
-    ${section("Party", chip(`${counts.in} in`, "green") + chip(`${counts.reserved} reserved`, "yellow") + chip(`${counts.open} open`, "grey"))}
+    ${shot.startsWith("planned") || another ? section("Party", COUNTS()) : `<div class="section"><span>Party</span>${COUNTS()}<span class="grow"></span><span id="auto">${check("Update pfsear.ch automatically", true)}</span></div>`}
     ${slotTable("Taken by", taken, hold, unnamed)}
     <div style="height:4px"></div>
     ${slotTable("Open for", open, hold)}`;
@@ -372,8 +375,13 @@ const BEHIND = [
   { title: "Your listing differs from the recruitment", buttons: APPLY + btn("Open Recruitment Criteria", "", "users"), changes: [
     "OT: omit the seat reserved for Solan Ambry@Cerberus (DRK), who isn't in the party yet; the listing has a tank seat instead",
     "R2: open for BLM/SMN/RDM/PCT, but the listing's seat takes BLM/SMN/RDM"] },
-  { title: "pfsear.ch is behind the game", buttons: UPDATE, changes: ["Rowan Quill@Ragnarok (BRD) joined into R1; pfsear.ch still shows it open"] },
+  { title: "pfsear.ch is behind the game", buttons: UPDATE, changes: ["Rowan Quill@Ragnarok (BRD) joined into R1; pfsear.ch still shows it open"],
+    waits: "Updates by itself once your listing matches the recruitment." },
 ];
+
+// Someone a sync recorded left, and the game hasn't said yet which jobs their seat is open for.
+const LEFT = [{ title: "pfsear.ch is behind the game", buttons: UPDATE, changes: ["Kaito Rin@Odin left the party; pfsear.ch still shows them in M1"],
+  waits: "Updates by itself once you open the Party Finder: only then does the game say which seats are open." }];
 
 const ANOTHERS = "This recruitment is for Tessa Ulmo, and you're on Vesna Lux. Opening one for Vesna closes it.";
 const OPEN_INSTEAD = `<div style="display:grid">${btn("Open one for Vesna…", "primary mid")}</div>`;
@@ -403,6 +411,7 @@ function compactPanel(needs = "") {
       <td style="width:12px">${dot(s.status === "Open" ? "muted" : s.color)}</td>
       <td style="width:58px">${combo(s.label, 54)}</td>
       <td style="width:56px">${s.name ? (s.name.startsWith("Avis") ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap">${iconBtn("user-pen")}<span id="cvacate-${s.label}">${iconBtn("user-minus")}</span></span>` : "") : `<span id="chold-${s.label}">${iconBtn("user-plus")}</span>`}</td></tr>`).join("")}</table>
+    <div class="row">${check("Update pfsear.ch automatically", true)}</div>
     <div class="sep"></div>
     <div class="row"><span>Pending</span>${chip("2", "violet")}${REFRESH_OFF ? refreshOff() : ""}</div>
     ${R.pending.map(p => `<div class="row tight">${jobIcon(p.job, 18)}<span>${esc(p.name.split("@")[0])}</span><span class="dim">· ${p.label}</span><span class="grow"></span>${iconBtn("check", "accept")}${iconBtn("xmark", "decline")}</div>`).join("")}
@@ -984,7 +993,7 @@ const SETTINGS = {
     <div class="row">${check("Press Recruit Members for me", true)}</div>
     ${section("Recruitment")}
     <div class="row">${check("Auto-refresh within", shot !== "settings-refresh-off")}<span class="input" style="${shot === "settings-refresh-off" ? "opacity:.5;" : ""}width:160px;justify-content:center">30 s</span></div>
-    <div class="row">${check("Update pfsear.ch when someone joins my party", true)}</div>
+    <div class="row">${check("Update pfsear.ch when someone joins or leaves my party", true)}</div>
     <div class="row">${check("Close it once my party is full", true)}</div>
     ${section("Tell me about registrations and needed changes")}
     <div class="row" style="gap:16px">${check("With a toast", true)}${check("In my chat log", true)}</div>
@@ -1142,6 +1151,17 @@ switch (shot) {
     break;
   case "debug":
     stage.innerHTML = debugWindow();
+    break;
+  case "auto-update":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => tipBelow("auto", "When someone joins or leaves your party, the recruitment follows a few seconds later.\nWhoever joins is recorded by name, home world and job, and accepted if they registered.\nWorks while you lead the party with your listing up, or once it's full.\nIf anything else differs, it tells you instead. Your listing never changes."));
+    break;
+  case "someone-left":
+    taken.splice(taken.findIndex(s => s.label === "M1"), 1);
+    open.splice(1, 0, { label: "M1", jobs: ["SAM"], status: "Not synced", color: "orange" });
+    counts.in--;
+    counts.open++;
+    stage.innerHTML = mainWindow({ needs: LEFT });
     break;
   case "attention":
     stage.innerHTML = mainWindow({ needs: BEHIND });

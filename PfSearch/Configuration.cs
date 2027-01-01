@@ -1,5 +1,6 @@
 using System;
 using Dalamud.Configuration;
+using Newtonsoft.Json;
 using PfSearch.Core.Api;
 using PfSearch.Core.Ui;
 
@@ -55,8 +56,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Close the open recruitment on pfsear.ch once the party fills up to 8 while it's open. The leader can open another any time.</summary>
     public bool CloseWhenPartyFull { get; set; } = true;
 
-    /// <summary>Update pfsear.ch from the game by itself once someone joined the party, when that's all that changed.</summary>
-    public bool SyncWhenSomeoneJoins { get; set; } = true;
+    /// <summary>Update pfsear.ch from the game by itself once someone joined or left the party, when that's all that changed.</summary>
+    [JsonProperty("SyncWhenSomeoneJoins")]
+    public bool SyncWhenPartyChanges { get; set; } = true;
 
     // Version 2 configs may still carry an "Origin" (who was seated when the plugin opened a recruitment from the
     // listing; pfsear.ch records them as occupants now) or a "LastApplied" (the plugin's recorded listing state, replaced

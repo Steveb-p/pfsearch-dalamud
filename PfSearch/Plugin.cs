@@ -60,7 +60,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ListingBrowser listingBrowser;
     private readonly ListingIndicator listingIndicator;
     private readonly FullPartyCloser fullPartyCloser;
-    private readonly JoinSync joinSync;
+    private readonly PartyChangeSync partyChanges;
     private readonly ListingReporter listingReporter;
     private readonly IChatGui chatGui;
     private readonly IFontHandle titleFont;
@@ -125,8 +125,8 @@ public sealed class Plugin : IDalamudPlugin
 
         this.chatGui = chatGui;
         this.gameSync = new GameSync(this.session, this.tracker, partyProvider, listingReader, this.listingCapture, this.criteriaWatcher, jobPicks);
-        this.joinSync = new JoinSync(this.config, this.session, this.tracker, this.gameSync, this.applier, condition, this.notifications);
-        this.listingReporter = new ListingReporter(this.session, this.tracker, this.joinSync, condition);
+        this.partyChanges = new PartyChangeSync(this.config, this.session, this.tracker, this.gameSync, this.applier, condition, this.notifications, log);
+        this.listingReporter = new ListingReporter(this.session, this.tracker, this.partyChanges, condition);
         var icons = new JobIconRenderer(textureProvider, dataManager);
         this.listingBrowser = new ListingBrowser(partyFinderGui, this.config, this.session, log);
         this.listingIndicator = new ListingIndicator(this.config, this.listingBrowser, icons, gameGui, log);
@@ -140,10 +140,10 @@ public sealed class Plugin : IDalamudPlugin
         this.openRecruitmentWindow = new OpenRecruitmentWindow(this.config, this.session, icons, draftFactory, this.shareable, holdForm, this.titleFont);
         var quickHolds = new QuickHolds(this.session, icons);
         var friendNotes = new FriendNotes(this.listImport);
-        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, quickHolds, this.shareable, friendNotes, this.titleFont);
+        var panels = this.panels = new RecruitmentPanels(this.config, this.SaveConfig, this.session, this.tracker, this.gameSync, this.partyChanges, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, quickHolds, this.shareable, friendNotes, this.titleFont);
         this.openRecruitmentWindow.SetBackgroundChecks = panels.SetBackgroundChecks;
         var picked = this.session.Picked!;
-        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, new QuickHolds(picked, icons), this.shareable, friendNotes, this.titleFont);
+        var pickedPanels = new RecruitmentPanels(this.config, this.SaveConfig, picked, this.tracker, this.gameSync, this.partyChanges, this.partyFinderOpener, this.applier, draftFactory, this.openRecruitmentWindow, icons, holdForm, new QuickHolds(picked, icons), this.shareable, friendNotes, this.titleFont);
         this.mainWindow = new MainWindow(
             this.config,
             this.SaveConfig,
@@ -372,7 +372,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         this.ownListing.Update();
         this.tracker.Update();
-        this.joinSync.Update();
+        this.partyChanges.Update();
         this.listingReporter.Update();
         this.fullPartyCloser.Update();
         this.listingBrowser.Update();

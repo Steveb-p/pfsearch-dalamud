@@ -279,9 +279,14 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         });
 
         this.panels.DrawSlotsCompact(recruitment, snapshot);
+        var view = this.panels.CurrentView(recruitment);
+        if (view != null)
+        {
+            this.panels.DrawPartyChangesToggle(RecruitmentPanels.PartyChangesLabel);
+        }
+
         ImGui.Separator();
         this.panels.DrawPendingCompact(recruitment, snapshot, this.openMainWindow);
-        var view = this.panels.CurrentView(recruitment);
         var behind = view is { PfSearchUpToDate: false } or { NeedsJob: true } || snapshot.Sync.Busy || this.panels.SyncFailed(snapshot);
         var differs = view is { ListingMatches: false } || (view != null && this.panels.Applying);
         if (differs)

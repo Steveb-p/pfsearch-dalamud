@@ -695,7 +695,15 @@ internal sealed class MainWindow : Window
         UiKit.SectionStart("Party");
         ImGui.SameLine();
         this.Panels.DrawSlotCounts(recruitment);
-        UiKit.SectionEnd();
+        if (view != null)
+        {
+            UiKit.RightAligned("##partyChanges", () => this.Panels.DrawPartyChangesToggle(RecruitmentPanels.PartyChangesLabel));
+        }
+        else
+        {
+            UiKit.SectionEnd();
+        }
+
         this.Panels.DrawSlotsTable(recruitment, snapshot);
     }
 

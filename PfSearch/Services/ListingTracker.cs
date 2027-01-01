@@ -18,6 +18,7 @@ namespace PfSearch.Services;
 /// <param name="CriteriaWindowOpen">Recruitment Criteria is open: for the owner, the comparison reads what's in that window, not posted yet.</param>
 /// <param name="PrivacyChange">For the owner: the listing is private with another password than the recruitment's, or isn't private while only reserved members are left to join. Also in <paramref name="Changes"/>.</param>
 /// <param name="Freshness">Whether pfsear.ch is up to date with the party in game (what a sync would change); separate from the listing.</param>
+/// <param name="HasLeaversSeat">For the owner: the game still has someone who left in the listing's seats (<see cref="ListingDiff.HasLeaver"/>).</param>
 internal sealed record ListingView(
     Recruitment Recruitment,
     PartySnapshot Party,
@@ -29,7 +30,8 @@ internal sealed record ListingView(
     string? Source,
     bool CriteriaWindowOpen,
     PendingChange? PrivacyChange = null,
-    PfSearchFreshness? Freshness = null)
+    PfSearchFreshness? Freshness = null,
+    bool HasLeaversSeat = false)
 {
     /// <summary>In the party without a slot, in it or on pfsear.ch: their job can only be changed apart from the slots.</summary>
     public IReadOnlyList<PartyMember> WithoutSlot => [.. this.Result.UnplacedMembers, .. this.Result.OutsideRoster];
@@ -72,8 +74,8 @@ internal sealed class ListingTracker(
 
     public ListingView? Current { get; private set; }
 
-    /// <summary>Told of every update (null: nothing open), and says whether joins are being taken care of, so not to be notified of yet.</summary>
-    public Func<ListingView?, bool>? HandlesJoins { get; set; }
+    /// <summary>Told of every update (null: nothing open), and says whether who joined and left is being taken care of, so not to be notified of yet.</summary>
+    public Func<ListingView?, bool>? HandlesPartyChanges { get; set; }
 
     public void Update(bool force = false)
     {
@@ -93,7 +95,7 @@ internal sealed class ListingTracker(
         {
             // Nothing open: nothing to keep the listing in line with, so no "change needed" notifications either.
             this.Current = null;
-            this.HandlesJoins?.Invoke(null);
+            this.HandlesPartyChanges?.Invoke(null);
             this.notifiedChangeKeys = [];
             this.notifiedStaleKeys = [];
             this.memberNotified = false;
@@ -114,17 +116,18 @@ internal sealed class ListingTracker(
             ? this.OwnerView(recruitment, party, criteriaOpen)
             : this.MemberView(recruitment, party, criteriaOpen, DateTimeOffset.UtcNow);
 
+        var handled = this.HandlesPartyChanges?.Invoke(this.Current) == true;
         if (party.IsLocalPlayerLeader)
         {
             this.RecordPostedListing(recruitment, party);
-            this.NotifyOwner(this.Current);
+            this.NotifyOwner(this.Current, handled);
         }
         else
         {
             this.NotifyMember(this.Current);
         }
 
-        this.NotifyStale(this.Current);
+        this.NotifyStale(this.Current, handled);
     }
 
     /// <summary>The game's id of the party's listing: the player's own, or the party leader's as last received.</summary>
@@ -190,7 +193,8 @@ internal sealed class ListingTracker(
         // Private or not is the leader's to choose otherwise, but a private one takes the password pfsear.ch gives out.
         var privacy = live != null && (result.LetInReserved || live.IsPrivate) ? ListingPassword.Compare(recruitment.Password, live) : null;
         var changes = privacy == null ? comparison.ForOwner() : [.. comparison.ForOwner(), privacy];
-        return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy, freshness);
+        return new ListingView(recruitment, party, result, true, true, comparison, changes, null, criteriaOpen, privacy, freshness,
+            listing != null && ListingDiff.HasLeaver(listing.Seats, PartyIds(party)));
     }
 
     /// <summary>The party's listing as the freshest usable source shows it: Recruitment Criteria, then the listing (details or list).</summary>
@@ -208,7 +212,7 @@ internal sealed class ListingTracker(
     private static HashSet<ulong> PartyIds(PartySnapshot party) => party.ContentIds.Where(id => id != 0).ToHashSet();
 
     /// <summary>That the listing and the recruitment differ, for each new difference, while the owner's listing is up and not being edited.</summary>
-    private void NotifyOwner(ListingView view)
+    private void NotifyOwner(ListingView view, bool partyHandled)
     {
         if (!view.ListingActive || (view.Comparison is not { Compared: true } && view.PrivacyChange == null) || view.CriteriaWindowOpen)
         {
@@ -216,7 +220,11 @@ internal sealed class ListingTracker(
             return;
         }
 
-        var required = view.Changes.Where(c => c.RequiresApply).ToList();
+        // The seats of those who left, which the recruitment takes over.
+        var leavers = partyHandled && view.Comparison is { } comparison
+            ? comparison.Mismatches.Where(ListingComparison.IsLeavers).Select(m => m.Slot!.Position).ToHashSet()
+            : [];
+        var required = view.Changes.Where(c => c.RequiresApply && !leavers.Contains(c.Position)).ToList();
         var fresh = required.Where(c => !this.notifiedChangeKeys.Contains(c.Key)).ToList();
         this.notifiedChangeKeys = required.Select(c => c.Key).ToHashSet();
         if (fresh.Count == 0)
@@ -231,10 +239,9 @@ internal sealed class ListingTracker(
     }
 
     /// <summary>"pfsear.ch is out of date" for each new way pfsear.ch is behind the party (leader or co-leader: whoever runs the plugin).</summary>
-    private void NotifyStale(ListingView view)
+    private void NotifyStale(ListingView view, bool partyHandled)
     {
-        var joinsHandled = this.HandlesJoins?.Invoke(view) == true;
-        var changes = (view.Freshness?.Changes ?? []).Where(c => !joinsHandled || !c.IsJoin || c.LikelyIdentities.Any()).ToList();
+        var changes = (view.Freshness?.Changes ?? []).Where(c => !partyHandled || !(c.IsJoin || c.IsLeave) || c.LikelyIdentities.Any()).ToList();
         var fresh = changes.Where(c => !this.notifiedStaleKeys.Contains(c.Key)).ToList();
         this.notifiedStaleKeys = changes.Select(c => c.Key).ToHashSet();
         if (fresh.Count == 0)

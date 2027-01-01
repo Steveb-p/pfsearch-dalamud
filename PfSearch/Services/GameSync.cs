@@ -15,7 +15,7 @@ internal sealed record SyncStart(string? Refusal, IReadOnlyList<LostSlot>? Losse
 
 /// <summary>
 /// "Update pfsear.ch from the game": sends the party's listing and the party (read locally) to pfsear.ch, which reshapes
-/// the recruitment to match. On the player's click or <c>/pfsear.ch sync</c>, or for someone who joined (<see cref="JoinSync"/>). Framework thread.
+/// the recruitment to match. On the player's click or <c>/pfsear.ch sync</c>, or once someone joined or left (<see cref="PartyChangeSync"/>). Framework thread.
 /// </summary>
 /// <remarks>
 /// Four sources, chosen by <see cref="SyncSource.Choose"/>: the party leader's own listing, read from the game's
