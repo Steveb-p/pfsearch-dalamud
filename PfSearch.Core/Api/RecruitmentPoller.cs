@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using PfSearch.Core.Reconciliation;
 
 namespace PfSearch.Core.Api;
 
@@ -9,7 +10,8 @@ namespace PfSearch.Core.Api;
 /// Poll every <paramref name="Interval"/> on its own. When false, the loop only polls when asked to (<see cref="RecruitmentPoller.Poke"/>).
 /// </param>
 /// <param name="Live">Changes are heard of as they happen (<see cref="LiveUpdates"/>), so the background only polls every <see cref="RecruitmentPoller.LiveInterval"/>.</param>
-public sealed record PollTarget(PfSearchConnection Connection, TimeSpan Interval, bool Background = true, bool Live = false);
+/// <param name="Listing">What to say of the party's listing when checking its recruitment; while it's up, the background polls at least every <see cref="RecruitmentPoller.LiveInterval"/>.</param>
+public sealed record PollTarget(PfSearchConnection Connection, TimeSpan Interval, bool Background = true, bool Live = false, ListingReport? Listing = null);
 
 /// <summary>
 /// One poll's outcome: <see cref="Fresh"/> (200), <see cref="NotModified"/> (304), <see cref="NoneOpen"/> (204), or
@@ -139,7 +141,15 @@ public sealed class RecruitmentPoller : IDisposable
 
     /// <summary>The wait before the background's next poll. A failed one is retried as soon as without live updates.</summary>
     public static TimeSpan ComputeDelay(PollTarget target, int consecutiveFailures, bool permanentError)
-        => ComputeDelay(target.Live && consecutiveFailures == 0 && target.Interval < LiveInterval ? LiveInterval : target.Interval, consecutiveFailures, permanentError);
+    {
+        var interval = target.Live && consecutiveFailures == 0 && target.Interval < LiveInterval ? LiveInterval : target.Interval;
+        if (target.Listing?.State == ListingState.Up && interval > LiveInterval)
+        {
+            interval = LiveInterval;
+        }
+
+        return ComputeDelay(interval, consecutiveFailures, permanentError);
+    }
 
     public void Start()
     {
@@ -305,8 +315,11 @@ public sealed class RecruitmentPoller : IDisposable
         PollUpdate update;
         try
         {
-            var result = await this.client.GetRecruitmentAsync(target.Connection, asked, sentETag, cancellationToken).ConfigureAwait(false);
-            var pickedIsGone = asked != null && result.Kind == RecruitmentFetchKind.NoneOpen;
+            // Named when there's a listing to tell of, so that the one that starts first isn't taken for the party's.
+            var named = asked ?? target.Listing?.RecruitmentId;
+            var listing = target.Listing is { } report && report.RecruitmentId == named ? report.State : (ListingState?)null;
+            var result = await this.client.GetRecruitmentAsync(target.Connection, named, sentETag, cancellationToken, listing).ConfigureAwait(false);
+            var pickedIsGone = named != null && result.Kind == RecruitmentFetchKind.NoneOpen;
             if (pickedIsGone && this.fallsBack)
             {
                 result = await this.client.GetRecruitmentAsync(target.Connection, null, null, cancellationToken).ConfigureAwait(false);

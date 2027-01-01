@@ -35,10 +35,11 @@ The plugin only talks to pfsear.ch. Besides what you do in it yourself, by defau
 - the listings you browse in the Party Finder (their id, and the recruiter's name and home world), to mark the ones
   recruiting on pfsear.ch;
 - who's in your party (names, home worlds and jobs) and which seats are open, when someone joins while you have a
-  recruitment open.
+  recruitment open;
+- whether your listing is up, when it checks the recruitment it belongs to, so pfsear.ch can warn others when it isn't.
 
-You can turn both off in the settings. Your token is stored in plain text in the plugin's settings file, so revoke it on
-pfsear.ch if that file leaks.
+You can turn the first two off in the settings. Your token is stored in plain text in the plugin's settings file, so
+revoke it on pfsear.ch if that file leaks.
 
 ## More
 

@@ -246,3 +246,8 @@ Check, roughly in this order:
     should show it as asking the party, and not list it for others. Answer as one of them on the website: their slot says so in
     the main window. Pick an answer for someone else with the arrow next to theirs, "can't make it" too: their slot opens. Press **Open
     to everyone**: the section goes, the pending registrations are back, and it's listed.
+71. **Whether the listing is up**: with **Auto-refresh** on, a live recruitment and your listing up, change zones a few
+    times and wait over 15 minutes: its page on pfsear.ch shouldn't warn. Take the listing down: the warning should come after
+    about 2 minutes, and go within seconds of posting it again. Take it down and post it within 2 minutes: no warning. With
+    **Close it once my party is full** off, fill every slot: the page should say that the party filled up, and warn about
+    2 minutes after someone leaves. As a co-leader in someone else's party, nothing should change.
