@@ -13,7 +13,7 @@ public static class PartyFinderSlotMask
     /// <summary>
     /// An omitted slot. PfPresets ("a mask of zero - which is what an omitted seat is") and PartyFinderPresets (which
     /// moves zero masks to the end of the party "like how the game handles it by default") both encode omission this
-    /// way. Unverified in-game by this plugin's author; see README.
+    /// way. Unverified in-game by this plugin's author; see docs/in-game-checklist.md.
     /// </summary>
     public const ulong Omitted = 0;
 
