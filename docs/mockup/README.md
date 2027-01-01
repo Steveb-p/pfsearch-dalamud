@@ -63,7 +63,10 @@ Screenshots of the plugin's windows drawn outside the game:
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.
 - `open-later.png`, `open-not-before.png`: planning it for later, and opening it for a party that can't start right away.
-- `open-planning.png`: planning another from **Your recruitments** while one is on now: only **Later** can be picked.
+- `plan-duty.png`: **Plan for later** just pressed, with the duty to pick; `plan-duty-search.png` and
+  `plan-duty-none.png`: the same searched, with and without a match.
+- `plan-form.png`: the same filled in, with seats held for a saved party that's asked first.
+- `plan-dungeon.png`: the same for a light party's duty.
 - `open-replace.png`: the same on another character than your recruitment is for, which opening this one closes.
 - `open-hold.png`: the same, holding them, with the answer's tooltip, and how long the party plays picked.
 - `open-pick.png`: the same, picking who one of the seats is held for, from its **Pick who…** button.

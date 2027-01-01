@@ -95,6 +95,40 @@ public static class RecruitmentDraftBuilder
             leaderSeatJob, occupantJobs, listingId: listingId);
     }
 
+    /// <summary>Drafts one for later out of the duty alone: the local player leads it, and its other seats are the duty's.</summary>
+    /// <param name="self">The local player, or null when logged out.</param>
+    /// <param name="duty">Null for none in particular, which has a full party's seats.</param>
+    public static RecruitmentDraft Plan(SeatedMember? self, PlannableDuty? duty)
+    {
+        var blockers = new List<string>();
+        if (self == null)
+        {
+            blockers.Add("Log in to a character first.");
+        }
+
+        var seatJob = self == null ? null : SeatJob.Current(self);
+        var job = LeaderJob(seatJob, null, blockers);
+        var makeup = duty?.Makeup ?? PartyMakeup.Full;
+        var seats = makeup.Seats().ToList();
+        var own = job == null ? -1 : seats.FindIndex(s => s.Jobs.Contains(job));
+        seats.RemoveAt(own < 0 ? seats.Count - 1 : own);
+
+        var resolved = duty?.Resolved ?? ResolvedDuty.None("");
+        return new RecruitmentDraft(
+            [new DraftSlot(0, job != null ? [job] : [], [], true)],
+            [],
+            self == null ? new DraftLeader("", "", null, 0) : new DraftLeader(self.Name, self.World, self.JobCode, self.ContentId),
+            job,
+            resolved,
+            blockers,
+            [],
+            PrefillTitle(resolved, ""),
+            "",
+            makeup.IsStandard ? makeup.Members : null,
+            leaderSeatJob: seatJob,
+            plannedSeats: seats);
+    }
+
     /// <summary>The leader slot's job from the seat job, or null with a blocker saying why it can't be one.</summary>
     /// <param name="who">The leader when it isn't the local player, for the blocker's wording.</param>
     private static string? LeaderJob(SeatJob? seatJob, string? who, List<string> blockers)

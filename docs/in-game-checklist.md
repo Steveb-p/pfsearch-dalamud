@@ -94,8 +94,7 @@ Check, roughly in this order:
     seen. Note for each whether the title (duty) and notes (comment) come through, and whether the details' inferred
     duty type matches what the list said (a raid should be `ContentFinderCondition`, a roulette none).
 30. **Without a listing**: with no recruitment open, the main window and the panel should show **Open from my listing**
-    alone while your listing is readable. Without one it should be greyed out, with why, next to **Open on pfsear.ch**,
-    which should open the empty form on the picked server's website.
+    and **Plan for later**. Without a readable listing, the first should be greyed out, with why, and the second still work.
 31. **Seat jobs**: as the party leader, post as SGE, then switch to WHM and press **Open from my listing**: your slot
     should be SGE at H2, with "registered SGE, now on WHM" in the preview. Same as a member via Recruitment Criteria.
     With only a received listing (no details) and someone who switched job, the draft and sync should refuse, naming
@@ -256,3 +255,8 @@ Check, roughly in this order:
     about 2 minutes, and go within seconds of posting it again. Take it down and post it within 2 minutes: no warning. With
     **Close it once my party is full** off, fill every slot: the page should say that the party filled up, and warn about
     2 minutes after someone leaves. As a co-leader in someone else's party, nothing should change.
+72. **Planning any duty**: with a listing up for one duty, press **Plan for later** in **Your recruitments**. The duty list
+    should open under its button with the search focused: type "dmu", move with Up and Down, press Enter, and the title
+    should follow. Escape should close the list and keep the duty. Pick a dungeon: four slots. Plan it: it's planned on
+    pfsear.ch with that duty, and the one for your listing stays as it was. Try it without a listing, and on a crafter,
+    where your job has to be picked.

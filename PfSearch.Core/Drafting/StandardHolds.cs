@@ -22,6 +22,9 @@ public sealed record HeldDraftSlot(string Standard, IReadOnlyList<string> Jobs)
         Positions.M1 or Positions.M2 => ("a melee", "melee"),
         Positions.R1 => ("a physical ranged", "physical ranged"),
         Positions.R2 => ("a caster", "casters"),
+        _ when standard.StartsWith(PartyMakeup.Tank, StringComparison.Ordinal) => ("a tank", "tanks"),
+        _ when standard.StartsWith(PartyMakeup.Healer, StringComparison.Ordinal) => ("a healer", "healers"),
+        _ when standard.StartsWith(PartyMakeup.AnyDps, StringComparison.Ordinal) => ("a DPS", "DPS"),
         _ => ("a seat", "seats"),
     };
 }

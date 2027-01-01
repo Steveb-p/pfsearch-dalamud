@@ -114,10 +114,10 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   (`POST /api/plugin/recruitment/open-to-everyone`), which lists it for the rest. The slots say each one's answer. The arrow
   next to it answers for someone who told you themself (`POST /api/plugin/invitations/{id}/answer`), also after it's open to
   everyone. Those who took their slot on pfsear.ch change it there.
-  **Plan from my listing**, under **Your recruitments**, plans another while one is on (see below), and **Plan another on
-  pfsear.ch** opens the website's form.
-  With none open, it says so and offers **Open from my listing** (a preview here, filled in from the game; see below).
-  While your party's listing can't be read, it says why and offers **Open on pfsear.ch** too: the website's empty form.
+  **Plan for later**, under **Your recruitments**, plans one for any duty, whatever you're doing now (see
+  [below](#planning-one-for-later)).
+  With none open, it says so and offers **Open from my listing** (a preview here, filled in from the game; see below) and
+  **Plan for later**. While your party's listing can't be read, it says why.
 - **Visibility**: the button by the password says who sees the recruitment on pfsear.ch, and changes it
   (`POST /api/plugin/recruitment/audience`), for the leader and co-leaders: everyone, or only the characters you pick from
   your pfsear.ch friends or find by name, and optionally anyone with the link. Its leaders and those registered always see
@@ -448,9 +448,8 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
 - **Title** from the duty's name (or the comment's first line), **notes** from the comment, the **start**, and optionally **how long** you plan to play, from 1 h to 6 h to click. It only informs: it
   never changes when the recruitment closes. You can edit all of them in the preview.
 - **Start**: **Now** or **Not before** a time, for a party that's up in the game, or **Later**, which plans the
-  recruitment for a time (all in your local time). A planned one isn't tied to the listing it was drafted from.
-  While one of yours is on, **Plan from my listing** in **Your recruitments** opens the same preview, with only **Later**
-  to pick. The one that's on stays your party's.
+  recruitment for a time (all in your local time). A planned one isn't tied to the listing it was drafted from. To plan
+  one for another duty, or without a listing, use [**Plan for later**](#planning-one-for-later).
 - **One for later isn't about the party you have now**: with **Later** picked, only you are in it (you lead it, as a member
   too), and its other seats are the standard setup's, whatever the listing has open or who's in the party. Each is open to
   anyone until you hold it: for a saved party under **Hold for**, or one at a time with **Pick who…**. **Open to anyone**
@@ -482,6 +481,25 @@ The preview's **Open recruitment** button is the only thing that opens one (`POS
 the preview closes and the main window shows the new recruitment, with its link to copy; joining one as a co-leader does
 the same. The plugin follows it straight away and records your listing as already matching it. If you already
 have one on now (`409`) it says so and shows that one; if pfsear.ch refuses the body (`422`) it lists why.
+
+### Planning one for later
+
+**Plan for later**, under **Your recruitments**, in the main window with none open and in the compact panel, plans a
+recruitment for any duty without a Party Finder listing. Your party, its listing and a recruitment that's on now stay as
+they are.
+
+- **Duty**: pick it from the game's own list, high-end duties first, then the newest. Search by words of its name ("m4
+  savage") or its initials ("DMU"); Up and Down move, Enter picks. Or leave it for no duty in particular, and give the
+  recruitment a title.
+- **Title**: the duty's name, until you change it.
+- **Leader**: you, on your current job, or on the one you pick next to your name.
+- **Slots**: the duty's party, with you in the seat your job takes. A full party has the standard setup, a light party
+  a tank, a healer and two DPS, an alliance raid one tank, two healers and five DPS, and where the game names no roles
+  (deep dungeons, field operations), each seat takes any job. Another duty keeps what you filled in, and who seats are held
+  for where it has the same seats.
+
+The rest is as above for one drafted from your listing with **Later** picked. Once the party is up in the game, start it
+with **Start with this party**.
 
 ### Updating pfsear.ch from the game (sync)
 

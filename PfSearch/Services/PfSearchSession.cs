@@ -1174,7 +1174,7 @@ internal sealed class PfSearchSession : IDisposable
                     this.create = new CreateStatus(false, true, notAsked ? "pfsear.ch opened it visible by everyone: it doesn't support asking the party first from the plugin yet." : seenByAll ? "pfsear.ch opened it visible by everyone: it doesn't support opening a private one yet. Change its visibility on the website." : null, [], result.Recruitment.Id);
                 }
 
-                this.log.Information($"Opened recruitment {result.Recruitment.Id} \"{result.Recruitment.Title}\" from the listing.");
+                this.log.Information($"{(result.Recruitment.Live ? "Opened" : "Planned")} recruitment {result.Recruitment.Id} \"{result.Recruitment.Title}\"{(result.Recruitment.Live ? " from the listing" : "")}.");
             }
             catch (PfSearchApiException e)
             {

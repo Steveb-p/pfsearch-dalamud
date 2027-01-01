@@ -344,6 +344,24 @@ public sealed class RecruitmentDraft
     /// <summary>Whether the slot at <paramref name="labelIndex"/> is sent: a held one of a listing only once the leader says to hold them.</summary>
     private bool IsSent(int labelIndex) => labelIndex < this.HeldLabelIndex(0) || this.Holds;
 
+    /// <summary>Takes over what the leader filled in on an earlier draft. A title that's only the earlier duty's name follows the duty.</summary>
+    public void KeepDetails(RecruitmentDraft earlier)
+    {
+        var title = earlier.Title.Trim();
+        if (title.Length > 0 && (title != RecruitmentDraftBuilder.PrefillTitle(earlier.Duty, "") || earlier.Duty == this.Duty))
+        {
+            this.Title = earlier.Title;
+        }
+
+        this.Notes = earlier.Notes;
+        this.EarliestStart = earlier.EarliestStart;
+        this.Duration = earlier.Duration;
+        this.Audience = earlier.Audience;
+        this.AskFirst = earlier.AskFirst;
+        this.KeepHolders(earlier);
+        this.KeepPositions(earlier);
+    }
+
     /// <summary>Takes over the positions of an earlier draft of the same listing, for every slot that's the same in both.</summary>
     public void KeepPositions(RecruitmentDraft earlier)
     {
@@ -471,7 +489,7 @@ public sealed class RecruitmentDraft
         var title = this.Title.Trim();
         if (title.Length == 0)
         {
-            problems.Add("Give it a title.");
+            problems.Add(this.Planned && this.Duty.ContentFinderConditionId == null ? "Pick a duty, or give it a title." : "Give it a title.");
         }
         else if (title.Length > TitleMaxLength)
         {

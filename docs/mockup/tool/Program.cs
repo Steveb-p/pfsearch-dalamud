@@ -33,6 +33,7 @@ string[][] sets =
     ["PLD"], ["DRK", "GNB"], ["WHM"], ["SCH", "SGE"], ["SAM"], ["VPR", "MCH"], ["BRD", "MCH", "DNC"],
     ["BLM", "SMN", "RDM", "PCT"], ["PLD", "WAR", "DRK", "GNB"], ["WHM", "SCH", "AST", "SGE"],
     ["WHM", "AST"], ["MNK", "DRG", "NIN", "SAM", "RPR", "VPR"], ["GNB", "WAR"],
+    ["MNK", "DRG", "NIN", "SAM", "RPR", "VPR", "BRD", "MCH", "DNC", "BLM", "SMN", "RDM", "PCT"],
 ];
 var icons = new Dictionary<string, object>();
 foreach (var set in sets)

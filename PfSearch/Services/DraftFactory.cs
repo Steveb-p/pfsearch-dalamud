@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using PfSearch.Core.Drafting;
 using PfSearch.Game;
 
@@ -7,7 +8,7 @@ namespace PfSearch.Services;
 /// <summary>
 /// Drafts a recruitment out of the party's Party Finder listing as this client has it: the party leader's own listing,
 /// or for a member the party's Recruitment Criteria, then the party leader's listing (details, or the list) — the same
-/// sources, in the same order, as a sync. Reads the game locally; sends nothing. Framework thread.
+/// sources, in the same order, as a sync. One for later can be drafted for any duty instead. Reads the game locally; sends nothing. Framework thread.
 /// </summary>
 internal sealed class DraftFactory(
     GameSync gameSync,
@@ -18,6 +19,15 @@ internal sealed class DraftFactory(
 {
     /// <summary>Whether a draft could be attempted right now, and from what (or why not).</summary>
     public SyncSource Source() => gameSync.GameSource(partyProvider.Capture(), DateTimeOffset.UtcNow);
+
+    /// <summary>Whether one can be planned: that only takes a character to lead it.</summary>
+    public bool CanPlan => partyProvider.Capture().IsLoggedIn;
+
+    /// <summary>Drafts one for later, for any duty, whatever the party or its listing is for now.</summary>
+    /// <param name="duty">Null for none in particular.</param>
+    /// <param name="picks">The job picked for the leader by hand.</param>
+    public RecruitmentDraft Plan(PlannableDuty? duty, JobPicks picks)
+        => RecruitmentDraftBuilder.Plan(picks.Settle(partyProvider.Capture().ToSeatedMembers()).FirstOrDefault(m => m.IsLocalPlayer), duty);
 
     /// <param name="picks">The jobs picked for members by hand.</param>
     /// <returns>The draft (which may still carry blockers), or null with why none could be made.</returns>
