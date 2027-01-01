@@ -1,7 +1,0 @@
-<Solution>
-  <Project Path="Tenebris/Tenebris.csproj">
-    <Platform Project="x64" />
-  </Project>
-  <Project Path="Tenebris.Core/Tenebris.Core.csproj" />
-  <Project Path="Tenebris.Core.Tests/Tenebris.Core.Tests.csproj" />
-</Solution>

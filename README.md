@@ -609,18 +609,18 @@ Requirements:
   Set `DALAMUD_HOME` to use another folder. This repository targets **Dalamud API 15** (`Dalamud.NET.Sdk/15.0.0`).
 
 ```sh
-dotnet build Tenebris.slnx              # Debug: Tenebris/bin/x64/Debug/PfSearchCompanion.dll
-dotnet build Tenebris.slnx -c Release   # Release: also Tenebris/bin/x64/Release/PfSearchCompanion/latest.zip
-dotnet test Tenebris.slnx               # unit tests (no game needed)
+dotnet build PfSearch.slnx              # Debug: PfSearch/bin/x64/Debug/PfSearchCompanion.dll
+dotnet build PfSearch.slnx -c Release   # Release: also PfSearch/bin/x64/Release/PfSearchCompanion/latest.zip
+dotnet test PfSearch.slnx               # unit tests (no game needed)
 ```
 
 Projects:
 
 | Project | What |
 |---|---|
-| `Tenebris` | The plugin (`PfSearchCompanion.dll`): window, party reading, Party Finder applier, debug logger. |
-| `Tenebris.Core` | No Dalamud dependency: API client, recruitment poll loop and live updates, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
-| `Tenebris.Core.Tests` | xUnit tests for `Tenebris.Core`. |
+| `PfSearch` | The plugin (`PfSearchCompanion.dll`): window, party reading, Party Finder applier, debug logger. |
+| `PfSearch.Core` | No Dalamud dependency: API client, recruitment poll loop and live updates, job code ↔ slot mask mapping, reconciler, diff, seat planner, drafting a recruitment from the listing. |
+| `PfSearch.Core.Tests` | xUnit tests for `PfSearch.Core`. |
 
 ## Releasing
 
@@ -642,7 +642,7 @@ published release with GitHub's immutable releases turned on. If the build fails
 run the workflow again.
 
 The version comes from the tag, so there's nothing to change in the project first: `<Version>` in
-`Tenebris/Tenebris.csproj` is only for dev builds.
+`PfSearch/PfSearch.csproj` is only for dev builds.
 
 The workflow builds and tests the plugin, attaches `PfSearchCompanion-0.2.0.zip` to the release, publishes it, and
 uploads it, with its `PfSearchCompanion.json` and the release's notes, to each pfsear.ch server set up for it: the
@@ -676,7 +676,7 @@ It builds into a temporary folder, so the `bin/` folders a dev plugin loads from
 1. Build (Debug is fine).
 2. In game: `/xlsettings` → **Experimental** → **Dev Plugin Locations**, add the full path to the built
    `PfSearchCompanion.dll`. Dalamud runs under Wine there, so use the Wine path to your Linux file system, e.g.
-   `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\Tenebris\bin\x64\Debug\PfSearchCompanion.dll`. Save.
+   `Z:\home\<you>\PhpstormProjects\pfsearch-dalamud\PfSearch\bin\x64\Debug\PfSearchCompanion.dll`. Save.
 3. `/xlplugins` → **Dev Tools** → **Installed Dev Plugins**, enable **pfsear.ch**. Rebuild and use the reload button
    to pick up changes.
 
@@ -687,7 +687,7 @@ would register the same commands and windows.
 ## In-game checklist for the owner
 
 None of the game-side behaviour could be tested while writing this (no game client available). Everything the
-applier relies on that isn't confirmed lives in `Tenebris/Game/PartyFinderUi.cs`. Use the **Debug: Party Finder
+applier relies on that isn't confirmed lives in `PfSearch/Game/PartyFinderUi.cs`. Use the **Debug: Party Finder
 discovery** section: **Log Party Finder window events and callbacks** (logs button events and every `FireCallback`
 from `LookingForGroup*` windows and `SelectYesno`), **Dump recruitment state** (the agent's stored recruitment: seat
 count, each seat's mask decoded, who sits where) and **Dump buttons of open PF windows** (node ids and labels).

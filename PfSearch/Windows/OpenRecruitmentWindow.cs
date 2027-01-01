@@ -1,0 +1,927 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Interface.Windowing;
+using Dalamud.Utility;
+using PfSearch.Core.Api;
+using PfSearch.Core.Drafting;
+using PfSearch.Core.Jobs;
+using PfSearch.Core.Model;
+using PfSearch.Core.Ui;
+using PfSearch.Services;
+
+namespace PfSearch.Windows;
+
+/// <summary>
+/// Preview of a recruitment drafted from the party's listing as this client has it (your own, or for a member the
+/// party's Recruitment Criteria or the party leader's listing). The leader checks the slots and edits the title,
+/// notes, earliest start and positions; its "Open recruitment" button is the only thing that opens one. Above it, the
+/// recruitments already open for the listing, which can be joined as a co-leader instead.
+/// </summary>
+internal sealed class OpenRecruitmentWindow : Window
+{
+    private readonly Configuration config;
+    private readonly PfSearchSession session;
+    private readonly JobIconRenderer icons;
+    private readonly DraftFactory draftFactory;
+    private readonly AudiencePicker audiencePicker;
+    private readonly HoldForm holdForm;
+    private readonly IFontHandle titleFont;
+
+    private readonly JobPicks picks = new();
+    private RecruitmentDraft? draft;
+    // Who the seat whose popup is open is about to be held for.
+    private HoldDraft? holdDraft;
+    private string? redraftError;
+    private bool hasEarliestStart;
+    private string earliestStartText = "";
+    private bool openAnother;
+    // Whether opening it turns auto-refresh on, asked while that's off.
+    private bool keepChecking;
+
+    public OpenRecruitmentWindow(Configuration config, PfSearchSession session, JobIconRenderer icons, DraftFactory draftFactory, ShareableCharacterSearch shareable, HoldForm holdForm, IFontHandle titleFont)
+        : base("Open a pfsear.ch recruitment from your listing###TenebrisOpenRecruitment")
+    {
+        this.config = config;
+        this.session = session;
+        this.icons = icons;
+        this.draftFactory = draftFactory;
+        this.audiencePicker = new AudiencePicker(shareable);
+        this.holdForm = holdForm;
+        this.titleFont = titleFont;
+        this.SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(480, 380),
+            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
+        };
+    }
+
+    public Action? OpenMainWindow { get; set; }
+
+    public Action<bool>? SetBackgroundChecks { get; set; }
+
+    /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
+    public Action<int?>? OpenSavedParties { get; set; }
+
+    public void Show(RecruitmentDraft newDraft)
+    {
+        this.draft = newDraft;
+        this.picks.Clear();
+        this.redraftError = null;
+        this.hasEarliestStart = false;
+        this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
+        this.openAnother = false;
+        this.keepChecking = true;
+        this.session.ResetCreateStatus();
+        this.session.ResetListingLookup();
+        this.session.EnsureMe();
+        this.session.RecheckSupport(ApiVersions.Audience);
+        this.session.LoadParties();
+        this.LookUp(newDraft);
+        this.IsOpen = true;
+    }
+
+    private void LookUp(RecruitmentDraft d)
+    {
+        if (!string.IsNullOrWhiteSpace(d.ListingOwner.Name))
+        {
+            this.session.LookUpListing(ListingOwnerOf(d), d.ListingId);
+        }
+    }
+
+    private static CharacterName ListingOwnerOf(RecruitmentDraft d) => new(d.ListingOwner.Name, d.ListingOwner.World);
+
+    /// <summary>
+    /// Once it's open on pfsear.ch, or joined as a co-leader, the main window shows it in this one's place. The checks asked
+    /// for with it start also when this window was closed before the answer came.
+    /// </summary>
+    public override void PreOpenCheck()
+    {
+        var snapshot = this.session.GetSnapshot();
+        if (this.IsOpen && (snapshot.Create.Succeeded || snapshot.Join.Succeeded))
+        {
+            this.IsOpen = false;
+            this.OpenMainWindow?.Invoke();
+        }
+
+        if (!this.keepChecking || !snapshot.Create.Succeeded)
+        {
+            return;
+        }
+
+        this.keepChecking = false;
+        if (!this.config.BackgroundChecks)
+        {
+            this.SetBackgroundChecks?.Invoke(true);
+        }
+    }
+
+    public override void Draw()
+    {
+        if (this.draft is not { } d)
+        {
+            ImGui.TextDisabled("Nothing drafted. Use \"Open from my listing\" in the pfsear.ch window.");
+            return;
+        }
+
+        var snapshot = this.session.GetSnapshot();
+        var now = DateTimeOffset.Now;
+        var characters = snapshot.Me?.Characters;
+        var problems = d.Problems(now, characters).ToList();
+        if (this.hasEarliestStart && !EarliestStartInput.TryParse(this.earliestStartText, TimeZoneInfo.Local, out _, out _))
+        {
+            problems.Add("Fix the earliest start, or untick it.");
+        }
+
+        var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
+        var existing = lookup.Found?.Recruitments ?? [];
+        var drafting = existing.Count == 0 || this.openAnother;
+        var replaced = this.Replaced(d, snapshot);
+        var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : "Open recruitment";
+        var footer = drafting ? FooterMessages(d, problems, snapshot) : [];
+        if (drafting && replaced is { } old)
+        {
+            footer.Insert(0, ($"Only a draft so far. Opening it closes {old.Owner.Name}'s \"{old.Recruitment.Title}\": you can have one recruitment on at a time.", UiKit.Orange));
+        }
+
+        var asksToKeepChecking = drafting && !this.config.BackgroundChecks;
+        using (var body = ImRaii.Child("##body", new Vector2(0, -FooterHeight(footer) - (asksToKeepChecking ? ImGui.GetFrameHeightWithSpacing() : 0)), false))
+        {
+            if (body.Success)
+            {
+                this.DrawExisting(d, lookup, snapshot);
+                if (existing.Count > 0)
+                {
+                    ImGui.Spacing();
+                    ImGui.SetNextItemOpen(this.openAnother);
+                    this.openAnother = ImGui.CollapsingHeader("Open another recruitment for this listing");
+                }
+
+                if (drafting)
+                {
+                    this.DrawForm(d, snapshot, openLabel);
+                    this.DrawSlots(d);
+                }
+            }
+        }
+
+        ImGui.Separator();
+        foreach (var (text, color) in footer)
+        {
+            UiText.Wrapped(color, text);
+        }
+
+        if (!drafting)
+        {
+            if (ImGui.Button("Cancel"))
+            {
+                this.IsOpen = false;
+            }
+
+            return;
+        }
+
+        if (asksToKeepChecking)
+        {
+            ImGui.Checkbox("Check for new registrations automatically", ref this.keepChecking);
+            UiKit.Tooltip("Turns on Auto-refresh once it's open: you're told about new registrations, and the recruitment doesn't close early.\n"
+                          + "Without it, you only see them when you open a pfsear.ch window or press Refresh. You can change it in Settings.");
+        }
+
+        using (ImRaii.Disabled(problems.Count > 0 || snapshot.Create.Busy || snapshot.Close.Busy || (characters == null && !d.LedByPartyLeader)))
+        {
+            if (UiKit.ColoredButton(snapshot.Create.Busy ? "Opening…" : openLabel, UiKit.PrimaryButton))
+            {
+                this.session.CreateRecruitment(d.ToRequest(now, characters), replaced?.Recruitment);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            this.IsOpen = false;
+        }
+    }
+
+    /// <summary>The recruitment left from another of the player's characters, which opening this one closes; not when this one is planned for later.</summary>
+    private (Recruitment Recruitment, CharacterName Owner)? Replaced(RecruitmentDraft d, SessionSnapshot snapshot)
+        => d.EarliestStart == null && snapshot.Recruitment is { } open && open.IsOn(DateTimeOffset.UtcNow) && !open.IsClosedAt(DateTimeOffset.UtcNow) && this.session.OtherCharacter(open) is { } characters
+            ? (open, characters.Owner)
+            : null;
+
+    /// <summary>The recruitments already open for the listing, or where looking them up stands.</summary>
+    private void DrawExisting(RecruitmentDraft d, ListingLookup lookup, SessionSnapshot snapshot)
+    {
+        var owner = d.ListingOwner.NameWithWorld;
+        if (lookup.Busy)
+        {
+            UiText.Wrapped(UiKit.Grey, $"Checking whether {owner}'s listing already recruits on pfsear.ch…");
+            ImGui.Spacing();
+            return;
+        }
+
+        if (lookup.Error != null)
+        {
+            UiText.Error($"Couldn't check whether {owner}'s listing already recruits on pfsear.ch: {lookup.Error}");
+            this.DrawCheckAgain(d);
+            ImGui.Spacing();
+            return;
+        }
+
+        if (lookup.Found is not { } found)
+        {
+            return;
+        }
+
+        if (found.Recruitments.Count == 0)
+        {
+            UiText.Wrapped(UiKit.Grey, found.OthersHidden
+                ? $"{owner}'s listing already recruits on pfsear.ch, in a recruitment you can't see. Ask its leaders to make you a co-leader, or open another below."
+                : $"No pfsear.ch recruitment for {owner}'s listing yet.");
+            this.DrawCheckAgain(d);
+            ImGui.Spacing();
+            return;
+        }
+
+        UiKit.Section("Already on pfsear.ch", $"for {owner}'s listing");
+        foreach (var recruitment in found.Recruitments)
+        {
+            using var id = ImRaii.PushId(recruitment.Id.ToString());
+            UiKit.Framed(() => this.DrawFound(recruitment, snapshot.Join));
+            ImGui.Spacing();
+        }
+
+        if (found.OthersHidden)
+        {
+            UiText.Wrapped(UiKit.Grey, "There's another for it too, which you can't see.");
+        }
+
+        this.DrawCheckAgain(d);
+    }
+
+    private void DrawCheckAgain(RecruitmentDraft d)
+    {
+        if (ImGui.SmallButton("Check again"))
+        {
+            this.LookUp(d);
+        }
+
+        UiKit.Tooltip("Asks pfsear.ch again which recruitments are open for this listing.");
+    }
+
+    /// <summary>One recruitment open for the listing: who runs it, how full it is, and joining it as a co-leader.</summary>
+    private void DrawFound(ListingRecruitment recruitment, JoinStatus join)
+    {
+        ImGui.TextUnformatted(recruitment.Title);
+        ImGui.SameLine();
+        if (recruitment.ExactListing)
+        {
+            UiKit.Chip("this listing", UiKit.Green, "pfsear.ch has this very listing's id for it.");
+        }
+        else
+        {
+            UiKit.Chip("same party leader", UiKit.Grey, "It's for a listing by the same party leader: most likely this one, posted again since.");
+        }
+
+        var leaders = "Led by " + recruitment.Leader.Character.NameWithWorld;
+        if (recruitment.CoLeaders.Count > 0)
+        {
+            leaders += ", with " + string.Join(", ", recruitment.CoLeaders.Select(c => c.Describe()));
+        }
+
+        UiText.Wrapped(UiKit.Grey, leaders);
+        var details = $"{recruitment.Taken} of {recruitment.Slots} slots taken · opened {UiText.Ago(recruitment.OpenedAt)}";
+        if (recruitment.EarliestStart is { } earliest)
+        {
+            details += " · " + PlannedDuration.After($"not before {earliest.ToLocalTime():HH:mm}", recruitment.Duration);
+        }
+        else if (PlannedDuration.About(recruitment.Duration) is { } about)
+        {
+            details += $" · {about}";
+        }
+
+        UiText.Wrapped(UiKit.Grey, recruitment.Duty is { } duty ? $"{duty.Name} · {details}" : details);
+
+        var joining = join.Busy && join.RecruitmentId == recruitment.Id;
+        if (recruitment.CanJoin)
+        {
+            using (ImRaii.Disabled(join.Busy))
+            {
+                if (UiKit.ColoredButton(joining ? "Joining…" : "Join as co-leader", UiKit.PrimaryButton))
+                {
+                    this.session.JoinAsCoLeader(recruitment.Id);
+                }
+            }
+
+            UiKit.Tooltip("You run it with its leaders: accept and decline members, and keep the listing in line with it.\n"
+                          + "The pfsear.ch window follows it from then on.");
+            ImGui.SameLine();
+        }
+
+        UiText.RecruitmentLinkButtons(WebsiteLinks.Recruitment(this.config.GetWebsiteUrl(), recruitment.Id));
+        if (!recruitment.CanJoin)
+        {
+            UiText.Wrapped(UiKit.Yellow, recruitment.WhyNot ?? "You can't join it.");
+        }
+
+        if (!join.Busy && join.RecruitmentId == recruitment.Id && join.Error != null)
+        {
+            UiText.Error(join.Error);
+        }
+    }
+
+    /// <summary>The warnings, what stops it being opened, and how the last attempt went: the footer's lines.</summary>
+    private static List<(string Text, Vector4 Color)> FooterMessages(RecruitmentDraft d, List<string> problems, SessionSnapshot snapshot)
+    {
+        var lines = d.Warnings.Select(w => (w, UiKit.Yellow)).Concat(problems.Select(p => (p, UiKit.Red))).ToList();
+        if (snapshot.Create.Error != null)
+        {
+            lines.Add((snapshot.Create.Error, UiKit.Red));
+            lines.AddRange(snapshot.Create.Violations.Select(v => ($"  {v.Path}: {v.Message}", UiKit.Red)));
+        }
+
+        return lines;
+    }
+
+    private static float FooterHeight(List<(string Text, Vector4 Color)> lines)
+    {
+        var width = ImGui.GetContentRegionAvail().X;
+        var style = ImGui.GetStyle();
+        return lines.Sum(l => ImGui.CalcTextSize(l.Text, false, width).Y + style.ItemSpacing.Y)
+               + ImGui.GetFrameHeightWithSpacing() + (style.ItemSpacing.Y * 2) + 1;
+    }
+
+    private static float LabelWidth => 96 * UiKit.Scale;
+
+    private static void Label(string text)
+    {
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(text);
+        ImGui.SameLine(LabelWidth);
+    }
+
+    /// <summary>How long the party plans to play, to click, on as many lines as it takes.</summary>
+    private static void DrawDuration(RecruitmentDraft d)
+    {
+        using var id = ImRaii.PushId("duration");
+        using var indent = ImRaii.PushIndent(LabelWidth, false);
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var x = ImGui.GetCursorPosX();
+        foreach (var minutes in PlannedDuration.Usual.Select(m => (int?)m).Prepend(null))
+        {
+            var label = minutes is { } m ? PlannedDuration.Label(m) : "Not set";
+            var width = UiKit.ButtonWidth(label);
+            if (minutes != null)
+            {
+                x += ImGui.GetStyle().ItemInnerSpacing.X;
+                if (x + width <= right)
+                {
+                    ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+                }
+                else
+                {
+                    x = ImGui.GetCursorPosX();
+                }
+            }
+
+            if (d.Duration == minutes ? UiKit.ColoredButton(label, UiKit.PrimaryButton) : ImGui.Button(label))
+            {
+                d.Duration = minutes;
+            }
+
+            x += width;
+        }
+    }
+
+    /// <summary>Title, duty, you, the earliest start, how long it goes on and the notes, each with where it came from.</summary>
+    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel)
+    {
+        UiText.Wrapped(UiKit.Grey, $"Read from {d.Source}. Nothing is sent until you press {openLabel}.");
+        ImGui.Spacing();
+
+        Label("Title");
+        var title = d.Title;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.InputText("##title", ref title, 400))
+        {
+            d.Title = title;
+        }
+
+        UiKit.Tooltip("Prefilled from the duty, or the comment's first line.");
+
+        Label("Duty");
+        ImGui.TextUnformatted(d.Duty.Name ?? "none");
+        if (d.Duty.Explanation.Length > 0)
+        {
+            using var indent = ImRaii.PushIndent(LabelWidth, false);
+            UiText.Wrapped(UiKit.Grey, d.Duty.Explanation);
+        }
+
+        // The job is the leader's seat's in the listing (what they joined as) unless it records none; both shown when they differ.
+        Label("Leader");
+        this.DrawJobPicker(d, d.Leader.Name, d.Leader.World, d.LeaderJob);
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(d.LedByPartyLeader ? d.Leader.NameWithWorld : $"You, {d.Leader.NameWithWorld}");
+        ImGui.SameLine();
+        ImGui.TextDisabled($"· {d.LeaderSeatJob?.Describe() ?? "?"}");
+        using (ImRaii.PushIndent(LabelWidth, false))
+        {
+            if (d.LedByPartyLeader)
+            {
+                UiText.Wrapped(UiKit.Grey, "The party's leader. Whoever claimed that character on pfsear.ch leads it, or the character itself, "
+                                           + "by name, if nobody did. You co-lead it either way.");
+            }
+            else
+            {
+                this.DrawOwnCharacter(d, snapshot);
+            }
+
+            if (d.PartyLeader != null)
+            {
+                var leadYourself = !d.LedByPartyLeader;
+                if (ImGui.Checkbox("Lead it yourself instead", ref leadYourself))
+                {
+                    this.Redraft(d, leadYourself);
+                }
+
+                UiKit.Tooltip($"You lead it on pfsear.ch, and {d.PartyLeader.NameWithWorld} is in it as a member of the party.\n"
+                              + "For when they would rather not lead it.");
+            }
+
+            if (this.redraftError != null)
+            {
+                UiText.Error(this.redraftError);
+            }
+        }
+
+        Label("Start");
+        ImGui.Checkbox("Not before", ref this.hasEarliestStart);
+        if (this.hasEarliestStart)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(150 * UiKit.Scale);
+            ImGui.InputText("##earliest", ref this.earliestStartText, 32);
+            ImGui.SameLine();
+            if (EarliestStartInput.TryParse(this.earliestStartText, TimeZoneInfo.Local, out var earliest, out var parseError))
+            {
+                d.EarliestStart = earliest;
+                ImGui.TextDisabled($"your time (UTC{earliest:zzz})");
+            }
+            else
+            {
+                d.EarliestStart = null;
+                ImGui.TextColored(UiKit.Red, parseError);
+            }
+        }
+        else
+        {
+            d.EarliestStart = null;
+            ImGui.SameLine();
+            ImGui.TextDisabled("any time");
+        }
+
+        Label("How long");
+        DrawDuration(d);
+
+        Label("Visible by");
+        var visibleBy = d.Audience.Describe();
+        var unsupported = snapshot.Me.Supports(ApiVersions.Audience) ? null
+            : snapshot.MeBusy ? "Checking what pfsear.ch supports…"
+            : snapshot.Me == null ? "Couldn't check whether pfsear.ch supports this. Test the connection in Settings."
+            : "pfsear.ch doesn't support changing this from the plugin yet. Once it's open, change its visibility on the website.";
+        if (this.audiencePicker.Draw(char.ToUpperInvariant(visibleBy[0]) + visibleBy[1..], d.Audience, unsupported, busy: false, "OK") is { } audience)
+        {
+            d.Audience = audience;
+        }
+
+        Label("Notes");
+        var notes = d.Notes;
+        if (ImGui.InputTextMultiline("##notes", ref notes, 8000, new Vector2(-1, 64 * UiKit.Scale)))
+        {
+            d.Notes = notes;
+        }
+
+        UiKit.Tooltip("Prefilled from the listing's comment.");
+    }
+
+    /// <summary>The slots, then the occupants (each a slot of their own on pfsear.ch, taken by them), with positions.</summary>
+    private void DrawSlots(RecruitmentDraft d)
+    {
+        UiKit.Section("Slots", "positions are optional");
+        DrawHoldQuestion(d);
+        var holding = d.HoldRest == true && d.HeldSlots.Count > 0;
+        if (holding)
+        {
+            this.DrawHoldFor(d);
+        }
+
+        using var table = ImRaii.Table("##draftslots", holding ? 4 : 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
+        if (!table.Success)
+        {
+            return;
+        }
+
+        ImGui.TableSetupColumn("Position", ImGuiTableColumnFlags.WidthFixed, 70 * UiKit.Scale);
+        ImGui.TableSetupColumn("Takes", ImGuiTableColumnFlags.WidthStretch, 1.4f);
+        ImGui.TableSetupColumn("Who", ImGuiTableColumnFlags.WidthStretch, holding ? 1.6f : 1f);
+        if (holding)
+        {
+            ImGui.TableSetupColumn("##pick", ImGuiTableColumnFlags.WidthFixed, 80 * UiKit.Scale);
+        }
+
+        ImGui.TableHeadersRow();
+        for (var i = 0; i < d.Slots.Count; i++)
+        {
+            var slot = d.Slots[i];
+            using var id = ImRaii.PushId($"slot{i}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            this.DrawLabelCombo(d, d.SlotLabel(i), i, label => d.TrySetSlotLabel(i, label));
+            ImGui.TableNextColumn();
+            if (slot.Jobs.Count == 0)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(UiKit.Red, "no pfsear.ch job");
+            }
+            else
+            {
+                this.icons.DrawJobs(slot.Jobs, 22);
+            }
+
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled(slot.IsLeader ? (d.LedByPartyLeader ? d.Leader.NameWithWorld : "you") : "open");
+        }
+
+        for (var i = 0; i < d.Occupants.Count; i++)
+        {
+            var occupant = d.Occupants[i];
+            var labelIndex = d.Slots.Count + i;
+            using var id = ImRaii.PushId($"occupant{i}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            this.DrawLabelCombo(d, d.OccupantLabel(i), labelIndex, label => d.TrySetOccupantLabel(i, label));
+            ImGui.TableNextColumn();
+            this.DrawJobPicker(d, occupant.Name!, occupant.World!, occupant.Job);
+            if (i < d.OccupantSeatJobs.Count)
+            {
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextDisabled("sits as " + d.OccupantSeatJobs[i].Describe());
+            }
+
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(occupant.NameWithWorld);
+            UiKit.Tooltip("Already in the party: a slot of their own, taken by them.");
+        }
+
+        foreach (var member in d.NeedJob)
+        {
+            using var id = ImRaii.PushId($"needjob{member.NameWithWorld}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TableNextColumn();
+            this.DrawJobPicker(d, member.Name, member.World, null);
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(UiKit.Orange, "pick their job");
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(member.NameWithWorld);
+        }
+
+        if (!holding)
+        {
+            return;
+        }
+
+        for (var i = 0; i < d.HeldSlots.Count; i++)
+        {
+            var held = d.HeldSlots[i];
+            var labelIndex = d.HeldLabelIndex(i);
+            using var id = ImRaii.PushId($"held{i}");
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            this.DrawLabelCombo(d, d.HeldLabel(i), labelIndex, label => d.TrySetHeldLabel(i, label));
+            ImGui.TableNextColumn();
+            var holder = d.HolderOf(i);
+            this.icons.DrawJobs(holder?.Jobs ?? held.Jobs, 22);
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            if (holder?.Name != null)
+            {
+                ImGui.TextColored(UiKit.Yellow, "held for " + holder.NameWithWorld);
+                UiKit.Tooltip($"Held for {holder.NameWithWorld}, on {string.Join("/", holder.Jobs)}: omitted in your listing until they join, then theirs.");
+            }
+            else if (holder == null)
+            {
+                ImGui.TextDisabled("open");
+                UiKit.Tooltip($"{d.SeatOf(i)?.Member.Describe()} isn't coming, so anyone can ask for it. Your listing leaves it out until you apply the recruitment to it.");
+            }
+            else
+            {
+                ImGui.TextColored(UiKit.Yellow, "held");
+                UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs.");
+            }
+
+            ImGui.TableNextColumn();
+            if (ImGui.Button(holder?.Name != null ? "Change…" : "Pick who…"))
+            {
+                this.holdDraft = new HoldDraft(held.Jobs, holder);
+                this.holdForm.Open();
+                ImGui.OpenPopup("##holder");
+            }
+
+            this.DrawHolderPopup(d, i);
+        }
+    }
+
+    /// <summary>Picking who a seat is held for. Only the draft changes: it's sent when the recruitment opens.</summary>
+    private void DrawHolderPopup(RecruitmentDraft d, int index)
+    {
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * UiKit.Scale);
+        using var popup = ImRaii.Popup("##holder");
+        padding.Dispose();
+        if (!popup.Success || this.holdDraft is not { } picking)
+        {
+            return;
+        }
+
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (HoldForm.Width * UiKit.Scale));
+        try
+        {
+            using (this.titleFont.Push())
+            {
+                ImGui.TextUnformatted($"Hold {d.HeldLabel(index) ?? d.HeldSlots[index].Describe()} for");
+            }
+
+            this.holdForm.Draw(picking, friend => d.SpotOf(friend, index));
+            var jobs = picking.Jobs;
+            using (ImRaii.Disabled(jobs.Count == 0 || !picking.Changes))
+            {
+                if (UiKit.ColoredButton("OK", UiKit.AcceptButton))
+                {
+                    d.PickHolder(index, picking.Name, picking.World, jobs);
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+
+            UiKit.Tooltip(jobs.Count == 0 ? "Pick at least one job." : !picking.Changes ? "Nothing changed yet." : null);
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel"))
+            {
+                ImGui.CloseCurrentPopup();
+            }
+        }
+        finally
+        {
+            ImGui.PopTextWrapPos();
+        }
+    }
+
+    /// <summary>For a listing that leaves standard seats out: whether to hold them for the rest of the party, asked before opening.</summary>
+    private static void DrawHoldQuestion(RecruitmentDraft d)
+    {
+        if (d.HeldSlots.Count == 0)
+        {
+            return;
+        }
+
+        UiText.Wrapped(d.HoldRest == null ? UiKit.Orange : ImGui.GetStyle().Colors[(int)ImGuiCol.Text],
+            $"Your listing leaves {d.HeldSlots.Count} seat(s) out: {StandardHolds.Describe(d.HeldSlots)}. Hold them on pfsear.ch for the rest of your party?");
+        if (ImGui.RadioButton("Yes, hold them", d.HoldRest == true))
+        {
+            d.HoldRest = true;
+        }
+
+        UiKit.Tooltip("Each is held for whoever plays its jobs, or for who you pick below: nobody can register for it, "
+                      + "your listing keeps it omitted, and once only they are left to join, the plugin makes the listing private with the password.");
+        ImGui.SameLine();
+        if (ImGui.RadioButton("No, open it as it is", d.HoldRest == false))
+        {
+            d.HoldRest = false;
+        }
+
+        UiKit.Tooltip("Opens only the slots your listing has.");
+    }
+
+    /// <summary>Who the seats are held for: whoever plays their jobs, or members of a saved party, ticking who's coming.</summary>
+    private void DrawHoldFor(RecruitmentDraft d)
+    {
+        var status = this.session.GetSnapshot().Parties;
+        Label("Hold for");
+        ImGui.SetNextItemWidth(260 * UiKit.Scale);
+        using (var combo = ImRaii.Combo("##holdfor", d.SavedParty?.Name ?? "whoever plays their jobs"))
+        {
+            if (combo.Success)
+            {
+                if (ImGui.Selectable("whoever plays their jobs", d.SavedParty == null))
+                {
+                    d.HoldFor(null);
+                }
+
+                foreach (var party in status.Usable ?? [])
+                {
+                    using var id = ImRaii.PushId($"party{party.Id}");
+                    if (ImGui.Selectable(party.Name, d.SavedParty?.Id == party.Id))
+                    {
+                        d.HoldFor(party);
+                    }
+
+                    if (party.Role != "owner" && ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip($"{party.Owner?.Describe() ?? "A member"}'s, shared with you.");
+                    }
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        if (status.Busy)
+        {
+            ImGui.TextDisabled("Loading your saved parties…");
+        }
+        else
+        {
+            if (ImGui.SmallButton("Manage…"))
+            {
+                this.OpenSavedParties?.Invoke(d.SavedParty?.Id);
+            }
+
+            UiKit.Tooltip("Opens Saved parties, to change who's in them and on which jobs.");
+        }
+
+        using var indent = ImRaii.PushIndent(LabelWidth, false);
+        if (status.Error != null)
+        {
+            UiText.Error($"Couldn't load your saved parties: {status.Error}");
+        }
+        else if (status.Usable is { Count: 0 })
+        {
+            UiText.Wrapped(UiKit.Grey, "You have no saved party with someone in it yet. Save the players you often play with under Manage…, or join a friend's with their link.");
+        }
+
+        if (d.SavedParty is not { } saved)
+        {
+            return;
+        }
+
+        if (d.SavedPartyInParty.Count > 0)
+        {
+            UiText.Wrapped(UiKit.Grey, "In the party already: " + string.Join(", ", d.SavedPartyInParty.Select(m => m.Describe())) + ".");
+        }
+
+        if (d.SavedPartyToHold.Count == 0)
+        {
+            UiText.Wrapped(UiKit.Grey, $"Everyone in {saved.Name} is in the party already: the seats are held for whoever plays their jobs.");
+            return;
+        }
+
+        ImGui.TextUnformatted("Coming:");
+        foreach (var member in d.SavedPartyToHold)
+        {
+            using var id = ImRaii.PushId($"member{member.Id}");
+            ImGui.SameLine();
+            var coming = d.Coming.Contains(member.Id);
+            if (ImGui.Checkbox(member.Name ?? string.Join("/", member.Jobs), ref coming))
+            {
+                d.HoldFor(saved, coming ? d.Coming.Append(member.Id) : d.Coming.Where(c => c != member.Id), d.Guests);
+            }
+
+            UiKit.Tooltip($"{member.Describe()}, on {string.Join(", then ", member.Jobs)}{(member.Position != null ? $", rather as {member.Position}" : "")}.\n"
+                          + "Untick who isn't coming.");
+        }
+
+        foreach (var member in d.SavedPartyToHold.Where(m => !d.Coming.Contains(m.Id)).ToList())
+        {
+            using var id = ImRaii.PushId($"away{member.Id}");
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled($"{member.Name ?? string.Join("/", member.Jobs)}'s seat:");
+            ImGui.SameLine();
+            if (UiText.AwaySeat(d.Guests.Contains(member.Id), indented: false) is { } guest)
+            {
+                d.HoldFor(saved, d.Coming, guest ? d.Guests.Append(member.Id) : d.Guests.Where(g => g != member.Id));
+            }
+        }
+
+        foreach (var member in d.Placement.Unplaced)
+        {
+            UiText.Wrapped(UiKit.Orange, $"No seat left to hold takes {member.Describe()}'s jobs ({string.Join("/", member.Jobs)}): nothing is held for them.");
+        }
+    }
+
+    /// <summary>Whether the character you'd lead it with is one of yours on pfsear.ch.</summary>
+    private void DrawOwnCharacter(RecruitmentDraft d, SessionSnapshot snapshot)
+    {
+        var characters = snapshot.Me?.Characters;
+        if (characters == null)
+        {
+            ImGui.TextDisabled(snapshot.MeBusy ? "Checking your pfsear.ch characters…" : snapshot.MeError ?? "Your pfsear.ch characters aren't loaded.");
+        }
+        else if (d.FindLeaderCharacter(characters) == null)
+        {
+            UiText.Wrapped(UiKit.Orange, $"{d.Leader.NameWithWorld} isn't claimed on your pfsear.ch account. Claim it there, then press \"Check again\".");
+            if (ImGui.SmallButton("Open pfsear.ch"))
+            {
+                Util.OpenLink(this.config.GetWebsiteUrl());
+            }
+
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Check again"))
+            {
+                this.session.TestConnection();
+            }
+        }
+    }
+
+    /// <summary>Drafts it again with the other leader, keeping the title, notes, earliest start and duration given.</summary>
+    private void Redraft(RecruitmentDraft current, bool leadYourself)
+    {
+        if (this.draftFactory.Build(out var error, leadYourself, this.picks) is not { } redrafted)
+        {
+            this.redraftError = error;
+            return;
+        }
+
+        redrafted.Title = current.Title;
+        redrafted.Notes = current.Notes;
+        redrafted.EarliestStart = current.EarliestStart;
+        redrafted.Duration = current.Duration;
+        redrafted.Audience = current.Audience;
+        redrafted.KeepHolders(current);
+        redrafted.KeepPositions(current);
+        this.draft = redrafted;
+        this.redraftError = null;
+        this.session.ResetCreateStatus();
+    }
+
+    /// <summary>A member's job, to change before opening: the draft is read again with it.</summary>
+    private void DrawJobPicker(RecruitmentDraft d, string name, string world, string? job)
+    {
+        using var id = ImRaii.PushId("pickJob");
+        if (this.icons.Dropdown(job, 22))
+        {
+            ImGui.OpenPopup("jobs");
+        }
+
+        UiKit.Tooltip($"{job ?? "On no job a slot takes"}. Click to change it.");
+        using var popup = ImRaii.Popup("jobs");
+        if (!popup.Success)
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"{name}'s job");
+        if (this.icons.Choose(job, null, code => code == job ? "Their job now." : $"Opens the recruitment with them on {code}.").Picked is not { } picked)
+        {
+            return;
+        }
+
+        ImGui.CloseCurrentPopup();
+        if (picked != job)
+        {
+            this.picks.Pick(name, world, picked);
+            this.Redraft(d, !d.LedByPartyLeader);
+        }
+    }
+
+    /// <summary>A position combo: none, or one of the eight not given to another slot.</summary>
+    private void DrawLabelCombo(RecruitmentDraft d, string? current, int labelIndex, Func<string?, bool> set)
+    {
+        ImGui.SetNextItemWidth(64 * ImGuiHelpers.GlobalScale);
+        using var combo = ImRaii.Combo("##label", current ?? "-");
+        if (!combo.Success)
+        {
+            return;
+        }
+
+        if (ImGui.Selectable("-", current == null))
+        {
+            set(null);
+        }
+
+        foreach (var position in Positions.All)
+        {
+            var free = d.IsLabelFree(position, labelIndex);
+            using (ImRaii.Disabled(!free))
+            {
+                if (ImGui.Selectable(position + (free ? "" : " (taken)"), position == current) && free)
+                {
+                    set(position);
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip(string.Join("/", Positions.JobsOf(position)));
+            }
+        }
+    }
+}

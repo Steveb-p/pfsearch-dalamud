@@ -26,17 +26,17 @@ jobs:
           echo "DALAMUD_HOME=$RUNNER_TEMP/dalamud" >> "$GITHUB_ENV"
 
       - name: Check formatting
-        run: dotnet format Tenebris.slnx --verify-no-changes
+        run: dotnet format PfSearch.slnx --verify-no-changes
 
       - name: Build
-        run: dotnet build Tenebris.slnx -c Release -warnaserror
+        run: dotnet build PfSearch.slnx -c Release -warnaserror
 
       - name: Run tests
-        run: dotnet test Tenebris.slnx -c Release --no-build
+        run: dotnet test PfSearch.slnx -c Release --no-build
 
       - name: Upload plugin
         uses: actions/upload-artifact@v7
         with:
           name: PfSearchCompanion
-          path: Tenebris/bin/x64/Release/PfSearchCompanion/
+          path: PfSearch/bin/x64/Release/PfSearchCompanion/
           if-no-files-found: error
