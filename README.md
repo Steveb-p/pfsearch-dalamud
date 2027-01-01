@@ -957,3 +957,9 @@ Check, roughly in this order:
 - `/xllog` shows every apply step (`[Apply] ...`) and debug line (`[PF debug] ...`).
 - "Token invalid or revoked": create a new token in pfsear.ch (**Create one on pfsear.ch** in the settings opens the page).
 - "Not allowed …": a `403`. The token's owner doesn't lead or co-lead the recruitment.
+
+## License
+
+pfsear.ch (Dalamud plugin) is licensed under the [GNU Affero General Public License, version 3](LICENSE).
+
+The screenshots in `docs/mockup` show FINAL FANTASY XIV's icons, which belong to Square Enix and aren't covered by it.
