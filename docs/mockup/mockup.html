@@ -183,7 +183,8 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // ---- The made-up recruitment every shot shows ----------------------------------------------------------------------
 const R = {
   title: "FRU prog, P3 onwards",
-  details: `Futures Rewritten (Ultimate) · won't start before Tue 1 Dec 20:00${shot === "recruitment" ? ", for about 3 h" : ""} · closes by itself Wed 2 Dec 02:00`,
+  details: shot.startsWith("planned") ? `Futures Rewritten (Ultimate) · planned for Tue 1 Dec 20:00 · closes by itself Wed 2 Dec 08:00`
+    : `Futures Rewritten (Ultimate) · won't start before Tue 1 Dec 20:00${shot === "recruitment" ? ", for about 3 h" : ""} · closes by itself Wed 2 Dec 02:00`,
   leader: "Tessa Ulmo@Twintania",
   password: "4271",
   notes: "P3 onwards: know your clears up to Apocalypse. Strats from the usual toolbox, Discord voice optional.",
@@ -202,9 +203,17 @@ const R = {
     { job: "RDM", name: "Bram Ashford@Lich", label: "R2", asked: "12 min ago" },
   ],
 };
+if (shot.startsWith("planned")) R.slots.filter(s => s.status === "In party").forEach(s => Object.assign(s, { status: "Reserved", color: "yellow" }));
+// The party asked first: what each said, and whether a leader can answer for them (not once they took their slot themselves).
+const ASKING = shot.startsWith("planned-asking");
+if (ASKING) {
+  const said = { OT: ["Confirmed", "green", true], H1: ["Confirmed", "green", false], M1: ["No answer yet", "grey", true], M2: ["Tentative", "yellow", true] };
+  R.slots.forEach(s => said[s.label] ? Object.assign(s, { status: said[s.label][0], color: said[s.label][1], answerable: said[s.label][2], held: said[s.label][2] }) : s.label === "R1" && (s.answerable = true));
+  R.pending = [];
+}
 const taken = R.slots.filter(s => s.name);
 const open = R.slots.filter(s => !s.name);
-const counts = { in: R.slots.filter(s => s.status === "In party").length, reserved: R.slots.filter(s => s.status === "Reserved").length, open: open.length };
+const counts = { in: R.slots.filter(s => s.status === "In party").length, reserved: R.slots.filter(s => s.name && s.status !== "In party").length, open: open.length };
 
 // ---- Pieces --------------------------------------------------------------------------------------------------------
 const colour = c => `var(--${c})`;
@@ -247,7 +256,7 @@ const statusStrip = () => `<div class="strip">${dot(FAILED ? "red" : OLD ? "oran
 
 const tabRow = (names, active) => `<div class="tabs">${names.map(n => `<div class="tab ${n === active ? "on" : ""}">${n}</div>`).join("")}</div>`;
 
-const footer = (matches, another = false) => `<div class="sep"></div><div class="row">${btn("Call in (1)", "", "bullhorn")}${another || OLD || FAILED ? "" : matches ? `${dot("green")}<span class="grey">Listing and pfsear.ch match the party</span>` : `${dot("orange")}<span class="orange">Not in line with the party yet</span>`}
+const footer = (matches, another = false) => `<div class="sep"></div><div class="row">${btn("Call in (1)", "", "bullhorn")}${shot.startsWith("planned") ? `<span id="start">${btn("Start with this party", shot === "planned-blocked" ? "disabled" : "")}</span>` : another || OLD || FAILED ? "" : matches ? `${dot("green")}<span class="grey">Listing and pfsear.ch match the party</span>` : `${dot("orange")}<span class="orange">Not in line with the party yet</span>`}
   <span class="grow"></span>${matches ? iconBtn("ellipsis") : ""}${btn("Close recruitment…")}</div>${FAILED ? `<span class="red">${UNREACHABLE}</span>` : ""}`;
 const UNREACHABLE = "Couldn't reach pfsear.ch: the request timed out.";
 // By the pending registrations while auto-refresh is off.
@@ -261,7 +270,7 @@ const attention = items => `<div class="attn">${items.map(({ title, changes, but
 
 const passwordRow = full => `<div class="row tight"><span class="violet">${fa("lock")}</span><span class="violet">${R.password}</span>${iconBtn("copy")}${full ? `${menuBtn("Change")}<span id="seen-by" style="margin-left:10px">${SEEN_BY()}</span>` : ""}</div>`;
 const SEEN_BY = () => shot === "audience-unsupported" ? menuBtn("Visibility", "disabled")
-  : menuBtn(shot.startsWith("audience") ? "Visible by 2 characters" : "Visible by everyone");
+  : menuBtn(shot.startsWith("audience") ? "Visible by 2 characters" : ASKING ? "Visible by those asked" : "Visible by everyone", ASKING ? "disabled" : "");
 
 // The saved parties' members to hold each open slot for in one click: the job shown, their name, and how many more there are.
 const QUICK = {
@@ -283,16 +292,18 @@ function slotTable(header, rows, hold, unnamed = false) {
       <td>${avis && unnamed ? `<span class="row" style="min-height:0;flex-wrap:nowrap">${member(s.job, "someone on VPR or MCH", s.color, 22)}${quickHolds("M2")}</span>`
         : s.name ? `<span class="row" style="min-height:0;flex-wrap:nowrap">${jobEditable(s) ? withJobDrop(s, s.name) : member(s.job, s.name, s.color, 22)}${swapBtn(s.name)}</span>` : jobsIcons(s.jobs, 22)}</td>
       ${open ? `<td>${quickHolds(s.label)}</td>` : ""}
-      <td style="width:92px">${chip(s.status, s.color)}</td>
+      <td style="width:${rows.some(r => r.answerable) ? 128 : 92}px"><span class="row tight" style="min-height:0;gap:4px;flex-wrap:nowrap">${chip(s.status, s.color)}${s.answerable ? `<span id="said-${s.label}">${iconBtn("caret-down", shot === "planned-asking-answer" && s.label === "M1" ? "hover" : "")}</span>` : ""}</span></td>
       <td style="width:60px">${combo(s.label, 56)}</td>
-      <td style="width:58px">${avis ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap"><span id="change-${s.label}">${iconBtn("user-pen", hold === s.label ? "hover" : "")}</span><span id="vacate-${s.label}">${iconBtn("user-minus")}</span></span>` : s.name ? "" : `<span id="hold-${s.label}">${iconBtn("user-plus", hold === s.label ? "hover" : "")}</span>`}</td>
+      <td style="width:58px">${avis || s.held ? `<span class="row tight" style="min-height:0;flex-wrap:nowrap"><span id="change-${s.label}">${iconBtn("user-pen", hold === s.label ? "hover" : "")}</span><span id="vacate-${s.label}">${iconBtn("user-minus")}</span></span>` : s.name ? "" : `<span id="hold-${s.label}">${iconBtn("user-plus", hold === s.label ? "hover" : "")}</span>`}</td>
     </tr>`;
     }).join("")}</table>`;
 }
 
+const WAITS = "Waiting to start";
 /** Every open recruitment you lead or co-lead: a search over title and duty, soonest first. */
 const LED = [ // title, duty, start, taken, pending, how long
-  ["FRU prog, P3 onwards", "Futures Rewritten (Ultimate)", null, "5/8", 2],
+  ...(shot === "compact-planned" ? [] : [["FRU prog, P3 onwards", "Futures Rewritten (Ultimate)", null, "5/8", 2]]),
+  ["Evening farm, one more chest", "AAC Heavyweight M3 (Savage)", WAITS, "6/8", 0],
   ["M9S to M12S reclears, bring food and pots for the whole evening", "AAC Heavyweight M4 (Savage)", "Sat 26 Dec 20:00", "3/8", 1, "3 h"],
   ["Alliance raid for the mount", "Windurst: The Third Walk", "Sun 27 Dec 18:30", "1/8", 0],
   ["FRU prog, weekly static night", "Futures Rewritten (Ultimate)", "Tue 29 Dec 20:00", "7/8", 0, "2 h 30 min"],
@@ -304,9 +315,9 @@ function recruitmentsWindow({ search = "", shown = 0, over = null } = {}) {
     ${rows.length ? `<table><tr><th>Recruitment</th><th style="width:144px">Starts</th><th style="width:48px">Party</th><th style="width:60px">Pending</th></tr>
     ${rows.map(r => { const i = LED.indexOf(r), [title, duty, when, taken, pending, long] = r; return `<tr class="line" style="${i === over ? "background:#4a4a4a" : i === shown ? "background:#333" : ""}">
       <td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis" id="led-${i}">${esc(title)}<br><span class="dim">${esc(duty)}</span></td>
-      <td style="white-space:nowrap"><span class="${when ? "grey" : "green"}">${when || "On now"}</span>${long ? `<br><span class="dim">for about ${long}</span>` : ""}</td><td class="dim">${taken}</td><td>${pending ? chip(String(pending), "violet") : ""}</td></tr>`; }).join("")}</table>`
+      <td style="white-space:nowrap"><span class="${when === WAITS ? "orange" : when ? "grey" : "green"}">${when || "On now"}</span>${long ? `<br><span class="dim">for about ${long}</span>` : ""}</td><td class="dim">${taken}</td><td>${pending ? chip(String(pending), "violet") : ""}</td></tr>`; }).join("")}</table>`
       : `<div class="dim" style="padding:14px 0">None of your ${LED.length} recruitments matches "${esc(search)}".</div><div>${btn("Clear search")}</div>`}
-    <div class="sep"></div><div class="row"><span class="dim">${search ? `${rows.length} of ${LED.length}` : ""}</span><span class="grow"></span>${btn("Plan another on pfsear.ch", "", "up-right-from-square")}</div>`);
+    <div class="sep"></div><div class="row"><span class="dim">${search ? `${rows.length} of ${LED.length}` : ""}</span><span class="grow"></span><span id="plan">${btn("Plan from my listing", shot === "recruitments-plan" ? "hover" : "")}</span>${btn("Plan another on pfsear.ch", "", "up-right-from-square")}</div>`);
 }
 
 /** Who did what in the recruitment, the latest first. */
@@ -334,11 +345,13 @@ const waitingRows = () => `<div class="row"><span>Waiting without a slot (${WAIT
       <td style="width:360px"><span class="row tight" style="flex-wrap:nowrap">${combo(p.slot, 190)}${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span></td></tr>`).join("")}</table>`;
 
 function recruitmentBody(hold, unnamed = false, needs = null, another = false) {
-  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}<span class="grow"></span><span class="row" style="gap:4px"><span id="history">${iconBtn("clock-rotate-left", shot.startsWith("history") ? "hover" : "")}</span>${linkButtons()}</span></div>
+  return `<div class="row"><span class="h1">${esc(R.title)}</span>${chip("Open", "green")}${shot === "planned-waiting" ? chip("Waiting to start", "orange") : shot.startsWith("planned") ? chip("Planned", "grey") : ""}<span class="grow"></span><span class="row" style="gap:4px"><span id="history">${iconBtn("clock-rotate-left", shot.startsWith("history") ? "hover" : "")}</span>${linkButtons()}</span></div>
     <div class="grey wrap">${esc(R.details)}</div>
     ${passwordRow(true)}
     ${needs && another ? attention(needs) : ""}
-    ${REFRESH_OFF ? `<div class="section"><span>Pending registrations</span>${chip(String(R.pending.length), "violet")}${refreshOff()}</div>` : section("Pending registrations", chip(String(R.pending.filter(p => !p.outcome).length), "violet"))}
+    ${ASKING ? `${section("Asking the party", chip("2 confirmed", "green") + chip("1 tentative", "yellow") + chip("1 to answer", "grey") + chip("1 can't", "red"))}
+    <span class="grey wrap">It isn't listed for anyone else yet. Those on pfsear.ch are asked on Discord. For the others, pick their answer next to their slot.</span>
+    <div class="row">${btn("Open to everyone", "primary")}</div>` : REFRESH_OFF ? `<div class="section"><span>Pending registrations</span>${chip(String(R.pending.length), "violet")}${refreshOff()}</div>` : section("Pending registrations", chip(String(R.pending.filter(p => !p.outcome).length), "violet"))}
     <table>${R.pending.map((p, i) => `<tr class="${i % 2 ? "alt" : ""}">
       <td><span class="row tight">${member(p.job, p.name, null, 22)}${shot === "registration-note" && NOTES[p.name.split("@")[0]]?.note ? `<span class="violet" id="reg-note">${fa("file-lines")}</span>` : ""}</span></td><td style="width:70px" class="violet">${p.label}</td><td style="width:96px;white-space:nowrap" class="dim">${p.asked}</td>
       <td style="width:190px">${answer(p, `<span class="row tight" id="answer-${i}">${btn("Accept", "accept")}${menuBtn("Decline", "decline")}</span>`)}</td></tr>`).join("")}</table>
@@ -605,12 +618,24 @@ function holdFor() {
 
 // Picked in one shot only: most recruitments opened from a listing don't say.
 const DURATION = shot === "open-hold" ? "3 h" : "Not set";
+const PLANNING = shot === "open-planning"; // From "Your recruitments", while another is on.
+const OPEN = shot === "open-later" || PLANNING ? "Plan recruitment" : "Open recruitment";
+const START = { "open-later": "later", "open-planning": "later", "open-not-before": "before" }[shot];
+// Every seat but yours of one planned for later, and who it's held for: nobody, or the saved party "Static".
+const PLANNED = [["-", TANKS], ["-", TANKS, ["GNB", "WAR"], "Avis Nim@Shiva"], ["H1", ["WHM", "AST"], ["WHM"], "someone on WHM"], ["-", MELEE], ["-", MELEE], ["R1", ["BRD", "MCH", "DNC"], ["BRD"], "Ann Smith@Odin"], ["R2", ["BLM", "SMN", "RDM", "PCT"]]];
+const askFirst = () => `<div class="row"><span style="${PLANNING ? "" : "opacity:.5"}">${check("Ask the party first", PLANNING)}</span></div>`;
+const plannedHoldFor = () => PLANNING ? holdFor().replace(/<span class="grey">In the party already[^<]*<\/span>/, "")
+  : `<div class="row"><span class="dim" style="width:96px;flex:none">Hold for</span>${combo("nobody yet", 260)}${btn("Manage…", "small")}</div>
+    <div class="grey wrap" style="padding-left:104px">Anyone can register for a seat you don't hold. Pick a saved party, or who each seat is for below.</div>`;
 function openPreview(answer, party = false, needsJob = false, replaces = false) {
+  const later = START === "later";
   const label = t => `<span class="dim" style="width:96px;flex:none">${t}</span>`;
   const formRow = (t, inner) => `<div class="row">${label(t)}${inner}</div>`;
   const indent = inner => `<div style="padding-left:104px">${inner}</div>`;
   const row = (pos, takes, who, i, pick = "") => `<tr class="${i % 2 ? "alt" : ""} line"><td style="width:70px">${combo(pos, 56)}</td><td>${takes}</td><td>${who}</td>${answer === true ? `<td style="width:80px">${pick ? `<span id="pick-seat-${i}">${btn(pick)}</span>` : ""}</td>` : ""}</tr>`;
-  const rows = [
+  const seat = ([pos, jobs, held, who], i) => `<tr class="${i % 2 ? "" : "alt"} line"><td style="width:70px">${combo(pos, 56)}</td><td>${PLANNING && held?.length === 1 ? jobIcon(held[0], 22) : jobsIcons(PLANNING && held || jobs, 22)}</td>
+    <td>${PLANNING && who ? `<span class="yellow">${who.startsWith("someone") ? "held" : `held for ${esc(who)}`}</span>` : `<span class="dim">open</span>`}</td><td style="width:80px">${btn(PLANNING && who && !who.startsWith("someone") ? "Change…" : "Pick who…")}</td></tr>`;
+  const rows = later ? [row("H2", jobIcon("SCH", 22), `<span class="dim">you</span>`, 0).replace("</tr>", "<td></td></tr>"), ...PLANNED.map(seat)] : [
     row("H2", jobIcon("SCH", 22), `<span class="dim">you</span>`, 0),
     row("-", jobsIcons(MELEE, 22), `<span class="dim">open</span>`, 1),
     ...(needsJob ? [
@@ -623,28 +648,28 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
   const problems = answer == null
     ? `<span class="red wrap">Say whether to hold the seats your listing leaves out (${HELD_SUMMARY}) for the rest of your party.</span>`
     : needsJob ? `<span class="red wrap">Rowan Quill@Ragnarok is on a non-combat job, which a pfsear.ch slot can't take. Pick the job they'll play, or ask them to switch.</span>` : "";
-  return win("Open a pfsear.ch recruitment from your listing", 640, answer === true ? (party ? 890 : 828) : 670, `
+  return win("Open a pfsear.ch recruitment from your listing", 640, later ? (PLANNING ? 842 : 860) : answer === true ? (party ? 890 : 828) : 670, `
     <div class="body">
-      <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
-      <div class="row">${btn("Check again", "small")}</div>
-      <span class="grey">Read from your own listing. Nothing is sent until you press ${replaces ? "Close Tessa's and open this" : "Open recruitment"}.</span>
+      ${PLANNING ? "" : `<span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
+      <div class="row">${btn("Check again", "small")}</div>`}
+      <span class="grey">${later ? "Drafted" : "Read"} from your own listing. Nothing is sent until you press ${replaces ? "Close Tessa's and open this" : OPEN}.</span>
       ${formRow("Title", `<span class="input grow">Futures Rewritten (Ultimate)</span>`)}
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
       ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>`)}
-      ${formRow("Start", `${check("Not before", false)}<span class="dim">any time</span>`)}
+      ${formRow("Start", `<span id="start-now" class="row" style="min-height:0;${PLANNING ? "opacity:.5" : ""}">${radio("Now", !START)}${radio("Not before", START === "before")}</span>${radio("Later", START === "later")}${START ? `<span class="input" style="width:150px">2026-12-02 20:00</span>` : ""}`)}
       ${formRow("How long", `<span class="row tight" style="flex:1">${["Not set", "1 h", "1 h 30 min", "2 h", "2 h 30 min", "3 h", "4 h", "5 h", "6 h"].map(l => btn(l, l === DURATION ? "primary" : "")).join("")}</span>`)}
-      ${formRow("Visible by", `<span id="open-seen-by">${menuBtn("Everyone")}</span>`)}
+      ${formRow("Visible by", `<span id="open-seen-by" style="${PLANNING ? "opacity:.5" : ""}">${menuBtn(PLANNING ? "Those you ask" : "Everyone")}</span>`)}
       ${formRow("Notes", `<span class="input grow" style="height:64px;align-items:flex-start;padding-top:4px">Static night: one melee short.</span>`)}
       ${section("Slots", "", "positions are optional")}
-      <span ${needsJob ? "hidden" : ""} class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
-      <div class="row" style="gap:16px;${needsJob ? "display:none" : ""}"><span id="hold-yes" style="display:flex">${radio("Yes, hold them", answer === true)}</span><span style="display:flex">${radio("No, open it as it is", answer === false)}</span></div>
+      ${later ? plannedHoldFor() + askFirst() : `<span ${needsJob ? "hidden" : ""} class="${answer == null ? "orange" : ""} wrap">Your listing leaves 6 seat(s) out: ${HELD_SUMMARY}. Hold them on pfsear.ch for the rest of your party?</span>
+      <div class="row" style="gap:16px;${needsJob ? "display:none" : ""}"><span id="hold-yes" style="display:flex">${radio("Yes, hold them", answer === true)}</span><span style="display:flex">${radio("No, open it as it is", answer === false)}</span></div>`}
       ${party ? holdFor() : answer === true ? formRow("Hold for", `${combo("whoever plays their jobs", 260)}${btn("Manage…", "small")}`) : ""}
-      <table><tr><th>Position</th><th>Takes</th><th>Who</th>${answer === true ? "<th></th>" : ""}</tr>${rows.join("")}</table>
+      <table><tr><th>Position</th><th>Takes</th><th>Who</th>${answer === true || later ? "<th></th>" : ""}</tr>${rows.join("")}</table>
     </div>
     <div class="sep"></div>
     ${replaces ? `<span class="orange wrap">Only a draft so far. Opening it closes Tessa Ulmo's "FRU prog, P3 onwards": you can have one recruitment on at a time.</span>` : ""}${problems}
     <div class="row">${check("Check for new registrations automatically", true)}</div>
-    <div class="row">${btn(replaces ? "Close Tessa's and open this" : "Open recruitment", answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
+    <div class="row">${btn(replaces ? "Close Tessa's and open this" : OPEN, answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
 }
 
 // ---- Opening one for a listing that already recruits on pfsear.ch -----------------------------------------------------
@@ -993,10 +1018,36 @@ switch (shot) {
   case "recruitment":
     stage.innerHTML = mainWindow();
     break;
+  case "planned":
+  case "planned-waiting":
+  case "planned-blocked":
+    stage.innerHTML = mainWindow();
+    tipBelow("start", shot === "planned-blocked" ? `"Evening farm, one more chest" is on now, and you can have one on at a time.\nClose it, or stop co-leading it, first.`
+      : "For when this party is up in the game: it moves from Planned to Now on pfsear.ch,\nand the plugin keeps your party and its listing in line with it.");
+    break;
+  case "planned-asking":
+    stage.innerHTML = mainWindow();
+    break;
+  case "planned-asking-answer":
+    stage.innerHTML = mainWindow();
+    document.fonts.ready.then(() => popupBelow("said-M1", 280, `<span class="dim">Kaito Rin told you:</span><span>They'll be there</span><span>They might make it: their slot stays held</span><span>They can't make it: open their slot</span>`));
+    break;
+  case "recruitments-plan":
+    stage.innerHTML = recruitmentsWindow();
+    tipBelow("plan", "Draft a recruitment for later from your party's Party Finder listing,\nto check before anything is sent. One that's on now stays as it is.\nUses your own listing, read from the game.");
+    break;
+  case "open-planning":
+    stage.innerHTML = openPreview(false);
+    tipBelow("start-now", `"FRU prog, P3 onwards" is on now, and you can have one on at a time.\nPlan this one for later, or close that one first.`);
+    break;
+  case "open-later":
+  case "open-not-before":
+    stage.innerHTML = openPreview(false);
+    break;
   case "compact-planned":
     stage.innerHTML = listingWindow() + win("pfsear.ch", 370, null, `<span>None of your recruitments is on now.</span><span class="dim">Is this party for one of them?</span>
-      <table>${LED.slice(1, 4).map(([title, , when, , , long], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap">${esc(title)}<br><span class="dim">${when}${long ? `<br>for about ${long}` : ""}</span></td><td style="width:140px">${btn("Use for this party")}</td></tr>`).join("")}</table>
-      <span class="dim">1 more in the pfsear.ch window.</span><div class="sep"></div>
+      <table>${LED.slice(0, 3).map(([title, , when, , , long], i) => `<tr class="${i % 2 ? "alt" : ""}"><td style="height:44px;max-width:0;overflow:hidden;white-space:nowrap">${esc(title)}<br><span class="${when === WAITS ? "orange" : "dim"}">${when}</span><span class="dim">${long ? `<br>for about ${long}` : ""}</span></td><td style="width:160px">${btn("Start with this party")}</td></tr>`).join("")}</table>
+      <span class="dim">2 more in the pfsear.ch window.</span><div class="sep"></div>
       <div class="row tight">${btn("Open from my listing", "primary")}</div>
       <div class="sep"></div><div class="row tight">${iconBtn("window-maximize")}${iconBtn("rotate")}<span class="dim">8 s ago</span></div>`, false);
     break;

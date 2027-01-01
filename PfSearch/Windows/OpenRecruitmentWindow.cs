@@ -38,9 +38,13 @@ internal sealed class OpenRecruitmentWindow : Window
     // Who the seat whose popup is open is about to be held for.
     private HoldDraft? holdDraft;
     private string? redraftError;
-    private bool hasEarliestStart;
+    private StartChoice startChoice;
     private string earliestStartText = "";
     private bool openAnother;
+    // Opened to plan one for later, whatever the listing recruits for now.
+    private bool planning;
+    // For a member: who leads one for now, kept while it's one for later, which they lead themselves.
+    private bool leadYourself;
     // Whether opening it turns auto-refresh on, asked while that's off.
     private bool keepChecking;
 
@@ -68,19 +72,21 @@ internal sealed class OpenRecruitmentWindow : Window
     /// <summary>Opens the Saved parties window, on the party when one is given.</summary>
     public Action<int?>? OpenSavedParties { get; set; }
 
-    public void Show(RecruitmentDraft newDraft)
+    public void Show(RecruitmentDraft newDraft, bool planning = false)
     {
         this.draft = newDraft;
+        this.planning = planning;
+        this.leadYourself = false;
         this.picks.Clear();
         this.redraftError = null;
-        this.hasEarliestStart = false;
+        this.startChoice = planning ? StartChoice.Later : StartChoice.Now;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
-        this.openAnother = false;
+        this.openAnother = planning;
         this.keepChecking = true;
         this.session.ResetCreateStatus();
         this.session.ResetListingLookup();
         this.session.EnsureMe();
-        this.session.RecheckSupport(ApiVersions.Audience);
+        this.session.RecheckSupport(ApiVersions.AskFirst);
         this.session.LoadParties();
         this.LookUp(newDraft);
         this.IsOpen = true;
@@ -133,16 +139,24 @@ internal sealed class OpenRecruitmentWindow : Window
         var now = DateTimeOffset.Now;
         var characters = snapshot.Me?.Characters;
         var problems = d.Problems(now, characters).ToList();
-        if (this.hasEarliestStart && !EarliestStartInput.TryParse(this.earliestStartText, TimeZoneInfo.Local, out _, out _))
+        if (this.startChoice == StartChoice.NotBefore && !EarliestStartInput.TryParse(this.earliestStartText, TimeZoneInfo.Local, out _, out _))
         {
-            problems.Add("Fix the earliest start, or untick it.");
+            problems.Add("Fix the time it won't start before, or pick another start.");
+        }
+
+        var inTheWay = this.InTheWay(snapshot);
+        if (inTheWay != null && this.startChoice != StartChoice.Later)
+        {
+            problems.Add($"\"{inTheWay.Title}\" is on now: pick Later, or close it first.");
         }
 
         var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
-        var existing = lookup.Found?.Recruitments ?? [];
+        // A planned one isn't for this listing, so what it recruits for already doesn't matter.
+        var checksListing = !(this.planning && d.Planned);
+        var existing = checksListing ? lookup.Found?.Recruitments ?? [] : [];
         var drafting = existing.Count == 0 || this.openAnother;
         var replaced = this.Replaced(d, snapshot);
-        var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : "Open recruitment";
+        var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : d.Planned ? "Plan recruitment" : "Open recruitment";
         var footer = drafting ? FooterMessages(d, problems, snapshot) : [];
         if (drafting && replaced is { } old)
         {
@@ -154,7 +168,11 @@ internal sealed class OpenRecruitmentWindow : Window
         {
             if (body.Success)
             {
-                this.DrawExisting(d, lookup, snapshot);
+                if (checksListing)
+                {
+                    this.DrawExisting(d, lookup, snapshot);
+                }
+
                 if (existing.Count > 0)
                 {
                     ImGui.Spacing();
@@ -164,7 +182,7 @@ internal sealed class OpenRecruitmentWindow : Window
 
                 if (drafting)
                 {
-                    this.DrawForm(d, snapshot, openLabel);
+                    this.DrawForm(d, snapshot, openLabel, inTheWay);
                     this.DrawSlots(d);
                 }
             }
@@ -208,9 +226,31 @@ internal sealed class OpenRecruitmentWindow : Window
         }
     }
 
+    /// <param name="inTheWay">The live recruitment that leaves only Later to choose.</param>
+    private void DrawStartChoice(string label, StartChoice choice, string tooltip, LedRecruitment? inTheWay = null)
+    {
+        using (ImRaii.Disabled(inTheWay != null))
+        {
+            if (ImGui.RadioButton(label, this.startChoice == choice))
+            {
+                this.startChoice = choice;
+            }
+        }
+
+        UiKit.Tooltip(inTheWay != null
+            ? $"\"{inTheWay.Title}\" is on now, and you can have one on at a time.\nPlan this one for later, or close that one first."
+            : tooltip);
+    }
+
+    /// <summary>The live recruitment that keeps this one from opening live; not another character's, which opening this one closes.</summary>
+    private LedRecruitment? InTheWay(SessionSnapshot snapshot)
+        => snapshot.Recruitment is { Live: true } open && this.session.OtherCharacter(open) != null
+            ? null
+            : PartyRecruitment.InTheWayOf(null, snapshot.Recruitments);
+
     /// <summary>The recruitment left from another of the player's characters, which opening this one closes; not when this one is planned for later.</summary>
     private (Recruitment Recruitment, CharacterName Owner)? Replaced(RecruitmentDraft d, SessionSnapshot snapshot)
-        => d.EarliestStart == null && snapshot.Recruitment is { } open && open.IsOn(DateTimeOffset.UtcNow) && !open.IsClosedAt(DateTimeOffset.UtcNow) && this.session.OtherCharacter(open) is { } characters
+        => !d.Planned && snapshot.Recruitment is { Live: true } open && !open.IsClosedAt(DateTimeOffset.UtcNow) && this.session.OtherCharacter(open) is { } characters
             ? (open, characters.Owner)
             : null;
 
@@ -298,7 +338,7 @@ internal sealed class OpenRecruitmentWindow : Window
         var details = $"{recruitment.Taken} of {recruitment.Slots} slots taken · opened {UiText.Ago(recruitment.OpenedAt)}";
         if (recruitment.EarliestStart is { } earliest)
         {
-            details += " · " + PlannedDuration.After($"not before {earliest.ToLocalTime():HH:mm}", recruitment.Duration);
+            details += " · " + PlannedDuration.After(recruitment.Live ? $"not before {earliest.ToLocalTime():HH:mm}" : $"planned for {earliest.ToLocalTime():ddd d MMM HH:mm}", recruitment.Duration);
         }
         else if (PlannedDuration.About(recruitment.Duration) is { } about)
         {
@@ -399,9 +439,9 @@ internal sealed class OpenRecruitmentWindow : Window
     }
 
     /// <summary>Title, duty, you, the earliest start, how long it goes on and the notes, each with where it came from.</summary>
-    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel)
+    private void DrawForm(RecruitmentDraft d, SessionSnapshot snapshot, string openLabel, LedRecruitment? inTheWay)
     {
-        UiText.Wrapped(UiKit.Grey, $"Read from {d.Source}. Nothing is sent until you press {openLabel}.");
+        UiText.Wrapped(UiKit.Grey, $"{(d.Planned ? "Drafted" : "Read")} from {d.Source}. Nothing is sent until you press {openLabel}.");
         ImGui.Spacing();
 
         Label("Title");
@@ -447,6 +487,7 @@ internal sealed class OpenRecruitmentWindow : Window
                 var leadYourself = !d.LedByPartyLeader;
                 if (ImGui.Checkbox("Lead it yourself instead", ref leadYourself))
                 {
+                    this.leadYourself = leadYourself;
                     this.Redraft(d, leadYourself);
                 }
 
@@ -461,8 +502,22 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         Label("Start");
-        ImGui.Checkbox("Not before", ref this.hasEarliestStart);
-        if (this.hasEarliestStart)
+        this.DrawStartChoice("Now", StartChoice.Now, "Your party is up in the game, and starts once it's full.", inTheWay);
+        ImGui.SameLine();
+        this.DrawStartChoice("Not before", StartChoice.NotBefore, "Your party is up in the game, but can't start right away: someone is only free later, say.", inTheWay);
+        ImGui.SameLine();
+        this.DrawStartChoice("Later", StartChoice.Later, "Plans it: members reserve their spots ahead, and you start it from the plugin once the party is up.");
+        var later = this.startChoice == StartChoice.Later;
+        if (later != d.Planned)
+        {
+            this.Redraft(d, later || this.leadYourself, later);
+            if (this.draft == d)
+            {
+                this.startChoice = d.Planned ? StartChoice.Later : StartChoice.Now;
+            }
+        }
+
+        if (this.startChoice != StartChoice.Now)
         {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(150 * UiKit.Scale);
@@ -482,16 +537,16 @@ internal sealed class OpenRecruitmentWindow : Window
         else
         {
             d.EarliestStart = null;
-            ImGui.SameLine();
-            ImGui.TextDisabled("any time");
         }
 
         Label("How long");
         DrawDuration(d);
 
         Label("Visible by");
-        var visibleBy = d.Audience.Describe();
-        var unsupported = snapshot.Me.Supports(ApiVersions.Audience) ? null
+        var asking = d.Planned && d.AskFirst;
+        var visibleBy = asking ? "those you ask" : d.Audience.Describe();
+        var unsupported = asking ? "You ask the party first (see Slots): nobody else sees it listed until you open it to everyone."
+            : snapshot.Me.Supports(ApiVersions.Audience) ? null
             : snapshot.MeBusy ? "Checking what pfsear.ch supports…"
             : snapshot.Me == null ? "Couldn't check whether pfsear.ch supports this. Test the connection in Settings."
             : "pfsear.ch doesn't support changing this from the plugin yet. Once it's open, change its visibility on the website.";
@@ -515,10 +570,15 @@ internal sealed class OpenRecruitmentWindow : Window
     {
         UiKit.Section("Slots", "positions are optional");
         DrawHoldQuestion(d);
-        var holding = d.HoldRest == true && d.HeldSlots.Count > 0;
+        var holding = d.Holds;
         if (holding)
         {
             this.DrawHoldFor(d);
+        }
+
+        if (d.Planned)
+        {
+            this.DrawAskFirst(d);
         }
 
         using var table = ImRaii.Table("##draftslots", holding ? 4 : 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
@@ -618,17 +678,19 @@ internal sealed class OpenRecruitmentWindow : Window
             if (holder?.Name != null)
             {
                 ImGui.TextColored(UiKit.Yellow, "held for " + holder.NameWithWorld);
-                UiKit.Tooltip($"Held for {holder.NameWithWorld}, on {string.Join("/", holder.Jobs)}: omitted in your listing until they join, then theirs.");
+                UiKit.Tooltip($"Held for {holder.NameWithWorld}, on {string.Join("/", holder.Jobs)}: {(d.Planned ? "nobody else can register for it" : "omitted in your listing until they join, then theirs")}.");
             }
             else if (holder == null)
             {
                 ImGui.TextDisabled("open");
-                UiKit.Tooltip($"{d.SeatOf(i)?.Member.Describe()} isn't coming, so anyone can ask for it. Your listing leaves it out until you apply the recruitment to it.");
+                UiKit.Tooltip(d.Planned
+                    ? "Anyone can register for it."
+                    : $"{d.SeatOf(i)?.Member.Describe()} isn't coming, so anyone can ask for it. Your listing leaves it out until you apply the recruitment to it.");
             }
             else
             {
                 ImGui.TextColored(UiKit.Yellow, "held");
-                UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: omitted in your listing until they join, then theirs.");
+                UiKit.Tooltip($"Held for {held.Describe()} of your party, whoever plays these jobs: {(d.Planned ? "nobody can register for it" : "omitted in your listing until they join, then theirs")}.");
             }
 
             ImGui.TableNextColumn();
@@ -675,6 +737,18 @@ internal sealed class OpenRecruitmentWindow : Window
 
             UiKit.Tooltip(jobs.Count == 0 ? "Pick at least one job." : !picking.Changes ? "Nothing changed yet." : null);
             ImGui.SameLine();
+            if (d.Planned && d.HolderOf(index) != null)
+            {
+                if (ImGui.Button("Open to anyone"))
+                {
+                    d.OpenSeat(index);
+                    ImGui.CloseCurrentPopup();
+                }
+
+                UiKit.Tooltip("Stops holding it: anyone can register for it.");
+                ImGui.SameLine();
+            }
+
             if (ImGui.Button("Cancel"))
             {
                 ImGui.CloseCurrentPopup();
@@ -689,7 +763,7 @@ internal sealed class OpenRecruitmentWindow : Window
     /// <summary>For a listing that leaves standard seats out: whether to hold them for the rest of the party, asked before opening.</summary>
     private static void DrawHoldQuestion(RecruitmentDraft d)
     {
-        if (d.HeldSlots.Count == 0)
+        if (d.Planned || d.HeldSlots.Count == 0)
         {
             return;
         }
@@ -716,13 +790,14 @@ internal sealed class OpenRecruitmentWindow : Window
     private void DrawHoldFor(RecruitmentDraft d)
     {
         var status = this.session.GetSnapshot().Parties;
+        var nobody = d.Planned ? "nobody yet" : "whoever plays their jobs";
         Label("Hold for");
         ImGui.SetNextItemWidth(260 * UiKit.Scale);
-        using (var combo = ImRaii.Combo("##holdfor", d.SavedParty?.Name ?? "whoever plays their jobs"))
+        using (var combo = ImRaii.Combo("##holdfor", d.SavedParty?.Name ?? nobody))
         {
             if (combo.Success)
             {
-                if (ImGui.Selectable("whoever plays their jobs", d.SavedParty == null))
+                if (ImGui.Selectable(nobody, d.SavedParty == null))
                 {
                     d.HoldFor(null);
                 }
@@ -770,17 +845,22 @@ internal sealed class OpenRecruitmentWindow : Window
 
         if (d.SavedParty is not { } saved)
         {
+            if (d.Planned)
+            {
+                UiText.Wrapped(UiKit.Grey, "Anyone can register for a seat you don't hold. Pick a saved party, or who each seat is for below.");
+            }
+
             return;
         }
 
-        if (d.SavedPartyInParty.Count > 0)
+        if (!d.Planned && d.SavedPartyInParty.Count > 0)
         {
             UiText.Wrapped(UiKit.Grey, "In the party already: " + string.Join(", ", d.SavedPartyInParty.Select(m => m.Describe())) + ".");
         }
 
         if (d.SavedPartyToHold.Count == 0)
         {
-            UiText.Wrapped(UiKit.Grey, $"Everyone in {saved.Name} is in the party already: the seats are held for whoever plays their jobs.");
+            UiText.Wrapped(UiKit.Grey, d.Planned ? $"{saved.Name} has nobody but you in it." : $"Everyone in {saved.Name} is in the party already: the seats are held for whoever plays their jobs.");
             return;
         }
 
@@ -817,6 +897,29 @@ internal sealed class OpenRecruitmentWindow : Window
         }
     }
 
+    /// <summary>For a planned one: whether to ask those seats are held for before anyone else sees it.</summary>
+    private void DrawAskFirst(RecruitmentDraft d)
+    {
+        var snapshot = this.session.GetSnapshot();
+        var whyNot = !snapshot.Me.Supports(ApiVersions.AskFirst)
+            ? snapshot.MeBusy ? "Checking what pfsear.ch supports…"
+            : snapshot.Me == null ? "Couldn't check whether pfsear.ch supports this. Test the connection in Settings."
+            : "pfsear.ch doesn't support this from the plugin yet."
+            : d.HasAnyoneToAsk ? null : "Hold a seat for someone first: they're who you'd ask.";
+        var askFirst = d.AskFirst;
+        // Ticked already, it can always be unticked.
+        using (ImRaii.Disabled(whyNot != null && !askFirst))
+        {
+            if (ImGui.Checkbox("Ask the party first", ref askFirst))
+            {
+                d.AskFirst = askFirst;
+            }
+        }
+
+        UiKit.Tooltip(whyNot ?? "Each says whether they can make it, and you open it to everyone when you're ready.\n"
+                                + "Until then it isn't listed for others, but anyone with its link can see it.");
+    }
+
     /// <summary>Whether the character you'd lead it with is one of yours on pfsear.ch.</summary>
     private void DrawOwnCharacter(RecruitmentDraft d, SessionSnapshot snapshot)
     {
@@ -842,7 +945,8 @@ internal sealed class OpenRecruitmentWindow : Window
     }
 
     /// <summary>Drafts it again with the other leader, keeping the title, notes, earliest start and duration given.</summary>
-    private void Redraft(RecruitmentDraft current, bool leadYourself)
+    /// <param name="later">Whether it's for later now; as it was when null.</param>
+    private void Redraft(RecruitmentDraft current, bool leadYourself, bool? later = null)
     {
         if (this.draftFactory.Build(out var error, leadYourself, this.picks) is not { } redrafted)
         {
@@ -850,11 +954,17 @@ internal sealed class OpenRecruitmentWindow : Window
             return;
         }
 
+        if (later ?? current.Planned)
+        {
+            redrafted = redrafted.ForLater();
+        }
+
         redrafted.Title = current.Title;
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
         redrafted.Duration = current.Duration;
         redrafted.Audience = current.Audience;
+        redrafted.AskFirst = current.AskFirst;
         redrafted.KeepHolders(current);
         redrafted.KeepPositions(current);
         this.draft = redrafted;
@@ -923,5 +1033,12 @@ internal sealed class OpenRecruitmentWindow : Window
                 ImGui.SetTooltip(string.Join("/", Positions.JobsOf(position)));
             }
         }
+    }
+
+    private enum StartChoice
+    {
+        Now,
+        NotBefore,
+        Later,
     }
 }

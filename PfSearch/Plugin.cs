@@ -187,7 +187,7 @@ public sealed class Plugin : IDalamudPlugin
         this.settingsWindow = new SettingsWindow(this.config, this.SaveConfig, this.session, panels, this.listingBrowser) { OpenDebug = this.debugWindow.Show };
         this.windowSystem.AddWindow(this.settingsWindow);
         this.mainWindow.OpenSettings = this.settingsWindow.Show;
-        var recruitmentsWindow = new RecruitmentsWindow(this.config, this.session, () =>
+        var recruitmentsWindow = new RecruitmentsWindow(this.config, this.session, panels, () =>
         {
             this.mainWindow.IsOpen = true;
             this.mainWindow.BringToFront();

@@ -241,15 +241,22 @@ internal sealed class MainWindow : Window
         if (this.session.OtherCharacter(recruitment) == null && !this.session.IsForParty(recruitment))
         {
             ImGui.SameLine();
-            using (ImRaii.Disabled(snapshot.Acting || this.session.GetSnapshot().Acting))
+            if (!recruitment.Live)
             {
-                if (ImGui.Button("Use for my party"))
-                {
-                    this.session.UseForParty(recruitment.Id);
-                }
+                this.Panels.DrawStartButton(recruitment.Id, snapshot);
             }
+            else
+            {
+                using (ImRaii.Disabled(snapshot.Acting || this.session.GetSnapshot().Acting))
+                {
+                    if (ImGui.Button("Use for my party"))
+                    {
+                        this.session.UseForParty(recruitment.Id);
+                    }
+                }
 
-            UiKit.Tooltip("Your party now is for this recruitment: compare the two, and show it beside the Party Finder.");
+                UiKit.Tooltip("Your party now is for this recruitment: compare the two, and show it beside the Party Finder.");
+            }
         }
         else if (view == null && !this.session.LoggedIn)
         {
@@ -297,6 +304,11 @@ internal sealed class MainWindow : Window
         if (!snapshot.Close.Busy && snapshot.Close is { Failed: true, Message: { } closeError })
         {
             return (closeError, UiKit.Red);
+        }
+
+        if (snapshot.Recruitment is { Live: false } shown && snapshot.Start.ErrorFor(shown.Id) is { } startError)
+        {
+            return (startError, UiKit.Red);
         }
 
         var (listing, pfSearch) = this.Attention(view, snapshot);
@@ -662,16 +674,17 @@ internal sealed class MainWindow : Window
             });
         }
 
-        var pending = recruitment.Registrations.Count(r => r.IsPending);
-        UiKit.SectionStart("Pending registrations");
-        ImGui.SameLine();
-        UiKit.Chip(pending.ToString(), pending > 0 ? UiKit.Violet : UiKit.Grey);
-        if (!this.Panels.DrawAutoRefreshOff(recruitment))
+        if (recruitment.AskingParty)
         {
-            UiKit.SectionEnd();
+            this.Panels.DrawAsking(recruitment, snapshot);
         }
 
-        this.Panels.DrawRegistrations(recruitment, snapshot);
+        var pending = recruitment.Registrations.Count(r => r.IsPending);
+        // Nobody can register while the party is asked first.
+        if (!recruitment.AskingParty || pending > 0)
+        {
+            this.DrawPending(recruitment, pending, snapshot);
+        }
 
         // Below the applicants: it comes and goes with the party, and would move their buttons under the pointer.
         if (view != null)
@@ -686,6 +699,19 @@ internal sealed class MainWindow : Window
         this.Panels.DrawSlotsTable(recruitment, snapshot);
     }
 
+    private void DrawPending(Recruitment recruitment, int pending, SessionSnapshot snapshot)
+    {
+        UiKit.SectionStart("Pending registrations");
+        ImGui.SameLine();
+        UiKit.Chip(pending.ToString(), pending > 0 ? UiKit.Violet : UiKit.Grey);
+        if (!this.Panels.DrawAutoRefreshOff(recruitment))
+        {
+            UiKit.SectionEnd();
+        }
+
+        this.Panels.DrawRegistrations(recruitment, snapshot);
+    }
+
     /// <summary>The title and its status, when and where, who leads (when it isn't only you), and the password. The notes are on hover.</summary>
     private void DrawRecruitmentHeader(Recruitment recruitment, ListingView? view, SessionSnapshot snapshot)
     {
@@ -694,6 +720,19 @@ internal sealed class MainWindow : Window
         ImGui.SameLine();
         var (status, color) = closed ? ("Closed", UiKit.Red) : recruitment.Full ? ("Full", UiKit.Green) : ("Open", UiKit.Green);
         UiKit.Chip(status, color);
+        if (!closed && !recruitment.Live)
+        {
+            ImGui.SameLine(0, 4 * UiKit.Scale);
+            if (recruitment.IsWaitingToStart(DateTimeOffset.UtcNow))
+            {
+                UiKit.Chip("Waiting to start", UiKit.Orange, "Its start has come. Start it below once your party is up in the game.");
+            }
+            else
+            {
+                UiKit.Chip("Planned", UiKit.Grey, "Its party isn't up in the game yet.");
+            }
+        }
+
         if (recruitment.IsCoLeader)
         {
             ImGui.SameLine(0, 4 * UiKit.Scale);
@@ -719,7 +758,7 @@ internal sealed class MainWindow : Window
 
         if (recruitment.EarliestStart is { } earliest)
         {
-            details.Add(PlannedDuration.After($"won't start before {earliest.ToLocalTime():ddd d MMM HH:mm}", recruitment.Duration));
+            details.Add(PlannedDuration.After($"{(recruitment.Live ? "won't start before" : "planned for")} {earliest.ToLocalTime():ddd d MMM HH:mm}", recruitment.Duration));
         }
         else if (PlannedDuration.About(recruitment.Duration) is { } about)
         {

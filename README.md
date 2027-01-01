@@ -5,7 +5,7 @@ A Dalamud plugin for party leaders who fill their **Party Finder** listing throu
 On pfsear.ch, a leader whose listing is up opens a *recruitment*: a title, an optional duty, notes, earliest start and duration,
 and a party composition. Members reserve a spot by registering for a specific slot, and the leader accepts or declines
 them. A member leads or co-leads at most one open recruitment that's on now (like the game's one listing per character), and any
-number planned for later, with an earliest start still ahead. Each stays open until a leader closes it, or closes by itself 12 hours
+number planned for later. One is on now once the plugin says its party is up in the game, and planned until then, past its start too. Each stays open until a leader closes it, or closes by itself 12 hours
 after opening (or after its earliest start, if later).
 
 This plugin runs on the leader's game client and:
@@ -124,8 +124,17 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   window shows it, and everything you do here is about that one. Once it closes, the window is back to your party's.
   The compact panel, the notifications, `/pfsearch sync` and closing when the party fills up don't follow what you pick:
   they're always about the recruitment **your party is for**. That's the one your party's listing fills, else the one
-  that's on now. When yours are all planned for later, the panel lists the next three, each with **Use for this party**,
-  for a party you set up before the start; **Use for my party** in the main window does the same.
+  that's on now. When yours are all planned for later, the panel lists the next three, each with **Start with this party**,
+  which the main window has for a planned one too (`POST /api/plugin/recruitment/live`): it's on now from then on, before
+  its planned start as well. While another of yours is on, the button is off and says which. The plugin never starts one
+  by itself. One whose start has passed says **Waiting to start**.
+  While you **ask the party first**, **Asking the party** takes the place of the pending registrations (nobody else can
+  register yet): how many confirmed, are tentative, haven't answered or can't make it, and **Open to everyone**
+  (`POST /api/plugin/recruitment/open-to-everyone`), which lists it for the rest. The slots say each one's answer. The arrow
+  next to it answers for someone who told you themself (`POST /api/plugin/invitations/{id}/answer`), also after it's open to
+  everyone. Those who took their slot on pfsear.ch change it there.
+  **Plan from my listing**, under **Your recruitments**, plans another while one is on (see below), and **Plan another on
+  pfsear.ch** opens the website's form.
   With none open, it says so and offers **Open from my listing** (a preview here, filled in from the game; see below).
   While your party's listing can't be read, it says why and offers **Open on pfsear.ch** too: the website's empty form.
 - **Visibility**: the button by the password says who sees the recruitment on pfsear.ch, and changes it
@@ -159,7 +168,7 @@ title bar), and a debug window opened from there or with `/pfsearch debug`.
   [below](#when-someone-joins)) and notifies you.
 - **On another of your characters**: a recruitment for one of them isn't compared with the party of the one you're on.
   With your listing up, **Open one for …** drafts one for this character; opening that draft closes the other, and
-  nothing happens until then. One with an earliest start leaves the other open. A recruitment where the character you're
+  nothing happens until then. One planned for **Later** leaves the other open. A recruitment where the character you're
   on has a slot is compared as usual.
 - **Password**: the recruitment's password for a private listing (a number from 1000 to 9999), which you and your
   co-leaders always see, with **Copy** (to paste into Recruitment Criteria). **Generate** has pfsear.ch pick one; or
@@ -454,9 +463,19 @@ Nothing is sent to the game server, and nothing to pfsear.ch until you confirm.
   sheets. Each source carries a duty and a comment: the criteria and your own listing in `StoredRecruitmentInfo`;
   a received listing as its duty, duty type and description; a listing's details as a duty id and category, from
   which the duty type is inferred.
-- **Title** from the duty's name (or the comment's first line), **notes** from the comment, an optional **earliest
-  start** in your local time, and optionally **how long** you plan to play, from 1 h to 6 h to click. It only informs: it
+- **Title** from the duty's name (or the comment's first line), **notes** from the comment, the **start**, and optionally **how long** you plan to play, from 1 h to 6 h to click. It only informs: it
   never changes when the recruitment closes. You can edit all of them in the preview.
+- **Start**: **Now** or **Not before** a time, for a party that's up in the game, or **Later**, which plans the
+  recruitment for a time (all in your local time). A planned one isn't tied to the listing it was drafted from.
+  While one of yours is on, **Plan from my listing** in **Your recruitments** opens the same preview, with only **Later**
+  to pick. The one that's on stays your party's.
+- **One for later isn't about the party you have now**: with **Later** picked, only you are in it (you lead it, as a member
+  too), and its other seats are the standard setup's, whatever the listing has open or who's in the party. Each is open to
+  anyone until you hold it: for a saved party under **Hold for**, or one at a time with **Pick who…**. **Open to anyone**
+  in that popup lets go of it. For any other party size, the seats are the listing's.
+- **Ask the party first**, for one for later with a seat held for someone: pfsear.ch asks each whether they can make it, and
+  only they see it listed until you open it to everyone. Anyone with its link can see it meanwhile. It needs API version 3
+  of pfsear.ch; with an older one the box is off and says so.
 - **You**: your logged-in character, matched by name and home world against your claimed pfsear.ch characters. If it
   isn't claimed, the preview says so and links to pfsear.ch instead of sending.
 
@@ -849,7 +868,7 @@ Check, roughly in this order:
 48. **Another character's recruitment**: open a recruitment, then log in to another character: the main window and the
     panel should say who it's for, with no comparison, and without a listing why one can't be opened yet. With a listing
     up, **Open one for …** should show the draft. Cancel: the first should still be open. Again, and open it: the first
-    should close and the new one open. With **Not before** ticked, the first should stay open.
+    should close and the new one open. With **Later** picked, the first should stay open; with **Not before**, it should close.
 
 49. **Rows and listings**: open the Party Finder's list and press **Dump Party Finder rows** in the debug window: every
     row should say `match`, and its texts should be those on screen. Again scrolled halfway and to the end, on the
@@ -925,6 +944,13 @@ Check, roughly in this order:
     note and groups, and the game's menu doesn't. Save the note: the window closes and the badge is a page. The rest of the row still
     opens the game's menu, the list scrolls, and a badge under another plugin's window can't be clicked. Click another's badge with
     the window open: it moves there, and what you typed on the first is there when you click theirs again.
+69. **Starting a planned one**: with only planned recruitments and a party up, the panel should list them. Press **Start
+    with this party**: pfsear.ch should show it under Now, and the plugin should compare your party with it. With one on
+    now, show a planned one in the main window: the button should be off, its tooltip naming the one that's on.
+70. **Asking the party first**: plan one for **Later** with a saved party held for, and tick **Ask the party first**. pfsear.ch
+    should show it as asking the party, and not list it for others. Answer as one of them on the website: their slot says so in
+    the main window. Pick an answer for someone else with the arrow next to theirs, "can't make it" too: their slot opens. Press **Open
+    to everyone**: the section goes, the pending registrations are back, and it's listed.
 
 ## Troubleshooting
 

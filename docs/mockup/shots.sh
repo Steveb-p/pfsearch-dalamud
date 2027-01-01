@@ -23,6 +23,11 @@ recruitment 760,720
 registration-note 760,720
 recruitments 1340,720
 compact-planned 1340,640
+planned 760,720
+planned-waiting 760,720
+planned-blocked 760,720
+planned-asking 760,720
+planned-asking-answer 760,720
 history 1340,720
 history-empty 600,160
 history-loading 600,160
@@ -71,6 +76,10 @@ friend-list-edit 560,440
 friend-list-problem 520,440
 open-ask 760,710
 open-audience 760,868
+open-later 760,900
+open-planning 760,890
+recruitments-plan 760,480
+open-not-before 760,710
 open-replace 760,710
 open-job 760,910
 open-hold 1060,868

@@ -5,8 +5,8 @@ using PfSearch.Core.Jobs;
 
 namespace PfSearch.Core.Drafting;
 
-/// <summary>A slot to hold for the rest of a party, by job alone: a seat of the standard setup the listing leaves out.</summary>
-/// <param name="Standard">The standard position it stands for (MT … R2), to describe it; not sent as its position.</param>
+/// <summary>A slot to hold for the rest of a party: a seat of the standard setup the listing leaves out, or any seat of a planned one.</summary>
+/// <param name="Standard">The standard position it stands for (MT … R2), to describe it, or another key when it stands for none; not sent as its position.</param>
 /// <param name="Jobs">The position's jobs, in pfsear.ch order.</param>
 public sealed record HeldDraftSlot(string Standard, IReadOnlyList<string> Jobs)
 {
@@ -21,7 +21,8 @@ public sealed record HeldDraftSlot(string Standard, IReadOnlyList<string> Jobs)
         Positions.H2 => ("a shield healer", "shield healers"),
         Positions.M1 or Positions.M2 => ("a melee", "melee"),
         Positions.R1 => ("a physical ranged", "physical ranged"),
-        _ => ("a caster", "casters"),
+        Positions.R2 => ("a caster", "casters"),
+        _ => ("a seat", "seats"),
     };
 }
 

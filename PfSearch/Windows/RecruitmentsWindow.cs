@@ -18,14 +18,17 @@ internal sealed class RecruitmentsWindow : Window
 {
     private readonly Configuration config;
     private readonly PfSearchSession session;
+    private readonly RecruitmentPanels panels;
     private readonly Action openMainWindow;
     private string search = "";
+    private string? planError;
 
-    public RecruitmentsWindow(Configuration config, PfSearchSession session, Action openMainWindow)
+    public RecruitmentsWindow(Configuration config, PfSearchSession session, RecruitmentPanels panels, Action openMainWindow)
         : base("Your recruitments###TenebrisRecruitments")
     {
         this.config = config;
         this.session = session;
+        this.panels = panels;
         this.openMainWindow = openMainWindow;
         this.Size = new Vector2(560, 380);
         this.SizeCondition = ImGuiCond.FirstUseEver;
@@ -45,6 +48,7 @@ internal sealed class RecruitmentsWindow : Window
     public override void OnOpen()
     {
         this.search = "";
+        this.planError = null;
         this.session.CheckIfStale();
     }
 
@@ -60,7 +64,8 @@ internal sealed class RecruitmentsWindow : Window
         var all = shown.Recruitments;
         var found = PartyRecruitment.Search(all, this.search);
         this.DrawSearch();
-        var footer = ImGui.GetFrameHeightWithSpacing() + (ImGui.GetStyle().ItemSpacing.Y * 2) + 1;
+        var footer = ImGui.GetFrameHeightWithSpacing() + (ImGui.GetStyle().ItemSpacing.Y * 2) + 1
+                     + (this.planError is { } reason ? ImGui.CalcTextSize(reason, false, ImGui.GetContentRegionAvail().X).Y + ImGui.GetStyle().ItemSpacing.Y : 0);
         using (var body = ImRaii.Child("##body", new Vector2(0, -footer)))
         {
             if (body.Success)
@@ -70,16 +75,23 @@ internal sealed class RecruitmentsWindow : Window
         }
 
         ImGui.Separator();
+        if (this.planError is { } error)
+        {
+            UiText.Error(error);
+        }
+
         ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled(this.search.Length > 0 ? $"{found.Count} of {all.Count}" : "");
         UiKit.RightAligned("##plan", () =>
         {
+            this.panels.DrawPlanFromListing(ref this.planError);
+            ImGui.SameLine();
             if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ExternalLinkAlt, "Plan another on pfsear.ch"))
             {
                 Util.OpenLink(WebsiteLinks.NewRecruitment(this.config.GetWebsiteUrl()));
             }
 
-            UiKit.Tooltip("Opens the form on the website. Give it a start to plan it for later.");
+            UiKit.Tooltip("Opens the form on the website, to fill in yourself.");
         });
     }
 
@@ -165,7 +177,7 @@ internal sealed class RecruitmentsWindow : Window
             ImGui.TextUnformatted(recruitment.Title);
             ImGui.TextDisabled(recruitment.Duty?.Name ?? "No duty");
             ImGui.TableNextColumn();
-            using (ImRaii.PushColor(ImGuiCol.Text, recruitment.IsOn(now) ? UiKit.Green : UiKit.Grey))
+            using (ImRaii.PushColor(ImGuiCol.Text, recruitment.Live ? UiKit.Green : recruitment.IsWaitingToStart(now) ? UiKit.Orange : UiKit.Grey))
             {
                 ImGui.TextUnformatted(recruitment.Starts(now));
             }

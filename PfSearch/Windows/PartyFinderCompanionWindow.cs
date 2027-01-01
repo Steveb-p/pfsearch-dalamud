@@ -366,7 +366,7 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
         {
             if (table.Success)
             {
-                const string use = "Use for this party";
+                const string use = RecruitmentPanels.StartLabel;
                 ImGui.TableSetupColumn("recruitment", ImGuiTableColumnFlags.WidthFixed, 210 * UiKit.Scale);
                 ImGui.TableSetupColumn("use", ImGuiTableColumnFlags.WidthFixed, UiKit.ButtonWidth(use));
                 foreach (var recruitment in snapshot.Recruitments.Take(PlannedShown))
@@ -376,24 +376,22 @@ internal sealed class PartyFinderCompanionWindow : Window, IDisposable
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(recruitment.Title);
                     UiKit.Tooltip(recruitment.Describe());
-                    ImGui.TextDisabled(recruitment.Starts(DateTimeOffset.UtcNow));
+                    var now = DateTimeOffset.UtcNow;
+                    ImGui.TextColored(recruitment.IsWaitingToStart(now) ? UiKit.Orange : ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], recruitment.Starts(now));
                     if (PlannedDuration.About(recruitment.Duration) is { } about)
                     {
                         ImGui.TextDisabled(about);
                     }
 
                     ImGui.TableNextColumn();
-                    using (ImRaii.Disabled(snapshot.Acting))
-                    {
-                        if (ImGui.Button(use))
-                        {
-                            this.session.UseForParty(recruitment.Id);
-                        }
-                    }
-
-                    UiKit.Tooltip("Compares your party and its listing with this recruitment, before its start too.");
+                    this.panels.DrawStartButton(recruitment.Id, snapshot);
                 }
             }
+        }
+
+        if (snapshot.Start.Error is { } startError)
+        {
+            UiText.Error(startError);
         }
 
         if (snapshot.Recruitments.Count > PlannedShown)

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace PfSearch.Core.Drafting;
 
-/// <summary>Parses the leader's local "won't start before" input into a moment with its UTC offset.</summary>
+/// <summary>Parses the leader's local start, or "not before", input into a moment with its UTC offset.</summary>
 public static class EarliestStartInput
 {
     public const string Format = "yyyy-MM-dd HH:mm";
