@@ -165,7 +165,7 @@ internal sealed class RecruitmentsWindow : Window
             ImGui.TextUnformatted(recruitment.Title);
             ImGui.TextDisabled(recruitment.Duty?.Name ?? "No duty");
             ImGui.TableNextColumn();
-            using (ImRaii.PushColor(ImGuiCol.Text, recruitment.IsOn(now) ? UiKit.Green : UiKit.Grey))
+            using (ImRaii.PushColor(ImGuiCol.Text, recruitment.Live ? UiKit.Green : recruitment.IsWaitingToStart(now) ? UiKit.Orange : UiKit.Grey))
             {
                 ImGui.TextUnformatted(recruitment.Starts(now));
             }

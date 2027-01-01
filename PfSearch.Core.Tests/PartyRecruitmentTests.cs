@@ -21,7 +21,19 @@ public class PartyRecruitmentTests
 
     [Fact]
     public void ThePartysListingDecidesBetweenThem()
-        => Assert.Equal(Later.Id, Choose([On, Later with { ListingId = Listing }], On.Id, listingId: Listing));
+        => Assert.Equal(Later.Id, Choose([On, Later with { Live = true, ListingId = Listing }], On.Id, listingId: Listing));
+
+    [Fact]
+    public void AListingRecordedForAPlannedOneDoesNot()
+        => Assert.Null(Choose([On, Later with { ListingId = Listing }], On.Id, listingId: Listing));
+
+    [Fact]
+    public void AnotherLiveOneIsInTheWayOfStartingAPlannedOne()
+    {
+        Assert.Equal(On, PartyRecruitment.InTheWayOf(Later.Id, [Latest, On, Later]));
+        Assert.Null(PartyRecruitment.InTheWayOf(Later.Id, [Later, Latest]));
+        Assert.Null(PartyRecruitment.InTheWayOf(On.Id, [On, Later]));
+    }
 
     [Fact]
     public void AnotherListingDoesNot()
@@ -53,8 +65,8 @@ public class PartyRecruitmentTests
         => Assert.Equal(found, PartyRecruitment.Search([On, Later with { Duty = new Duty { Name = "Futures Rewritten (Ultimate)" } }, Latest], search).Count);
 
     private static Guid? Choose(IReadOnlyList<LedRecruitment> led, Guid current, Guid? chosen = null, string? listingId = null)
-        => PartyRecruitment.Choose(led, current, chosen, listingId, Now);
+        => PartyRecruitment.Choose(led, current, chosen, listingId);
 
     private static LedRecruitment Led(string title, int? inDays)
-        => new() { Id = Guid.NewGuid(), Title = title, EarliestStart = inDays is { } days ? Now.AddDays(days) : null };
+        => new() { Id = Guid.NewGuid(), Title = title, Live = inDays == null, EarliestStart = inDays is { } days ? Now.AddDays(days) : null };
 }

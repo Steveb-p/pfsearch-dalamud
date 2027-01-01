@@ -14,9 +14,9 @@ public class LedRecruitmentsTests
     {
         var handler = new StubHandler().Respond(HttpStatusCode.OK, """
             { "recruitments": [
-              { "id": "0198c0de-0000-7000-8000-000000000001", "title": "On now", "duty": null, "earliestStart": null, "duration": null, "started": true, "yourRole": "leader", "slots": 8, "taken": 5, "pending": 2, "listingId": "9000000000000000001" },
+              { "id": "0198c0de-0000-7000-8000-000000000001", "title": "On now", "duty": null, "earliestStart": null, "duration": null, "live": true, "yourRole": "leader", "slots": 8, "taken": 5, "pending": 2, "listingId": "9000000000000000001" },
               { "id": "0198c0de-0000-7000-8000-000000000002", "title": "Later", "duty": { "id": 5, "externalId": 1006, "name": "Futures Rewritten (Ultimate)" },
-                "earliestStart": "2026-12-25T18:00:00+00:00", "duration": 150, "started": false, "yourRole": "coLeader", "slots": 8, "taken": 1, "pending": 0, "listingId": null }
+                "earliestStart": "2026-12-25T18:00:00+00:00", "duration": 150, "live": false, "yourRole": "coLeader", "slots": 8, "taken": 1, "pending": 0, "listingId": null }
             ] }
             """);
 
@@ -24,8 +24,10 @@ public class LedRecruitmentsTests
 
         Assert.Equal("https://pfsearch.example.com/api/plugin/recruitments", Assert.Single(handler.Requests).RequestUri!.ToString());
         Assert.Equal(["On now", "Later"], led.Select(r => r.Title));
-        Assert.Equal([true, false], led.Select(r => r.HasStarted(Now)));
-        Assert.True(led[1].HasStarted(Now.AddDays(1)));
+        Assert.Equal([true, false], led.Select(r => r.Live));
+        Assert.Equal("On now", led[0].Starts(Now));
+        Assert.Equal($"{led[1].EarliestStart!.Value.ToLocalTime():ddd d MMM HH:mm}", led[1].Starts(Now));
+        Assert.Equal("Waiting to start", led[1].Starts(Now.AddDays(1)));
         Assert.Equal([null, 150], led.Select(r => r.Duration));
         Assert.Equal([2, 0], led.Select(r => r.Pending));
         Assert.Equal(["9000000000000000001", null], led.Select(r => r.ListingId));
@@ -64,11 +66,43 @@ public class LedRecruitmentsTests
     }
 
     [Fact]
-    public void ARecruitmentIsOnOnceItsStartHasComeOrItFillsAListing()
+    public void OnlyAPlannedOneWaitsOnceItsStartHasCome()
     {
-        Assert.True(new Recruitment().IsOn(Now));
-        Assert.True(new Recruitment { EarliestStart = Now }.IsOn(Now));
-        Assert.False(new Recruitment { EarliestStart = Now.AddHours(1) }.IsOn(Now));
-        Assert.True(new Recruitment { EarliestStart = Now.AddHours(1), ListingId = "9000000000000000001" }.IsOn(Now));
+        Assert.True(new Recruitment { EarliestStart = Now }.IsWaitingToStart(Now));
+        Assert.False(new Recruitment { EarliestStart = Now.AddHours(1) }.IsWaitingToStart(Now));
+        Assert.False(new Recruitment { EarliestStart = Now, Live = true }.IsWaitingToStart(Now));
+        Assert.False(new Recruitment { Live = true }.IsWaitingToStart(Now));
     }
+
+    [Fact]
+    public async Task StartingAPlannedOnePostsWithoutABodyAndReturnsIt()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, ApiClientTests.RecruitmentJson, TestData.ETag(21));
+
+        var result = await Start(handler);
+
+        Assert.Equal(TestData.RecruitmentId, result.Fresh?.Recruitment.Id);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal($"https://pfsearch.example.com/api/plugin/recruitment/live?recruitment={TestData.RecruitmentId}", request.RequestUri!.ToString());
+        Assert.Equal("", handler.Bodies[0].Body);
+    }
+
+    [Fact]
+    public async Task StartingAClosedOneFindsNone()
+        => Assert.Equal(RecruitmentFetchKind.NoneOpen, (await Start(new StubHandler().Respond(HttpStatusCode.NoContent))).Kind);
+
+    [Fact]
+    public async Task StartingOneWhileAnotherIsOnSaysWhyNot()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.Conflict, """{ "error": "You already lead or co-lead a recruitment that's on now." }""");
+
+        var refused = await Assert.ThrowsAsync<PfSearchApiException>(() => Start(handler));
+
+        Assert.Equal(PfSearchErrorKind.Conflict, refused.Kind);
+        Assert.Contains("You already lead or co-lead a recruitment that's on now.", refused.Message);
+    }
+
+    private static Task<RecruitmentFetchResult> Start(StubHandler handler)
+        => new PfSearchApiClient(handler, "test").StartRecruitmentAsync(new PfSearchConnection("https://pfsearch.example.com", "secret-token"), TestData.RecruitmentId, CancellationToken.None);
 }

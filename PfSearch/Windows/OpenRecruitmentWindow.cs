@@ -38,7 +38,7 @@ internal sealed class OpenRecruitmentWindow : Window
     // Who the seat whose popup is open is about to be held for.
     private HoldDraft? holdDraft;
     private string? redraftError;
-    private bool hasEarliestStart;
+    private StartChoice startChoice;
     private string earliestStartText = "";
     private bool openAnother;
     // Whether opening it turns auto-refresh on, asked while that's off.
@@ -73,7 +73,7 @@ internal sealed class OpenRecruitmentWindow : Window
         this.draft = newDraft;
         this.picks.Clear();
         this.redraftError = null;
-        this.hasEarliestStart = false;
+        this.startChoice = StartChoice.Now;
         this.earliestStartText = EarliestStartInput.Suggest(DateTimeOffset.Now, TimeZoneInfo.Local);
         this.openAnother = false;
         this.keepChecking = true;
@@ -133,16 +133,16 @@ internal sealed class OpenRecruitmentWindow : Window
         var now = DateTimeOffset.Now;
         var characters = snapshot.Me?.Characters;
         var problems = d.Problems(now, characters).ToList();
-        if (this.hasEarliestStart && !EarliestStartInput.TryParse(this.earliestStartText, TimeZoneInfo.Local, out _, out _))
+        if (this.startChoice == StartChoice.NotBefore && !EarliestStartInput.TryParse(this.earliestStartText, TimeZoneInfo.Local, out _, out _))
         {
-            problems.Add("Fix the earliest start, or untick it.");
+            problems.Add("Fix the time it won't start before, or pick another start.");
         }
 
         var lookup = snapshot.Lookup.Owner == ListingOwnerOf(d) ? snapshot.Lookup : ListingLookup.Idle;
         var existing = lookup.Found?.Recruitments ?? [];
         var drafting = existing.Count == 0 || this.openAnother;
         var replaced = this.Replaced(d, snapshot);
-        var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : "Open recruitment";
+        var openLabel = replaced is { } left ? $"Close {left.Owner.FirstName}'s and open this" : d.Planned ? "Plan recruitment" : "Open recruitment";
         var footer = drafting ? FooterMessages(d, problems, snapshot) : [];
         if (drafting && replaced is { } old)
         {
@@ -208,9 +208,19 @@ internal sealed class OpenRecruitmentWindow : Window
         }
     }
 
+    private void DrawStartChoice(string label, StartChoice choice, string tooltip)
+    {
+        if (ImGui.RadioButton(label, this.startChoice == choice))
+        {
+            this.startChoice = choice;
+        }
+
+        UiKit.Tooltip(tooltip);
+    }
+
     /// <summary>The recruitment left from another of the player's characters, which opening this one closes; not when this one is planned for later.</summary>
     private (Recruitment Recruitment, CharacterName Owner)? Replaced(RecruitmentDraft d, SessionSnapshot snapshot)
-        => d.EarliestStart == null && snapshot.Recruitment is { } open && open.IsOn(DateTimeOffset.UtcNow) && !open.IsClosedAt(DateTimeOffset.UtcNow) && this.session.OtherCharacter(open) is { } characters
+        => !d.Planned && snapshot.Recruitment is { Live: true } open && !open.IsClosedAt(DateTimeOffset.UtcNow) && this.session.OtherCharacter(open) is { } characters
             ? (open, characters.Owner)
             : null;
 
@@ -298,7 +308,7 @@ internal sealed class OpenRecruitmentWindow : Window
         var details = $"{recruitment.Taken} of {recruitment.Slots} slots taken · opened {UiText.Ago(recruitment.OpenedAt)}";
         if (recruitment.EarliestStart is { } earliest)
         {
-            details += " · " + PlannedDuration.After($"not before {earliest.ToLocalTime():HH:mm}", recruitment.Duration);
+            details += " · " + PlannedDuration.After(recruitment.Live ? $"not before {earliest.ToLocalTime():HH:mm}" : $"planned for {earliest.ToLocalTime():ddd d MMM HH:mm}", recruitment.Duration);
         }
         else if (PlannedDuration.About(recruitment.Duration) is { } about)
         {
@@ -461,8 +471,13 @@ internal sealed class OpenRecruitmentWindow : Window
         }
 
         Label("Start");
-        ImGui.Checkbox("Not before", ref this.hasEarliestStart);
-        if (this.hasEarliestStart)
+        this.DrawStartChoice("Now", StartChoice.Now, "Your party is up in the game, and starts once it's full.");
+        ImGui.SameLine();
+        this.DrawStartChoice("Not before", StartChoice.NotBefore, "Your party is up in the game, but can't start right away: someone is only free later, say.");
+        ImGui.SameLine();
+        this.DrawStartChoice("Later", StartChoice.Later, "Plans it: members reserve their spots ahead, and you start it from the plugin once the party is up.");
+        d.Planned = this.startChoice == StartChoice.Later;
+        if (this.startChoice != StartChoice.Now)
         {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(150 * UiKit.Scale);
@@ -482,8 +497,6 @@ internal sealed class OpenRecruitmentWindow : Window
         else
         {
             d.EarliestStart = null;
-            ImGui.SameLine();
-            ImGui.TextDisabled("any time");
         }
 
         Label("How long");
@@ -853,6 +866,7 @@ internal sealed class OpenRecruitmentWindow : Window
         redrafted.Title = current.Title;
         redrafted.Notes = current.Notes;
         redrafted.EarliestStart = current.EarliestStart;
+        redrafted.Planned = current.Planned;
         redrafted.Duration = current.Duration;
         redrafted.Audience = current.Audience;
         redrafted.KeepHolders(current);
@@ -923,5 +937,12 @@ internal sealed class OpenRecruitmentWindow : Window
                 ImGui.SetTooltip(string.Join("/", Positions.JobsOf(position)));
             }
         }
+    }
+
+    private enum StartChoice
+    {
+        Now,
+        NotBefore,
+        Later,
     }
 }

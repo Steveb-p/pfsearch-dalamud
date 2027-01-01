@@ -390,6 +390,9 @@ public sealed class RecruitmentDraft
     /// <summary>The party won't start before this. Must be in the future when sent.</summary>
     public DateTimeOffset? EarliestStart { get; set; }
 
+    /// <summary>For a party that isn't up in the game yet, which starts at <see cref="EarliestStart"/>.</summary>
+    public bool Planned { get; set; }
+
     /// <summary>How long the party plans to play, in minutes, or null when the leader doesn't say.</summary>
     public int? Duration { get; set; }
 
@@ -445,7 +448,12 @@ public sealed class RecruitmentDraft
 
         if (this.EarliestStart is { } earliest && earliest <= now)
         {
-            problems.Add("The earliest start has to be in the future.");
+            problems.Add("The start has to be in the future.");
+        }
+
+        if (this.Planned && this.EarliestStart == null)
+        {
+            problems.Add("Say when it starts.");
         }
 
         return problems;
@@ -467,6 +475,7 @@ public sealed class RecruitmentDraft
             DutyExternalId = this.Duty.ContentFinderConditionId,
             Notes = notes.Length == 0 ? null : notes,
             EarliestStart = this.EarliestStart,
+            Live = !this.Planned,
             Duration = this.Duration,
             Audience = this.Audience.Private ? this.Audience.ToRequest() : null,
             LeaderCharacterId = this.LedByPartyLeader ? null : this.FindLeaderCharacter(claimedCharacters!)!.Id,
@@ -476,7 +485,7 @@ public sealed class RecruitmentDraft
             LeaderJob = this.LeaderJob!,
             Occupants = this.Occupants.Select((o, i) => OccupantRequest.Of(o, this.OccupantLabel(i))).ToList(),
             ListingOwner = new CharacterName(this.ListingOwner.Name, this.ListingOwner.World),
-            ListingId = ListingIds.Format(this.ListingId),
+            ListingId = this.Planned ? null : ListingIds.Format(this.ListingId),
         };
     }
 

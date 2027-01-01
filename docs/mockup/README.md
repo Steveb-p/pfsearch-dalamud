@@ -10,7 +10,10 @@ Screenshots of the plugin's windows drawn outside the game:
   tooltip shown).
 - `history-loading.png`, `history-empty.png`, `history-failed.png`: that window while it loads, with nothing recorded yet,
   and when loading failed.
-- `compact-planned.png`: the compact panel while your recruitments are all planned for later.
+- `compact-planned.png`: the compact panel while your recruitments are all planned, to start one with the party you're in.
+- `planned.png`, `planned-waiting.png`: the main window with a planned recruitment, before its start and once it has
+  passed, with the button that starts it (its tooltip shown).
+- `planned-blocked.png`: that button while another recruitment is on now, and why it's off.
 - `attention.png`: the main window while the listing differs from the recruitment and pfsear.ch is behind the game, each with
   the buttons that fix it.
 - `either-way.png`: the same while only the listing and the recruitment differ, to change either one.
@@ -55,6 +58,7 @@ Screenshots of the plugin's windows drawn outside the game:
 - `open-ask.png`: opening a recruitment from a listing that leaves standard seats out, before answering whether to
   hold them.
 - `open-audience.png`: picking who sees it before it's opened.
+- `open-later.png`, `open-not-before.png`: planning it for later, and opening it for a party that can't start right away.
 - `open-replace.png`: the same on another character than your recruitment is for, which opening this one closes.
 - `open-hold.png`: the same, holding them, with the answer's tooltip, and how long the party plays picked.
 - `open-pick.png`: the same, picking who one of the seats is held for, from its **Pick who…** button.

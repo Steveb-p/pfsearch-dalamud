@@ -273,6 +273,19 @@ public sealed partial class PfSearchApiClient : IDisposable
         return await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// <c>POST /api/plugin/recruitment/live</c>: starts a planned one, its party being up in the game.
+    /// <see cref="RecruitmentFetchKind.Fresh"/> on 200, <see cref="RecruitmentFetchKind.NoneOpen"/> on 204; 409 when
+    /// one of its leaders has another live one.
+    /// </summary>
+    public async Task<RecruitmentFetchResult> StartRecruitmentAsync(PfSearchConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
+    {
+        using var response = await this.SendAsync(connection, HttpMethod.Post, RecruitmentPath("/live", recruitmentId), null, null, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? RecruitmentFetchResult.None
+            : new RecruitmentFetchResult(RecruitmentFetchKind.Fresh, await ReadRecruitmentAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
     /// <summary><c>GET /api/plugin/recruitments/{id}/history</c>: what was done in it, as much of it as the token owner may see, the latest first.</summary>
     public async Task<RecruitmentHistory> GetHistoryAsync(PfSearchConnection connection, Guid recruitmentId, CancellationToken cancellationToken)
     {

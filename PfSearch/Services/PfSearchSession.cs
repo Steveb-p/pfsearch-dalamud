@@ -80,6 +80,14 @@ internal sealed record JoinStatus(Guid? RecruitmentId, bool Busy, bool Succeeded
     public static JoinStatus Idle { get; } = new(null, false, false, null);
 }
 
+/// <summary>Where starting a planned recruitment with the party stands.</summary>
+internal sealed record StartStatus(Guid? RecruitmentId, bool Busy, string? Error)
+{
+    public static StartStatus Idle { get; } = new(null, false, null);
+
+    public string? ErrorFor(Guid id) => this.RecruitmentId == id ? this.Error : null;
+}
+
 /// <summary>Everything the window shows about pfsear.ch, captured at one moment.</summary>
 /// <param name="Live">Changes are heard of as they happen.</param>
 /// <param name="Refreshing">A check somebody asked for is under way.</param>
@@ -110,6 +118,7 @@ internal sealed record SessionSnapshot(
     ActionStatus Slots,
     ActionStatus Close,
     ActionStatus Reopen,
+    StartStatus Start,
     bool TokenRejected,
     ListingLookup Lookup,
     JoinStatus Join,
@@ -118,7 +127,7 @@ internal sealed record SessionSnapshot(
 {
     /// <summary>Something is being sent about the recruitment shown.</summary>
     public bool Acting => this.Deciding.Count > 0 || this.Sync.Busy || this.Password.Busy || this.Audience.Busy || this.CallIn.Busy || this.Labels.Busy
-                          || this.Job.Busy || this.Held.Busy || this.Slots.Busy || this.Close.Busy;
+                          || this.Job.Busy || this.Held.Busy || this.Slots.Busy || this.Close.Busy || this.Start.Busy;
 }
 
 /// <summary>
@@ -152,6 +161,7 @@ internal sealed class PfSearchSession : IDisposable
     private IReadOnlyList<LedRecruitment> recruitments = [];
     private IReadOnlyList<ReopenableRecruitment> reopenable = [];
     private ActionStatus reopen = ActionStatus.Idle;
+    private StartStatus start = StartStatus.Idle;
     // The recruitment the leader said their party is for, before its start or listing says so.
     private Guid? chosenForParty;
     private bool loggedIn;
@@ -248,6 +258,7 @@ internal sealed class PfSearchSession : IDisposable
                 Recruitments = shared.Recruitments,
                 Reopenable = shared.Reopenable,
                 Reopen = shared.Reopen,
+                Start = shared.Start,
                 Create = shared.Create,
                 Lookup = shared.Lookup,
                 Join = shared.Join,
@@ -266,7 +277,7 @@ internal sealed class PfSearchSession : IDisposable
                 this.state, this.recruitment, this.recruitments, this.reopenable, this.error,
                 this.poller.LastSuccessAt, this.poller.NextPollAt, isLive,
                 this.poller.IsRefreshing, new Dictionary<int, bool>(this.deciding), this.actionError, this.create, this.sync, this.password, this.audience, this.callIn, this.labels, this.job,
-                this.held, this.slots, this.close, this.reopen, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
+                this.held, this.slots, this.close, this.reopen, this.start, this.tokenRejected, this.lookup, this.join, this.parties, this.partyManagement);
         }
     }
 
@@ -279,7 +290,7 @@ internal sealed class PfSearchSession : IDisposable
         }
     }
 
-    /// <summary>The recruitment is the party's: it's the one followed, and on now or the one the leader said the party is for.</summary>
+    /// <summary>The recruitment is the party's: it's the one followed, and live.</summary>
     public bool IsForParty(Recruitment candidate)
     {
         lock (this.gate)
@@ -338,7 +349,7 @@ internal sealed class PfSearchSession : IDisposable
 
     /// <summary>Caller holds the lock.</summary>
     private bool IsFollowedForParty(Recruitment candidate)
-        => this.recruitment?.Id == candidate.Id && (this.chosenForParty == candidate.Id || candidate.IsOn(DateTimeOffset.UtcNow));
+        => this.recruitment?.Id == candidate.Id && candidate.Live;
 
     /// <summary>Caller holds the lock.</summary>
     private CharacterName? OtherCharacterOf(Recruitment candidate)
@@ -376,6 +387,7 @@ internal sealed class PfSearchSession : IDisposable
             this.error = null;
             this.actionError = null;
             this.tokenRejected = false;
+            this.start = StartStatus.Idle;
             this.close = ActionStatus.Idle;
             this.held = ActionStatus.Idle;
             this.slots = ActionStatus.Idle;
@@ -421,7 +433,7 @@ internal sealed class PfSearchSession : IDisposable
     /// <summary>The main window is back to the party's recruitment.</summary>
     public void ShowPartys() => this.Picked?.Unpick();
 
-    /// <summary>The leader says their party is for this recruitment, one planned for later say.</summary>
+    /// <summary>The leader says their party is for this live recruitment, out of several.</summary>
     public void UseForParty(Guid id)
     {
         bool switches;
@@ -447,7 +459,7 @@ internal sealed class PfSearchSession : IDisposable
         lock (this.gate)
         {
             wanted = this.state == RecruitmentState.Open
-                ? PartyRecruitment.Choose(this.recruitments, this.recruitment?.Id, this.chosenForParty, listingId, DateTimeOffset.UtcNow)
+                ? PartyRecruitment.Choose(this.recruitments, this.recruitment?.Id, this.chosenForParty, listingId)
                 : null;
         }
 
@@ -557,7 +569,7 @@ internal sealed class PfSearchSession : IDisposable
     private void Follow(RecruitmentWithETag fresh)
     {
         // One for later leaves the party's own alone.
-        if (this.Picked != null && !fresh.Recruitment.IsOn(DateTimeOffset.UtcNow) && this.GetPartyRecruitment().State == RecruitmentState.Open)
+        if (this.Picked != null && !fresh.Recruitment.Live && this.GetPartyRecruitment().State == RecruitmentState.Open)
         {
             this.Picked.Take(fresh);
         }
@@ -765,6 +777,70 @@ internal sealed class PfSearchSession : IDisposable
             lock (this.gate)
             {
                 this.reopen = outcome;
+            }
+        });
+    }
+
+    /// <summary><c>POST /api/plugin/recruitment/live</c>, on the leader's click: their party is for this planned one, and up in the game.</summary>
+    public void StartRecruitment(Guid id)
+    {
+        if (this.party != null)
+        {
+            this.party.StartRecruitment(id);
+            return;
+        }
+
+        lock (this.gate)
+        {
+            if (this.start.Busy)
+            {
+                return;
+            }
+
+            this.start = new StartStatus(id, true, null);
+        }
+
+        var connection = this.config.GetConnection();
+        _ = Task.Run(async () =>
+        {
+            var outcome = StartStatus.Idle;
+            try
+            {
+                var result = await this.api.StartRecruitmentAsync(connection, id, this.cts.Token).ConfigureAwait(false);
+                if (result.Fresh is { } fresh)
+                {
+                    lock (this.gate)
+                    {
+                        this.chosenForParty = id;
+                    }
+
+                    this.Follow(fresh);
+                    this.log.Information($"Started recruitment {id} \"{fresh.Recruitment.Title}\".");
+                }
+                else
+                {
+                    outcome = new StartStatus(id, false, "This recruitment is closed.");
+                    this.LoadRecruitments();
+                }
+            }
+            catch (PfSearchApiException e)
+            {
+                outcome = new StartStatus(id, false, e.Message);
+                this.LoadRecruitments();
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                this.log.Error(e, "Starting a recruitment failed unexpectedly");
+                outcome = new StartStatus(id, false, $"Unexpected error: {e.Message}");
+            }
+
+            lock (this.gate)
+            {
+                this.start = outcome;
             }
         });
     }

@@ -1458,12 +1458,33 @@ internal sealed class RecruitmentPanels(
         }
     }
 
+    // ---- A planned recruitment -------------------------------------------------------------------------------------
+
+    public const string StartLabel = "Start with this party";
+
+    /// <summary>Starts a planned recruitment with the party they're in; not while another of theirs is live.</summary>
+    public void DrawStartButton(Guid id, SessionSnapshot snapshot)
+    {
+        var other = PartyRecruitment.InTheWayOf(id, snapshot.Recruitments);
+        using (ImRaii.Disabled(other != null || snapshot.Acting))
+        {
+            if (ImGui.Button(snapshot.Start.Busy && snapshot.Start.RecruitmentId == id ? "Starting…" : StartLabel, new Vector2(UiKit.ButtonWidth(StartLabel), 0)))
+            {
+                session.StartRecruitment(id);
+            }
+        }
+
+        UiKit.Tooltip(other != null
+            ? $"\"{other.Title}\" is on now, and you can have one on at a time.\nClose it, or stop co-leading it, first."
+            : "For when this party is up in the game: it moves from Planned to Now on pfsear.ch,\nand the plugin keeps your party and its listing in line with it.");
+    }
+
     // ---- Another character's recruitment ---------------------------------------------------------------------------
 
     /// <summary>"This recruitment is for Adriana Fenwood, and you're on Clarissa Fenwood. Opening one for Clarissa closes it."</summary>
     public static void DrawOtherCharacter(Recruitment recruitment, (CharacterName Owner, CharacterName Current) characters)
         => UiText.Warning($"This recruitment is for {characters.Owner.Name}, and you're on {characters.Current.Name}."
-                          + (recruitment.IsOn(DateTimeOffset.UtcNow) ? $" Opening one for {characters.Current.FirstName} closes it." : ""));
+                          + (recruitment.Live ? $" Opening one for {characters.Current.FirstName} closes it." : ""));
 
     /// <summary>Open one for the character they're on, from their listing; its draft closes the other.</summary>
     public void DrawOpenForCharacter(CharacterName current)

@@ -9,12 +9,12 @@ public static class PartyRecruitment
 {
     /// <summary>
     /// The recruitment to follow for the party: the one the leader said it's for, else the one filling the party's
-    /// listing, else one that's on now. Null to stay with the current one.
+    /// listing, else the live one. Null to stay with the current one.
     /// </summary>
     /// <param name="current">The one followed now.</param>
     /// <param name="chosen">The one the leader said the party is for.</param>
     /// <param name="listingId">The game's id of the party's listing.</param>
-    public static Guid? Choose(IReadOnlyList<LedRecruitment> led, Guid? current, Guid? chosen, string? listingId, DateTimeOffset now)
+    public static Guid? Choose(IReadOnlyList<LedRecruitment> led, Guid? current, Guid? chosen, string? listingId)
     {
         var followed = led.FirstOrDefault(r => r.Id == current);
         if (followed == null)
@@ -23,10 +23,13 @@ public static class PartyRecruitment
         }
 
         var wanted = led.FirstOrDefault(r => r.Id == chosen)
-                     ?? (listingId == null ? null : led.FirstOrDefault(r => r.ListingId == listingId))
-                     ?? (followed.IsOn(now) ? followed : led.FirstOrDefault(r => r.IsOn(now)));
+                     ?? (listingId == null ? null : led.FirstOrDefault(r => r.Live && r.ListingId == listingId))
+                     ?? (followed.Live ? followed : led.FirstOrDefault(r => r.Live));
         return wanted == null || wanted.Id == current ? null : wanted.Id;
     }
+
+    /// <summary>The live one that keeps a planned one from starting: a member leads or co-leads one at a time.</summary>
+    public static LedRecruitment? InTheWayOf(Guid planned, IReadOnlyList<LedRecruitment> led) => led.FirstOrDefault(r => r.Live && r.Id != planned);
 
     /// <summary>
     /// The recruitment was for another of the token owner's characters than the one they're on, who has no part in it.

@@ -352,6 +352,7 @@ public class RecruitmentDraftTests
         Assert.Equal(1006, request.DutyExternalId); // the listing's own duty id, as in the contract's example
         Assert.Equal("Bring P3 strats from the raidplan.", request.Notes);
         Assert.Equal(draft.EarliestStart, request.EarliestStart);
+        Assert.True(request.Live); // up in the game, with "not before" too
         Assert.Equal(180, request.Duration);
         Assert.Equal(3, request.LeaderCharacterId);
         Assert.Equal(0, request.LeaderPosition);
@@ -364,6 +365,24 @@ public class RecruitmentDraftTests
         // An 8-seat listing: positions are guessed over the slots, then the occupants, but only H1/H2/R1/R2.
         Assert.Equal([null, null, null, null, "R2"], request.Slots.Select(s => s.Label));
         Assert.Equal([new OccupantRequest("Early Bird", "Lich", "SAM")], request.Occupants);
+    }
+
+    [Fact]
+    public void APlannedOneNeedsAStartAndLeavesTheListingOut()
+    {
+        var draft = RecruitmentDraftBuilder.Build(TypicalListing(), [new SeatedMember(Leader.Name, Leader.World, Leader.JobCode, Leader.ContentId, IsLocalPlayer: true), Member], Fru, listingId: 9000000000000000001);
+        draft.HoldRest = false;
+        draft.Planned = true;
+
+        Assert.Contains("Say when it starts.", draft.Problems(Now, Claimed));
+
+        draft.EarliestStart = Now.AddDays(1);
+
+        Assert.Empty(draft.Problems(Now, Claimed));
+        var request = draft.ToRequest(Now, Claimed);
+        Assert.False(request.Live);
+        Assert.Null(request.ListingId);
+        Assert.Equal(draft.EarliestStart, request.EarliestStart);
     }
 
     [Fact]
@@ -417,6 +436,6 @@ public class RecruitmentDraftTests
 
         Assert.Contains(problems, p => p.Contains("title is 101"));
         Assert.Contains(problems, p => p.Contains("notes are 2001"));
-        Assert.Contains("The earliest start has to be in the future.", problems);
+        Assert.Contains("The start has to be in the future.", problems);
     }
 }

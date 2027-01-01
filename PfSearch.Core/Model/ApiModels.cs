@@ -181,11 +181,14 @@ public sealed record Recruitment
     public Duty? Duty { get; init; }
     public string? Notes { get; init; }
 
-    /// <summary>The party won't start before this, if set.</summary>
+    /// <summary>When a planned one starts, or what a live one's party won't start before; null for a live one without.</summary>
     public DateTimeOffset? EarliestStart { get; init; }
 
     /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
     public int? Duration { get; init; }
+
+    /// <summary>Its party is up in the game, as the plugin said by opening or starting it. It's planned otherwise, past its start too.</summary>
+    public bool Live { get; init; }
 
     public string Status { get; init; } = "";
 
@@ -240,8 +243,8 @@ public sealed record Recruitment
     /// <summary>The token owner co-leads it (someone else organised it on pfsear.ch).</summary>
     public bool IsCoLeader => string.Equals(this.YourRole, RecruitmentRole.CoLeader, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>It's for a party forming now: its earliest start has passed, it has none, or it fills a listing already.</summary>
-    public bool IsOn(DateTimeOffset now) => this.EarliestStart is not { } start || start <= now || this.ListingId != null;
+    /// <summary>A planned one whose start has come, while nobody started it.</summary>
+    public bool IsWaitingToStart(DateTimeOffset now) => !this.Live && this.EarliestStart <= now;
 
     /// <summary>Closed as of the response: by the leader, or by itself.</summary>
     public bool IsClosed
@@ -296,13 +299,17 @@ public sealed record LedRecruitment
     /// <summary>The game's id of the listing it fills, when known.</summary>
     public string? ListingId { get; init; }
 
-    /// <summary>As <see cref="Recruitment.IsOn"/>.</summary>
-    public bool IsOn(DateTimeOffset now) => this.HasStarted(now) || this.ListingId != null;
+    /// <summary>As <see cref="Recruitment.Live"/>.</summary>
+    public bool Live { get; init; }
 
-    public bool HasStarted(DateTimeOffset now) => this.EarliestStart is not { } start || start <= now;
+    /// <summary>As <see cref="Recruitment.IsWaitingToStart"/>.</summary>
+    public bool IsWaitingToStart(DateTimeOffset now) => !this.Live && this.EarliestStart <= now;
 
-    /// <summary>"On now", or when it starts, in local time.</summary>
-    public string Starts(DateTimeOffset now) => this.IsOn(now) ? "On now" : $"{this.EarliestStart!.Value.ToLocalTime():ddd d MMM HH:mm}";
+    /// <summary>"On now", "Waiting to start", or when it starts, in local time.</summary>
+    public string Starts(DateTimeOffset now)
+        => this.Live ? "On now"
+            : this.IsWaitingToStart(now) ? "Waiting to start"
+            : $"{this.EarliestStart?.ToLocalTime():ddd d MMM HH:mm}";
 
     /// <summary>"FRU prog\nFutures Rewritten (Ultimate)\nYou co-lead it · 5 of 8 slots taken".</summary>
     public string Describe()
@@ -358,7 +365,11 @@ public sealed record CreateRecruitmentRequest
 
     public string? Notes { get; init; }
 
+    /// <summary>As <see cref="Recruitment.EarliestStart"/>; a planned one has to have it.</summary>
     public DateTimeOffset? EarliestStart { get; init; }
+
+    /// <summary>As <see cref="Recruitment.Live"/>.</summary>
+    public bool Live { get; init; } = true;
 
     /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
     public int? Duration { get; init; }
@@ -649,6 +660,9 @@ public sealed record ListingRecruitment
 
     /// <summary>How long the party plans to play, in minutes, if set (see <see cref="PlannedDuration"/>).</summary>
     public int? Duration { get; init; }
+
+    /// <summary>As <see cref="Recruitment.Live"/>.</summary>
+    public bool Live { get; init; }
 
     public DateTimeOffset OpenedAt { get; init; }
     public RecruitmentLeader Leader { get; init; } = new();
