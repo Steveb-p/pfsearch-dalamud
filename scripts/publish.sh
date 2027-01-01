@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Publishes a build of the plugin from this machine to a tenebris server, the way the Release workflow does from a
+# Publishes a build of the plugin from this machine to a pfsear.ch server, the way the Release workflow does from a
 # GitHub release. See the README's "Publishing from your machine".
 set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: scripts/publish.sh [--release VERSION] [--notes TEXT | --notes-file FILE] <tenebris URL>
+Usage: scripts/publish.sh [--release VERSION] [--notes TEXT | --notes-file FILE] <pfsear.ch URL>
 
-Builds the plugin and publishes it to the tenebris server at <tenebris URL> (https://test.pfsear.ch, say), with
+Builds the plugin and publishes it to the pfsear.ch server at <pfsear.ch URL> (https://test.pfsear.ch, say), with
 the release token in TENEBRIS_RELEASE_TOKEN.
 
 By default it's a testing build, for those who turned on pfsear.ch's testing builds in Dalamud: numbered after the
@@ -81,7 +81,7 @@ fi
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 echo "Building $version..." >&2
-dotnet build "$root/Tenebris/Tenebris.csproj" -c Release -nologo -v:q -p:Version="$assembly_version" -p:OutputPath="$out/bin/" >&2
+dotnet build "$root/PfSearch/PfSearch.csproj" -c Release -nologo -v:q -p:Version="$assembly_version" -p:OutputPath="$out/bin/" >&2
 zip=$out/bin/PfSearchCompanion/latest.zip
 [[ -f $zip ]] || die "the build made no $zip"
 unzip -p "$zip" PfSearchCompanion.json >"$out/manifest.json"

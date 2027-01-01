@@ -2,7 +2,7 @@ name: Release
 
 # Releases the plugin from a draft GitHub release tagged v<major.minor.patch>: builds that version from the draft's
 # target, attaches PfSearchCompanion-<version>.zip, and only then publishes the release, as GitHub locks a published one
-# when immutable releases are on. Then uploads the zip to every tenebris server set up for it, with the release's notes
+# when immutable releases are on. Then uploads the zip to every pfsear.ch server set up for it, with the release's notes
 # and the zip's PfSearchCompanion.json, for the plugin repository Dalamud installs it from. Run it again for a published
 # release to upload that one again, after editing its notes or setting a server up, say: it takes the zip attached to it
 # then, since servers refuse another build of a version they have.
@@ -92,16 +92,16 @@ jobs:
 
       - name: Build
         if: steps.release.outputs.draft == 'true'
-        run: dotnet build Tenebris.slnx -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }}.0
+        run: dotnet build PfSearch.slnx -c Release -warnaserror -p:Version=${{ steps.version.outputs.version }}.0
 
       - name: Run tests
         if: steps.release.outputs.draft == 'true'
-        run: dotnet test Tenebris.slnx -c Release --no-build
+        run: dotnet test PfSearch.slnx -c Release --no-build
 
       - name: Package
         if: steps.release.outputs.draft == 'true'
         run: |
-          zip=Tenebris/bin/x64/Release/PfSearchCompanion/latest.zip
+          zip=PfSearch/bin/x64/Release/PfSearchCompanion/latest.zip
           built=$(unzip -p "$zip" PfSearchCompanion.json | jq -r .AssemblyVersion)
           if [[ "$built" != "${{ steps.version.outputs.version }}.0" ]]; then
             echo "::error::The build's manifest says ${built}, not ${{ steps.version.outputs.version }}.0."

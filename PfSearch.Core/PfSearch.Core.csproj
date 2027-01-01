@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Everything that doesn't need the game: the pfsear.ch API client and poll loop, the job code <-> Party Finder
+    slot mask mapping, and the reconciler that turns a run plus the current party into the desired listing.
+    No Dalamud or FFXIVClientStructs references, so it builds and is unit-tested on any OS.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>PfSearch.Core</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PfSearch.Core.Tests" />
+  </ItemGroup>
+</Project>

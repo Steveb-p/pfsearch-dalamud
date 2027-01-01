@@ -11,6 +11,6 @@
   <ItemGroup>
     <Reference Include="Lumina"><HintPath>$(LuminaDir)/Lumina.dll</HintPath></Reference>
     <Reference Include="Lumina.Excel"><HintPath>$(LuminaDir)/Lumina.Excel.dll</HintPath></Reference>
-    <ProjectReference Include="../../../Tenebris.Core/Tenebris.Core.csproj" />
+    <ProjectReference Include="../../../PfSearch.Core/PfSearch.Core.csproj" />
   </ItemGroup>
 </Project>

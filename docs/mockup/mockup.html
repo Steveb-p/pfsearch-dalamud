@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="data.js"></script>
 <style>
-  /* Dalamud's default ImGui style, and the colours the plugin uses (Tenebris/Windows/UiKit.cs). */
+  /* Dalamud's default ImGui style, and the colours the plugin uses (PfSearch/Windows/UiKit.cs). */
   :root {
     --text: #ffffff;
     --text-disabled: #8a8a8a;
@@ -627,7 +627,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
     <div class="body">
       <span class="grey">No pfsear.ch recruitment for Tessa Ulmo@Twintania's listing yet.</span>
       <div class="row">${btn("Check again", "small")}</div>
-      <span class="grey">Read from your own listing. Nothing is sent until you press ${replaces ? "Close Tenebris's and open this" : "Open recruitment"}.</span>
+      <span class="grey">Read from your own listing. Nothing is sent until you press ${replaces ? "Close Tessa's and open this" : "Open recruitment"}.</span>
       ${formRow("Title", `<span class="input grow">Futures Rewritten (Ultimate)</span>`)}
       ${formRow("Duty", `<span>Futures Rewritten (Ultimate)</span>`)}
       ${formRow("Leader", `${jobDrop("SCH", 22)}<span>You, Tessa Ulmo@Twintania</span><span class="dim">· SCH (listing)</span>`)}
@@ -644,7 +644,7 @@ function openPreview(answer, party = false, needsJob = false, replaces = false) 
     <div class="sep"></div>
     ${replaces ? `<span class="orange wrap">Only a draft so far. Opening it closes Tessa Ulmo's "FRU prog, P3 onwards": you can have one recruitment on at a time.</span>` : ""}${problems}
     <div class="row">${check("Check for new registrations automatically", true)}</div>
-    <div class="row">${btn(replaces ? "Close Tenebris's and open this" : "Open recruitment", answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
+    <div class="row">${btn(replaces ? "Close Tessa's and open this" : "Open recruitment", answer == null || needsJob ? "primary disabled" : "primary")}${btn("Cancel")}</div>`);
 }
 
 // ---- Opening one for a listing that already recruits on pfsear.ch -----------------------------------------------------

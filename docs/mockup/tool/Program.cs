@@ -3,7 +3,7 @@ using System.Text.Json;
 using Lumina;
 using Lumina.Data.Files;
 using Lumina.Excel.Sheets;
-using Tenebris.Core.Jobs;
+using PfSearch.Core.Jobs;
 
 // Reads the job and role icons (and the job names) the mockup draws from the game, and works out each set of accepted
 // jobs' icons the way the plugin does (JobIconSet: a role icon for a whole role, job icons for the rest).
@@ -12,14 +12,14 @@ var outDir = args[1];
 Directory.CreateDirectory(Path.Combine(outDir, "icons"));
 var game = new GameData(sqpack, new LuminaOptions { PanicOnSheetChecksumMismatch = false });
 
-// Same ids as Tenebris/Windows/JobIconRenderer.cs.
+// Same ids as PfSearch/Windows/JobIconRenderer.cs.
 const uint JobIconBase = 62100;
 uint RoleIcon(PartyRole role) => role switch { PartyRole.Tank => 62581, PartyRole.Healer => 62582, _ => 62583 };
 
 var classJobs = game.GetExcelSheet<ClassJob>()!;
 var jobs = new Dictionary<string, object>();
 var needed = new HashSet<uint>();
-foreach (var code in JobCatalog.TenebrisJobCodes)
+foreach (var code in JobCatalog.PfSearchJobCodes)
 {
     JobCatalog.TryGetByCode(code, out var job);
     var name = classJobs.GetRow(job!.ClassJobId).Name.ExtractText();

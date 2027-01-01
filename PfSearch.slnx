@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="PfSearch/PfSearch.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="PfSearch.Core/PfSearch.Core.csproj" />
+  <Project Path="PfSearch.Core.Tests/PfSearch.Core.Tests.csproj" />
+</Solution>
