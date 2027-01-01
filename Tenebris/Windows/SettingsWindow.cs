@@ -80,7 +80,7 @@ internal sealed class SettingsWindow : Window
     {
         var configured = this.config.GetConnection().IsComplete;
         ImGui.Spacing();
-        this.DrawServer();
+        this.DrawOverrideWarning();
 
         Label("Plugin token");
         var token = this.config.Token;
@@ -296,38 +296,11 @@ internal sealed class SettingsWindow : Window
         ImGui.SameLine(LabelWidth);
     }
 
-    /// <summary>pfsear.ch or test.pfsear.ch.</summary>
-    private void DrawServer()
+    /// <summary>Warns while a debug override replaces pfsear.ch.</summary>
+    private void DrawOverrideWarning()
     {
-        var apiOverridden = !string.IsNullOrWhiteSpace(this.config.BaseUrl);
-        Label("Server");
-        using (ImRaii.Disabled(apiOverridden))
-        {
-            var first = true;
-            foreach (var server in Enum.GetValues<TenebrisServer>())
-            {
-                if (!first)
-                {
-                    ImGui.SameLine(0, 16 * UiKit.Scale);
-                }
-
-                first = false;
-                if (ImGui.RadioButton(TenebrisServers.Name(server), this.config.Server == server) && this.config.Server != server)
-                {
-                    this.config.Server = server;
-                    this.SettingsChanged();
-                }
-
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                {
-                    ImGui.SetTooltip(TenebrisServers.Url(server) + "\nEach server has its own plugin tokens: create one there for the server you pick.");
-                }
-            }
-        }
-
         if (this.config.HasUrlOverride)
         {
-            using var indent = ImRaii.PushIndent(LabelWidth, false);
             UiText.Warning($"Overridden (debug): API at {this.config.GetApiUrl()}, website at {this.config.GetWebsiteUrl()}.");
         }
     }

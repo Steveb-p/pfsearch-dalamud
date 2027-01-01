@@ -222,13 +222,13 @@ internal sealed class DebugWindow : Window
         }
     }
 
-    /// <summary>The debug overrides of the server's URLs.</summary>
+    /// <summary>The debug overrides of pfsear.ch's URLs.</summary>
     private void DrawUrlOverrides()
     {
         UiKit.Section("Override URLs");
         var url = this.config.BaseUrl;
         ImGui.SetNextItemWidth(300 * UiKit.Scale);
-        if (ImGui.InputTextWithHint("API URL", TenebrisServers.Url(this.config.Server), ref url, 256))
+        if (ImGui.InputTextWithHint("API URL", TenebrisServer.Url, ref url, 256))
         {
             this.config.BaseUrl = url;
         }
@@ -238,7 +238,7 @@ internal sealed class DebugWindow : Window
             this.SettingsChanged();
         }
 
-        UiKit.Tooltip("Where the game reaches pfsear.ch instead of the server picked in Settings, e.g. http://localhost:8124. Leave empty to use the server.");
+        UiKit.Tooltip("Another server to use instead of pfsear.ch, e.g. http://localhost:8124. It has its own plugin tokens. Leave empty to use pfsear.ch.");
 
         var website = this.config.WebsiteUrl;
         ImGui.SetNextItemWidth(300 * UiKit.Scale);

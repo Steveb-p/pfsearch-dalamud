@@ -26,7 +26,7 @@ internal sealed class ListingIndicator(Configuration config, ListingBrowser brow
 
     public void Draw()
     {
-        if (this.failed || !config.MarkRecruitingListings || !config.GetConnection().IsComplete)
+        if (this.failed || !config.MarkRecruitingListings || !config.GetConnection().HasServer)
         {
             return;
         }

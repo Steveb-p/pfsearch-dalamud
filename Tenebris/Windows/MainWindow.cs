@@ -165,7 +165,7 @@ internal sealed class MainWindow : Window
         }
 
         ImGui.TextUnformatted(snapshot.Me?.User.Describe() ?? this.ServerName());
-        if (snapshot.Me != null && (this.config.HasUrlOverride || this.config.Server != TenebrisServer.Production))
+        if (snapshot.Me != null && this.config.HasUrlOverride)
         {
             ImGui.SameLine();
             ImGui.TextColored(UiKit.Orange, "on " + this.ServerName());
@@ -201,7 +201,7 @@ internal sealed class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(this.config.BaseUrl))
         {
-            return TenebrisServers.Name(this.config.Server);
+            return TenebrisServer.Name;
         }
 
         var url = this.config.GetApiUrl();

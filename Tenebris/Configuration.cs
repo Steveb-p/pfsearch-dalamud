@@ -21,17 +21,15 @@ public sealed class Configuration : IPluginConfiguration
     public const int MinimumPollIntervalSeconds = 15;
     public const int MaximumPollIntervalSeconds = 600;
 
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     // 2: recruitments replaced runs; SelectedRunId is gone.
     // 3: the server is picked (Server); BaseUrl only overrides it, and one naming a server became that Server (Migrate).
     // 4: a WebsiteUrl naming a server, left over from typing the URLs in, is cleared: links follow the picked Server (Migrate).
+    // 5: pfsear.ch is the only server; Server is gone, and a URL naming pfsear.ch is cleared (Migrate).
     public int Version { get; set; } = CurrentVersion;
 
-    /// <summary>Which tenebris server to use, unless <see cref="BaseUrl"/> overrides it.</summary>
-    public TenebrisServer Server { get; set; } = TenebrisServer.Production;
-
-    /// <summary>Debug override of <see cref="Server"/>'s URL, e.g. http://localhost:8124; empty uses the server's.</summary>
+    /// <summary>Debug override of pfsear.ch's URL, e.g. http://localhost:8124; empty uses pfsear.ch.</summary>
     public string BaseUrl { get; set; } = "";
 
     /// <summary>Personal plugin token from the tenebris Settings page. Stored in plain text in the plugin config file.</summary>
@@ -109,8 +107,8 @@ public sealed class Configuration : IPluginConfiguration
     public int GetPollIntervalSeconds()
         => Math.Clamp(this.PollIntervalSeconds, MinimumPollIntervalSeconds, MaximumPollIntervalSeconds);
 
-    /// <summary>The API URL: <see cref="BaseUrl"/> when it's set, otherwise <see cref="Server"/>'s.</summary>
-    public string GetApiUrl() => TenebrisServers.ApiUrl(this.Server, this.BaseUrl);
+    /// <summary>The API URL: <see cref="BaseUrl"/> when it's set, otherwise pfsear.ch's.</summary>
+    public string GetApiUrl() => TenebrisServer.ApiUrl(this.BaseUrl);
 
     public TenebrisConnection GetConnection() => new(this.GetApiUrl(), this.Token.Trim());
 
@@ -129,15 +127,14 @@ public sealed class Configuration : IPluginConfiguration
             return false;
         }
 
-        // Until 3 the URL was always typed in: one that names a server picks that server; anything else stays as the override.
-        if (TenebrisServers.Match(this.BaseUrl) is { } server)
+        // Until 3 the URL was always typed in: pfsear.ch's isn't an override; anything else stays as one.
+        if (TenebrisServer.IsUrl(this.BaseUrl))
         {
-            this.Server = server;
             this.BaseUrl = "";
         }
 
-        // Until 4 a website URL naming a server stayed as the override, so links kept going there after picking another server.
-        if (string.IsNullOrWhiteSpace(this.BaseUrl) && TenebrisServers.Match(this.WebsiteUrl) != null)
+        // Until 4 so was the website's.
+        if (string.IsNullOrWhiteSpace(this.BaseUrl) && TenebrisServer.IsUrl(this.WebsiteUrl))
         {
             this.WebsiteUrl = "";
         }

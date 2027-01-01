@@ -950,8 +950,7 @@ function gameFriendList(standings, menuOn, entry = "Add to pfsear.ch friends") {
 const SETTINGS = {
   Connection: () => {
     const label = text => `<span style="width:110px;flex:none">${text}</span>`;
-    return `<div class="row" style="margin-top:6px">${label("Server")}${radio("pfsear.ch", true)}<span style="width:4px"></span>${radio("test.pfsear.ch", false)}</div>
-    <div class="row">${label("Plugin token")}<span class="input" style="width:300px">••••••••••••••••••••••••</span>${btn("Test")}</div>
+    return `<div class="row" style="margin-top:6px">${label("Plugin token")}<span class="input" style="width:300px">••••••••••••••••••••••••</span>${btn("Test")}</div>
     <div class="row green" style="padding-left:118px">${fa("check")}Connected as ${esc(R.leader)}</div>
     ${section("Troubleshooting")}<div class="row">${btn("Open the debug window")}<span class="dim">Logs, dumps and URL overrides.</span></div>`;
   },

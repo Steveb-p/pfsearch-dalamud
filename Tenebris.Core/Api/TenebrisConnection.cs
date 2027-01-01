@@ -5,7 +5,12 @@ namespace Tenebris.Core.Api;
 /// <summary>Where tenebris lives and which plugin token to use. Immutable, so a poll in flight keeps its settings.</summary>
 public sealed record TenebrisConnection(string BaseUrl, string Token)
 {
-    public bool IsComplete => this.TryGetBaseUri(out _) && !string.IsNullOrWhiteSpace(this.Token);
+    /// <summary>There's a server to ask, which is enough for what anyone may look up; the rest takes <see cref="IsComplete"/>.</summary>
+    public bool HasServer => this.TryGetBaseUri(out _);
+
+    public bool HasToken => !string.IsNullOrWhiteSpace(this.Token);
+
+    public bool IsComplete => this.HasServer && this.HasToken;
 
     /// <summary>True for plain http to anything but a loopback host: the token would travel unencrypted.</summary>
     public bool IsInsecure => this.TryGetBaseUri(out var uri) && uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback;
@@ -31,7 +36,7 @@ public sealed record TenebrisConnection(string BaseUrl, string Token)
     {
         if (!this.TryGetBaseUri(out var baseUri))
         {
-            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "The pfsear.ch URL override isn't a valid http(s) URL (e.g. http://localhost:8124). Clear it to use the server's.");
+            throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "The pfsear.ch URL override isn't a valid http(s) URL (e.g. http://localhost:8124). Clear it to use pfsear.ch.");
         }
 
         var root = baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/');

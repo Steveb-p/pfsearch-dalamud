@@ -37,5 +37,19 @@ public class BrowsedListingsApiTests
         Assert.Equal((TestData.RecruitmentId, "FRU prog", 8, 6), (recruitment.Id, recruitment.Title, recruitment.Slots, recruitment.Taken));
         Assert.Equal(["H1", null], recruitment.OpenSpots.Select(s => s.Label));
         Assert.Equal(["WHM", "AST"], recruitment.OpenSpots[0].AcceptedJobs);
+        Assert.Equal("Bearer secret-token", request.Headers.Authorization?.ToString());
+    }
+
+    [Fact]
+    public async Task LooksThemUpWithoutATokenToo()
+    {
+        var handler = new StubHandler().Respond(HttpStatusCode.OK, """{ "listings": [] }""");
+
+        await new TenebrisApiClient(handler, "Tenebris-Tests/1.0").FindBrowsedListingsAsync(
+            Connection with { Token = " " },
+            [new ReceivedListing(12, "Some One", "Omega")],
+            CancellationToken.None);
+
+        Assert.Null(Assert.Single(handler.Requests).Headers.Authorization);
     }
 }

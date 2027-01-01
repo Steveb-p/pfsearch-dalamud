@@ -66,20 +66,21 @@ reviewers. Distribute it through a **custom plugin repository** unless the offic
 
 ## Setup
 
-1. On pfsear.ch ([pfsear.ch](https://pfsear.ch), or [test.pfsear.ch](https://test.pfsear.ch) to try changes not released yet), open
-   **Settings** and create a **plugin token**. It's shown once; copy it. (With no token yet, **Create one on
-   pfsear.ch** in the plugin's settings opens that page on the server picked there, `/me/settings#plugin`.)
+Only the badges on [listings recruiting on pfsear.ch](#listings-recruiting-on-pfsearch) work without this; everything
+else needs a token.
+
+1. On [pfsear.ch](https://pfsear.ch), open **Settings** and create a **plugin token**. It's shown once; copy it. (With
+   no token yet, **Create one on pfsear.ch** in the plugin's settings opens that page, `/me/settings#plugin`.)
 2. In game, type `/pfsearch settings` (or press the cog in the `/pfsearch` window's title bar, or open the plugin's
    settings from `/xlplugins`).
-3. Under **Connection**, pick the **Server** (`pfsear.ch`, the default, or `test.pfsear.ch`) and paste the token: each
-   server has its own tokens. Press **Test**: it calls `/api/plugin/me` and shows who the token belongs to,
+3. Under **Connection**, paste the token. Press **Test**: it calls `/api/plugin/me` and shows who the token belongs to,
    by their first-claimed character ("a member" with none).
 
-   For debugging, **Override URLs** in the debug window (**Open the debug window**, under Connection) replaces the server's: **API URL** is where the game reaches pfsear.ch (say
+   For debugging, **Override URLs** in the debug window (**Open the debug window**, under Connection) replaces
+   pfsear.ch with another server, which has its own tokens: **API URL** is where the game reaches it (say
    `http://localhost:8124` under Wine), and **Website URL** where your browser is signed in (say
    `https://tenebris-server.wip`), for every link the plugin opens; empty means the API URL. While either is set,
-   Settings says so, and the server can't be picked. A config from before the server picker keeps its URL as the API
-   URL override, unless it was one of the two servers' own URLs: then that server is picked instead.
+   Settings says so.
 4. Open your recruitment on pfsear.ch, or straight from the game with **Open from my listing** (below). The
    plugin shows the open recruitment you lead or co-lead that starts first (`/api/plugin/recruitment`), or the one you
    pick in **Your recruitments** (`?recruitment=<id>`; `/api/plugin/recruitments` lists them). It checks by default only when the pfsear.ch window or panel opens (at most every 15 s), when you press
@@ -581,10 +582,11 @@ spots. It takes no clicks. Turn it off in the settings, **In game**, **Party Fin
 - It only uses the listings the game receives because you opened, paged or refreshed the list. It never requests or
   refreshes any, and doesn't touch the game's window.
 - Each listing's id, recruiter and home world go to pfsear.ch
-  (`POST /api/plugin/recruitments/by-listings`, body `{listings: ["<id>:<name>@<world>"]}`), only with a token set and the setting
+  (`POST /api/plugin/recruitments/by-listings`, body `{listings: ["<id>:<name>@<world>"]}`), only with the setting
   on: once no more came in for half a second, up to 50 per request, one request at a time. An answer is used for 2
   minutes, and after that the listing is asked about again when the game receives it again, or every 10 minutes while
-  it stays on screen. Your party's own listing is asked about again as soon as its recruitment opens or closes. After an
+  it stays on screen. Without a token only public recruitments are marked; with one, also the private ones you're shown
+  or in the party of. Your party's own listing is asked about again as soon as its recruitment opens or closes. After an
   error it waits a minute (10 when pfsear.ch refused it), and Settings says why.
 - A row is marked only when its place in the game's list and the recruiter's name on it (in full or as initials)
   agree, so another plugin changing the list leaves rows unmarked rather than marked wrongly. The game keeps the ids

@@ -246,12 +246,12 @@ public sealed partial class TenebrisApiClient : IDisposable
         return await ReadBodyAsync<ListingRecruitments>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary><c>POST /api/plugin/recruitments/by-listings</c>: the open recruitments for up to <see cref="ListingLookups.BatchSize"/> browsed listings.</summary>
+    /// <summary><c>POST /api/plugin/recruitments/by-listings</c>: the open recruitments for up to <see cref="ListingLookups.BatchSize"/> browsed listings; without a token, only those open to everyone.</summary>
     public async Task<BrowsedListings> FindBrowsedListingsAsync(TenebrisConnection connection, IReadOnlyList<ReceivedListing> listings, CancellationToken cancellationToken)
     {
         var body = new BrowsedListingsRequest(listings.Select(l => $"{ListingIds.Format(l.Id)}:{l.Recruiter}@{l.World}").ToList());
         var json = JsonSerializer.SerializeToUtf8Bytes(body, TenebrisJson.Options);
-        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitments/by-listings", null, json, cancellationToken).ConfigureAwait(false);
+        using var response = await this.SendAsync(connection, HttpMethod.Post, "/api/plugin/recruitments/by-listings", null, json, cancellationToken, needsToken: false).ConfigureAwait(false);
         return await ReadBodyAsync<BrowsedListings>(response, cancellationToken).ConfigureAwait(false);
     }
 
@@ -535,15 +535,19 @@ public sealed partial class TenebrisApiClient : IDisposable
     }
 
     /// <summary>Sends the request and throws <see cref="TenebrisApiException"/> for anything but 2xx/304.</summary>
-    private async Task<HttpResponseMessage> SendAsync(TenebrisConnection connection, HttpMethod method, string path, string? ifNoneMatch, byte[]? jsonBody, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(TenebrisConnection connection, HttpMethod method, string path, string? ifNoneMatch, byte[]? jsonBody, CancellationToken cancellationToken, bool needsToken = true)
     {
-        if (string.IsNullOrWhiteSpace(connection.Token))
+        if (needsToken && !connection.HasToken)
         {
             throw new TenebrisApiException(TenebrisErrorKind.NotConfigured, "Paste your plugin token first (pfsear.ch → Settings → Plugin tokens).");
         }
 
         using var request = new HttpRequestMessage(method, connection.Resolve(path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Token.Trim());
+        if (connection.HasToken)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Token.Trim());
+        }
+
         if (ifNoneMatch != null)
         {
             request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);

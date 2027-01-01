@@ -10,8 +10,8 @@ using Tenebris.Core.Model;
 namespace Tenebris.Services;
 
 /// <summary>
-/// Asks tenebris which of the listings the player browses have open recruitments, while the indicator is on and a token
-/// is set. Only uses what the game received because the player opened or refreshed the Party Finder: it never requests
+/// Asks tenebris which of the listings the player browses have open recruitments, while the indicator is on, with a
+/// token or without one. Only uses what the game received because the player opened or refreshed the Party Finder: it never requests
 /// listings, nor hides or changes one.
 /// </summary>
 internal sealed class ListingBrowser : IDisposable
@@ -49,7 +49,7 @@ internal sealed class ListingBrowser : IDisposable
     /// <summary>Sends the listings that are due. Framework thread, every frame.</summary>
     public void Update()
     {
-        var current = this.config.MarkRecruitingListings && this.config.GetConnection() is { IsComplete: true } complete ? complete : null;
+        var current = this.config.MarkRecruitingListings && this.config.GetConnection() is { HasServer: true } reachable ? reachable : null;
         if (current != this.connection)
         {
             this.connection = current;
