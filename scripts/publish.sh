@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes a build of the plugin from this machine to a pfsear.ch server, the way the Release workflow does from a
-# GitHub release. See the README's "Publishing from your machine".
+# GitHub release. See "Publishing from your machine" in docs/development.md.
 set -euo pipefail
 
 usage() {
