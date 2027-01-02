@@ -411,6 +411,24 @@ internal sealed class PfSearchSession : IDisposable
         this.Picked?.Unpick();
     }
 
+    /// <summary>Call after connecting to pfsear.ch or disconnecting: nothing of whoever was connected before is kept.</summary>
+    public void OnAccountChanged()
+    {
+        lock (this.gate)
+        {
+            this.me = null;
+            this.parties = PartiesStatus.Idle;
+            this.partyManagement = PartyManagementStatus.Idle;
+        }
+
+        this.OnSettingsChanged();
+        if (this.config.GetConnection().IsComplete)
+        {
+            this.TestConnection();
+            this.LoadParties();
+        }
+    }
+
     public void RefreshNow()
     {
         this.poller.Poke();
@@ -1643,8 +1661,12 @@ internal sealed class PfSearchSession : IDisposable
                 var result = await this.api.GetMeAsync(connection, this.cts.Token).ConfigureAwait(false);
                 lock (this.gate)
                 {
-                    this.me = result;
-                    this.tokenRejected = false;
+                    // Connected as someone else meanwhile: the next check says who.
+                    if (this.config.GetConnection() == connection)
+                    {
+                        this.me = result;
+                        this.tokenRejected = false;
+                    }
                 }
             }
             catch (PfSearchApiException e)

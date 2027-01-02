@@ -35,6 +35,7 @@ internal sealed class MainWindow : Window
     private bool callInRequested;
     private readonly RecruitmentPanels panels;
     private readonly RecruitmentPanels pickedPanels;
+    private readonly ConnectPanel connect;
 
     // What this draw shows: the party's recruitment, or the one picked in Your recruitments.
     private PfSearchSession shown;
@@ -47,7 +48,8 @@ internal sealed class MainWindow : Window
         PartyFinderApplier applier,
         PartySnapshotProvider partyProvider,
         RecruitmentPanels panels,
-        RecruitmentPanels pickedPanels)
+        RecruitmentPanels pickedPanels,
+        ConnectPanel connect)
         : base("pfsear.ch###TenebrisMain")
     {
         this.config = config;
@@ -59,6 +61,7 @@ internal sealed class MainWindow : Window
         this.partyProvider = partyProvider;
         this.panels = panels;
         this.pickedPanels = pickedPanels;
+        this.connect = connect;
 
         this.SizeConstraints = new WindowSizeConstraints
         {
@@ -146,7 +149,7 @@ internal sealed class MainWindow : Window
             return;
         }
 
-        var (color, tooltip) = !configured ? (UiKit.Orange, "Not set up: paste your plugin token in Settings.")
+        var (color, tooltip) = !configured ? (UiKit.Orange, "Not connected to pfsear.ch.")
             : snapshot.TokenRejected ? (UiKit.Red, snapshot.MeError ?? "pfsear.ch didn't accept the plugin token.")
             : snapshot.Error != null ? (UiKit.Red, snapshot.Error)
             : snapshot.MeError != null ? (UiKit.Red, snapshot.MeError)
@@ -160,7 +163,7 @@ internal sealed class MainWindow : Window
         {
             ImGui.TextUnformatted(this.ServerName());
             ImGui.SameLine();
-            ImGui.TextColored(UiKit.Orange, "not set up yet");
+            ImGui.TextColored(UiKit.Orange, "not connected yet");
             return;
         }
 
@@ -633,15 +636,22 @@ internal sealed class MainWindow : Window
     {
         if (!configured)
         {
-            ImGui.TextDisabled(string.IsNullOrWhiteSpace(this.config.Token)
-                ? "Paste your plugin token in Settings first."
-                : "The API URL override in the debug window isn't a valid http(s) URL.");
-            if (ImGui.Button("Open Settings"))
+            if (string.IsNullOrWhiteSpace(this.config.Token))
             {
-                this.OpenSettings?.Invoke();
+                this.connect.DrawInstead("open and run your recruitments from the game");
+            }
+            else
+            {
+                UiText.Error("The API URL override in the debug window isn't a valid http(s) URL.");
             }
 
-            this.Panels.DrawTokenLink(snapshot);
+            return;
+        }
+
+        if (snapshot.TokenRejected)
+        {
+            UiText.Error("pfsear.ch doesn't accept the plugin's token any more.");
+            this.connect.Draw();
             return;
         }
 

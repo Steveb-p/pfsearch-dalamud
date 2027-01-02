@@ -338,7 +338,7 @@ public class ApiClientTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized, PfSearchErrorKind.Unauthorized, "Token invalid or revoked")]
+    [InlineData(HttpStatusCode.Unauthorized, PfSearchErrorKind.Unauthorized, "Connect again")]
     [InlineData(HttpStatusCode.Forbidden, PfSearchErrorKind.Forbidden, "Nope.")]
     [InlineData(HttpStatusCode.NotFound, PfSearchErrorKind.NotFound, "Nope.")]
     [InlineData(HttpStatusCode.Conflict, PfSearchErrorKind.Conflict, "Nope.")]

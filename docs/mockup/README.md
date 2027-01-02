@@ -56,6 +56,10 @@ Screenshots of the plugin's windows drawn outside the game:
 - `pf-list-compact.png`: the same with the list switched to its compact rows.
 - `settings-refresh-off.png`: the Behaviour tab with auto-refresh off.
 - `settings.png`: the Settings window's three tabs.
+- `not-connected.png`, `settings-connect.png`: the main window and the Connection tab before the plugin is connected to pfsear.ch.
+- `settings-waiting.png`: that tab while the browser asks whether to allow it.
+- `settings-token.png`: the same after the browser didn't answer, with the field for a token made on the website.
+- `settings-revoked.png`: the same once pfsear.ch doesn't accept the token any more.
 - `debug.png`: the debug window.
 - `none.png`: the main window with no recruitment open, and `none-no-listing.png` without a listing to open one from.
 - `reopen.png`: the same just after closing one, with the button that opens it again (its tooltip shown).

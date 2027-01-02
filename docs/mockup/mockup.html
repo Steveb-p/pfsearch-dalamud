@@ -1068,11 +1068,23 @@ function gameFriendList(standings, menuOn, entry = "Add to pfsear.ch friends") {
 }
 
 // ---- Settings ------------------------------------------------------------------------------------------------------
+const connect = {
+  intro: `<span class="grey wrap">Connect your pfsear.ch account to run recruitments from the game, and to use your saved parties, friend list and blacklist.</span>`,
+  button: `<div class="row">${btn("Connect to pfsear.ch", "primary", "up-right-from-square")}</div>`,
+  waiting: `<span class="orange wrap">Waiting for you to press Allow in your browser…</span><div class="row">${btn("Open the page again", "", "up-right-from-square")}${btn("Cancel")}</div>`,
+};
 const SETTINGS = {
   Connection: () => {
-    const label = text => `<span style="width:110px;flex:none">${text}</span>`;
-    return `<div class="row" style="margin-top:6px">${label("Plugin token")}<span class="input" style="width:300px">••••••••••••••••••••••••</span>${btn("Test")}</div>
-    <div class="row green" style="padding-left:118px">${fa("check")}Connected as ${esc(R.leader)}</div>
+    const other = `<div class="row" style="margin-top:6px">${fa(shot === "settings-token" ? "caret-down" : "caret-right")}Connect with a token instead</div>
+      ${shot === "settings-token" ? `<div class="row" style="padding-left:21px"><span style="width:89px;flex:none">Plugin token</span><span class="input" style="width:220px"></span>${btn("Create one", "", "up-right-from-square")}</div>` : ""}`;
+    const account = {
+      "settings-waiting": connect.waiting,
+      "settings-connect": connect.intro + connect.button,
+      "settings-token": connect.intro + connect.button + `<span class="red wrap">Your browser didn't answer within 5 minutes.</span>`,
+      "settings-revoked": `<span class="red wrap">pfsear.ch doesn't accept the plugin's token any more: it was revoked, or isn't from there.</span>` + connect.button,
+    }[shot] ?? `<div class="row green">${fa("check")}Connected as ${esc(R.leader)}</div>
+      <span class="grey wrap">Characters: ${esc(R.leader)}</span><div class="row">${btn("Disconnect")}</div>`;
+    return `<div style="height:4px"></div>${account}${other}
     ${section("Troubleshooting")}<div class="row">${btn("Open the debug window")}<span class="dim">Logs, dumps and URL overrides.</span></div>`;
   },
   Behaviour: () => `${section("Applying to Party Finder")}
@@ -1241,6 +1253,16 @@ switch (shot) {
     break;
   case "settings":
     stage.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${Object.keys(SETTINGS).map(settingsWindow).join("")}</div>`;
+    break;
+  case "settings-connect":
+  case "settings-waiting":
+  case "settings-token":
+  case "settings-revoked":
+    stage.innerHTML = settingsWindow("Connection");
+    break;
+  case "not-connected":
+    stage.innerHTML = win("pfsear.ch", 720, 200, `<div class="strip">${dot("orange")}<span>pfsear.ch</span><span class="orange">not connected yet</span></div><div class="body">
+      <span class="grey wrap">Connect the plugin to pfsear.ch to open and run your recruitments from the game.</span>${connect.button}</div>`, true, true);
     break;
   case "settings-refresh-off":
     stage.innerHTML = settingsWindow("Behaviour");

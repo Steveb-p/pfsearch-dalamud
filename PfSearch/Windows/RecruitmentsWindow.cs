@@ -17,15 +17,17 @@ namespace PfSearch.Windows;
 internal sealed class RecruitmentsWindow : Window
 {
     private readonly Configuration config;
+    private readonly ConnectPanel connect;
     private readonly PfSearchSession session;
     private readonly RecruitmentPanels panels;
     private readonly Action openMainWindow;
     private string search = "";
 
-    public RecruitmentsWindow(Configuration config, PfSearchSession session, RecruitmentPanels panels, Action openMainWindow)
+    public RecruitmentsWindow(Configuration config, ConnectPanel connect, PfSearchSession session, RecruitmentPanels panels, Action openMainWindow)
         : base("Your recruitments###TenebrisRecruitments")
     {
         this.config = config;
+        this.connect = connect;
         this.session = session;
         this.panels = panels;
         this.openMainWindow = openMainWindow;
@@ -54,7 +56,7 @@ internal sealed class RecruitmentsWindow : Window
     {
         if (!this.config.GetConnection().IsComplete)
         {
-            UiText.Wrapped(UiKit.Orange, "Paste your plugin token in Settings first (/pfsearch settings).");
+            this.connect.DrawInstead("see your recruitments");
             return;
         }
 
